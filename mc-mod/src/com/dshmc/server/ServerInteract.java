@@ -25,6 +25,9 @@ import java.util.List;
  */
 public final class ServerInteract {
 
+    /** 交互距离（原版 4.5；找容器可以 8 格，但操作必须在交互距离内） */
+    private static final double REACH = 4.5;
+
     /** 常见燃料（优先煤/炭，其次木制品） */
     private static final String[] FUELS = {"coal", "charcoal", "oak_log", "birch_log",
             "spruce_log", "oak_planks", "birch_planks", "stick"};
@@ -167,7 +170,16 @@ public final class ServerInteract {
     }
 
     /** 从容器里取 item 到背包 */
+    public static boolean canReach(ServerPlayer p, BlockPos pos) {
+        return p != null && pos != null
+                && pos.distToCenterSqr(p.position()) <= REACH * REACH;
+    }
+
     public static int withdraw(ServerPlayer p, BlockPos pos, String item, int want) {
+        if (!canReach(p, pos)) {
+            Log.info("[CHEST] 太远，够不着 " + pos);
+            return 0;
+        }
         Container c = containerAt(p, pos);
         if (c == null) return 0;
         int moved = 0;
@@ -189,6 +201,10 @@ public final class ServerInteract {
 
     /** 把背包里的 item 放进容器 */
     public static int deposit(ServerPlayer p, BlockPos pos, String item, int want) {
+        if (!canReach(p, pos)) {
+            Log.info("[CHEST] 太远，够不着 " + pos);
+            return 0;
+        }
         Container c = containerAt(p, pos);
         if (c == null) return 0;
         int moved = 0;
@@ -257,6 +273,10 @@ public final class ServerInteract {
             Log.info("[FURNACE] 附近没有熔炉");
             return 0;
         }
+        if (!canReach(p, pos)) {
+            Log.info("[FURNACE] 太远，够不着 " + pos);
+            return 0;
+        }
         BlockEntity be = p.level().getBlockEntity(pos);
         if (!(be instanceof AbstractFurnaceBlockEntity furnace)) return 0;
         ServerLevel level = (ServerLevel) p.level();
@@ -292,6 +312,7 @@ public final class ServerInteract {
     public static int furnaceTake(ServerPlayer p, String item, int n) {
         BlockPos pos = nearestFurnace(p, 8);
         if (pos == null) return 0;
+        if (!canReach(p, pos)) return 0;
         BlockEntity be = p.level().getBlockEntity(pos);
         if (!(be instanceof AbstractFurnaceBlockEntity f)) return 0;
         ItemStack out = f.getItem(2);

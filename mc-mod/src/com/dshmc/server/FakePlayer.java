@@ -237,7 +237,11 @@ public class FakePlayer extends ServerPlayer {
                         + " pos=" + (int) getX() + "," + (int) getY() + "," + (int) getZ());
             }
             // 死亡时不要继续走路点（尸体不该移动）；重生由 BrainRunner 负责
-            if (!isDeadOrDying()) ServerActions.tick(this);
+            if (!isDeadOrDying()) {
+                ServerActions.tick(this);
+                // 熔炼状态机每 10 tick 推一次（不依赖脑开关，指令也能完成）
+                if (tickNo % 10 == 0) com.dshmc.brain.Smelt.get().tick(this);
+            }
         } catch (Throwable t) {
             // 🔴 动作层异常绝不能把服务端带崩：停手并记日志
             com.dshmc.bridge.Log.warn("动作层异常，已停手：" + t);

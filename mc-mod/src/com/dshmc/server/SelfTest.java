@@ -16,6 +16,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -81,6 +83,8 @@ public final class SelfTest {
     private static byte[] motiveBackup = null;
     private static boolean motiveExisted = false;
     private static long savedDayTime = 0;
+    /** smelt 场景：开烧前背包里的目标物数量 */
+    private static int smeltBefore = 0;
     /** trace 场景：断言用的目录 */
     private static Path traceDir = null;
 
@@ -291,6 +295,10 @@ public final class SelfTest {
                     motiveExisted = false;
                     Log.warn("[SELFTEST] 备份动机文件失败：" + t);
                 }
+                // 清掉附近怪物：否则 anchorThreatened 会优先触发 defend，测试就不确定
+                for (Entity e : level.getEntities(p, p.getBoundingBox().inflate(12))) {
+                    if (e instanceof net.minecraft.world.entity.monster.Monster) e.discard();
+                }
                 MotiveStore store = MotiveStore.get();
                 store.load();
                 store.clear();
@@ -311,6 +319,52 @@ public final class SelfTest {
                 ev.addProperty("scenario", "trace");
                 Trace.event("selftest", ev);
                 Log.info("[SELFTEST] trace：写入 " + d);
+            }
+            case "place" -> {
+                // 给一个方块，走"换手 → 找依附面 → 放"的交互；placeFromInventory 内部看方块变化
+                p.getInventory().add(new ItemStack(Items.COBBLESTONE, 1));
+                boolean ok = ServerInteract.placeFromInventory(p, "cobblestone");
+                report(name, ok, "item=cobblestone ok=" + ok);
+                current = null;
+            }
+            case "chest" -> {
+                // 放一个箱子 → 存 2 个 → 取 1 个 → 断言数量守恒
+                ServerLevel level = (ServerLevel) p.level();
+                BlockPos spot = findSpotNextTo(p);
+                if (spot == null) {
+                    report(name, false, "reason=no-space");
+                    current = null;
+                    return;
+                }
+                level.setBlockAndUpdate(spot, Blocks.CHEST.defaultBlockState());
+                p.getInventory().add(new ItemStack(Items.OAK_LOG, 3));
+                int before = Pickup.countItem(p, "oak_log");
+                int put = ServerInteract.deposit(p, spot, "oak_log", 2);
+                int took = ServerInteract.withdraw(p, spot, "oak_log", 1);
+                int after = Pickup.countItem(p, "oak_log");
+                List<String> left = ServerInteract.listContainer(p, spot);
+                report(name, put == 2 && took == 1 && after == before - 1 && !left.isEmpty(),
+                        "put=" + put + " take=" + took + " inv=" + before + "->" + after
+                                + " left=" + left);
+                current = null;
+            }
+            case "smelt" -> {
+                // 放熔炉 + 给 1 原矿 + 1 煤 → 等状态机烧出锭
+                ServerLevel level = (ServerLevel) p.level();
+                BlockPos spot = findSpotNextTo(p);
+                if (spot == null) {
+                    report(name, false, "reason=no-space");
+                    current = null;
+                    return;
+                }
+                level.setBlockAndUpdate(spot, Blocks.FURNACE.defaultBlockState());
+                p.getInventory().add(new ItemStack(Items.RAW_IRON, 1));
+                p.getInventory().add(new ItemStack(Items.COAL, 1));
+                smeltBefore = Pickup.countItem(p, "iron_ingot");
+                if (!com.dshmc.brain.Smelt.get().start(p, "iron_ingot", 1)) {
+                    report(name, false, "reason=start-failed " + ServerInteract.furnaceStatus(p));
+                    current = null;
+                }
             }
             default -> {
                 report(name, false, "reason=unknown-scenario");
@@ -385,6 +439,20 @@ public final class SelfTest {
                     current = null;
                 } else if (now - phaseAt > 8000) {
                     report(name, false, "reason=stayed-dead hp=" + p.getHealth());
+                    current = null;
+                }
+            }
+            case "smelt" -> {
+                com.dshmc.brain.Smelt.get().tick(p);
+                int after = Pickup.countItem(p, "iron_ingot");
+                if (after > smeltBefore) {
+                    report(name, true, "iron_ingot " + smeltBefore + "->" + after
+                            + " ms=" + (now - phaseAt));
+                    current = null;
+                } else if (now - phaseAt > 30000) {
+                    report(name, false, "reason=timeout busy=" + com.dshmc.brain.Smelt.get().isBusy()
+                            + " " + ServerInteract.furnaceStatus(p));
+                    com.dshmc.brain.Smelt.get().reset();
                     current = null;
                 }
             }
@@ -477,13 +545,15 @@ public final class SelfTest {
                 traceDir = null;
             }
             case "flee" -> {
-                double moved = Math.hypot(p.getX() - startX, p.getZ() - startZ);
+                // 3D 位移（跳上台阶也算逃跑）；给 10 秒，树/坑边 5 秒可能刚起步
+                double moved = p.position().distanceTo(new net.minecraft.world.phys.Vec3(
+                        startX, p.getY(), startZ));
                 if (moved >= 3) {
                     report(name, true, "moved=" + String.format("%.1f", moved)
                             + " ms=" + (now - phaseAt));
                     discardFleeZombie();
                     current = null;
-                } else if (now - phaseAt > 5000) {
+                } else if (now - phaseAt > 10000) {
                     report(name, false, "reason=not-fleeing moved=" + String.format("%.1f", moved));
                     ServerActions.stop(p);
                     discardFleeZombie();

@@ -46,3 +46,19 @@
 2. 用户逐题改 `expert_answer` 并把 `expert_status` 改成 `reviewed`；
 3. 定稿后 `frozen`，以后每个决策层版本跑同一套题，盲评对比；
 4. 题量到 20–30 后，才谈"这一版比那一版更像人"的结论（见 EVAL.md §7 局限）。
+---
+
+## v1（2026-11-29，修复后语料）
+
+- 采样：`node tools/trace-sample.mjs --dir P:\MCS\dshmc\trace\world --last-min 40 --n 10 --out docs/eval/mc-hle-v1.jsonl`
+- 10 题：4×低血夜逃、2×夜里采集、2×craft_tools、2×idle；答案草稿已填（`expert_status=draft`）。
+- 基线（我的草稿档位）：
+
+| 指标 | v0 | v1 |
+| --- | --- | --- |
+| 像人率（2 档） | 20% | **60%** |
+| 可行率（≥1 档） | 60% | **100%** |
+| 明显不对（0 档） | 2 题 | **0 题** |
+
+- v1 里"怪在近战外仍 ATTACK"的 0 档样例消失，因为 `survive` 已加近战门控；
+- v1 仍有 4 题判 1 档（机械）：夜里空背包仍去采集、白天满包闲逛、出门不先存箱 —— 下一个决策层改进目标。

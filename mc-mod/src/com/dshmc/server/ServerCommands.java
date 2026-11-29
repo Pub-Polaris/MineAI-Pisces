@@ -225,7 +225,16 @@ public final class ServerCommands {
                                 .executes(ctx -> furnaceCmd(ctx, "take", null, 1))
                                 .then(Commands.argument("item", StringArgumentType.word())
                                         .executes(ctx -> furnaceCmd(ctx, "take",
-                                                StringArgumentType.getString(ctx, "item"), 1)))))
+                                                StringArgumentType.getString(ctx, "item"), 1))))
+                        .then(Commands.literal("smelt")
+                                .then(Commands.argument("item", StringArgumentType.word())
+                                        .executes(ctx -> furnaceSmeltCmd(ctx,
+                                                StringArgumentType.getString(ctx, "item"), 1))
+                                        .then(Commands.argument("count",
+                                                        IntegerArgumentType.integer(1))
+                                                .executes(ctx -> furnaceSmeltCmd(ctx,
+                                                        StringArgumentType.getString(ctx, "item"),
+                                                        IntegerArgumentType.getInteger(ctx, "count")))))))
                 .then(Commands.literal("status")
                         .executes(ctx -> {
                             FakePlayer p = requirePlayer(ctx.getSource());
@@ -427,6 +436,18 @@ public final class ServerCommands {
                 (n > 0 ? "§a" : "§7") + "furnace " + dir + " ×" + n + " | "
                         + ServerInteract.furnaceStatus(p)), false);
         return n > 0 ? 1 : 0;
+    }
+
+    /** /dshmc furnace smelt <item> [n]：走完整熔炼状态机 */
+    private static int furnaceSmeltCmd(CommandContext<CommandSourceStack> ctx, String item, int count) {
+        FakePlayer p = requirePlayer(ctx.getSource());
+        if (p == null) return 0;
+        String id = item == null ? null : item.replace("minecraft:", "");
+        boolean ok = com.dshmc.brain.Smelt.get().start(p, id, count);
+        ctx.getSource().sendSuccess(() -> Component.literal(ok
+                ? "§a开始熔炼 " + id + " x" + count + "（" + com.dshmc.server.ServerInteract.furnaceStatus(p) + "）"
+                : "§c不能熔炼：附近没熔炉 / 没原料 / 没燃料"), false);
+        return ok ? 1 : 0;
     }
 
     /** /dshmc trace on|off */

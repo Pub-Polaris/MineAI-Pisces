@@ -285,6 +285,12 @@ public final class BrainRunner {
         Log.info("[EXEC] type=" + a.type() + " kind=" + a.kind());
         ServerLevel level = (ServerLevel) p.level();
 
+        // 熔炼状态机（跨多 tick）优先推进
+        if (Smelt.get().isBusy()) {
+            Smelt.get().tick(p);
+            return true;
+        }
+
         // 🔴 捡掉落物优先于一切：地上那件东西 5 分钟就没了，而目标每 500ms 会变。
         if (Pickup.get().isBusy()) {
             int r = Pickup.get().tick(p);
@@ -444,10 +450,9 @@ public final class BrainRunner {
                 return after > before ? true : fail("craft-failed");
             }
             case "SMELT": {
-                // 服务端直接操作熔炉方块实体：放输入 + 燃料，烧好后再取产物
-                int put = com.dshmc.server.ServerInteract.furnacePut(p, a.item(),
-                        Math.max(1, a.count()));
-                return put > 0 ? true : fail("furnace-unavailable");
+                // 状态机：加料 → 等烧 → 取产物（塔在 FakePlayer.tick 里推进）
+                int n = Math.max(1, a.count());
+                return Smelt.get().start(p, a.item(), n) ? true : fail("smelt-unavailable");
             }
             case "PLACE": {
                 if (a.item() == null) return fail("no-item");

@@ -32,6 +32,9 @@ node tools/e2e.mjs --scenario pickup,walk,astar-budget,nofreeze,craft-chain,flee
 | `explore` | 走 `BrainRunner.exploreFor`（附近没资源时走出去找） | 12s 内位移 ≥5 格 |
 | `motives` | 设 home 锚点（20 格外+夜间）、加 forbid、加执念，走一次 `Decide.decide` | `basis=motive & goal=return_home`；forbid 被否决；执念被 pin；存盘重载还在；跑完恢复原文件/时间 |
 | `trace` | 强制开 trace，写 decision/beat/event，停写排空后读文件 | 文件含 decision≥1、beat≥1、rows≥3，`nofreeze` 不回退 |
+| `smelt` | 放熔炉+1 原矿+1 煤，走 `Smelt` 状态机 | ≤30s 背包 `iron_ingot` +1（实测 10.4s） |
+| `chest` | 放箱子 → `deposit` 2 → `withdraw` 1 | 数量守恒、箱内剩 1 |
+| `place` | 给 1 圆石，换手 → 找依附面 → 放 | 世界方块真的变化 |
 
 输出契约（`docs/PROTOCOL.md` 有完整定义）：
 

@@ -62,9 +62,10 @@ public final class ServerCraft {
                     + " 缺=" + plan.missing() + " 缺原料=" + plan.blockers());
             return 0;
         }
-        // steps 是"目标→中间产物"的插入顺序；执行必须反过来（先做最底层）
-        java.util.List<String> order = new java.util.ArrayList<>(plan.steps().keySet());
-        java.util.Collections.reverse(order);
+        // steps 是"目标→中间产物"的插入顺序；**不能盲目反转**：
+        // 依赖在表里的插入顺序不保证可逆（实测 wooden_pickaxe 反转后先做 stick，
+        // 而 stick 要木板 → 每轮 craft-failed）。按依赖关系做拓扑排序。
+        java.util.List<String> order = topoOrder(plan.steps());
         int before = countBare(player, bareItem);
         for (String step : order) {
             int n = plan.steps().getOrDefault(step, 0);
@@ -92,28 +93,92 @@ public final class ServerCraft {
             if (st.isEmpty()) continue;
             String id = BuiltInRegistries.ITEM.getKey(st.getItem()).getPath();
             if (id.endsWith("_planks")) out.merge("planks", st.getCount(), Integer::sum);
+            else if (id.endsWith("_log")) out.merge("oak_log", st.getCount(), Integer::sum);
             else out.merge(id, st.getCount(), Integer::sum);
         }
         return out;
     }
 
-    /** 抽象名 → 具体物品：planks 要挑一种她真的有的木板（原版配方接受任意木板） */
+    /**
+     * 步骤的依赖拓扑序：被依赖的先做。
+     *
+     * 依赖 = 某步骤配方里出现的、且本身也在 steps 里的材料。
+     */
+    private static java.util.List<String> topoOrder(Map<String, Integer> steps) {
+        java.util.List<String> order = new java.util.ArrayList<>();
+        java.util.Set<String> remaining = new java.util.LinkedHashSet<>(steps.keySet());
+        while (!remaining.isEmpty()) {
+            String pick = null;
+            for (String step : remaining) {
+                boolean ready = true;
+                Map<String, Integer> recipe = com.dshmc.brain.Plan.RECIPES.get(step);
+                if (recipe != null) {
+                    for (String mat : recipe.keySet()) {
+                        if (com.dshmc.brain.Plan.YIELD.equals(mat)) continue;
+                        if (remaining.contains(mat) && !mat.equals(step)) {
+                            ready = false;
+                            break;
+                        }
+                    }
+                }
+                if (ready) {
+                    pick = step;
+                    break;
+                }
+            }
+            if (pick == null) {
+                // 有环/数据异常：退回插入序，避免死循环
+                order.addAll(remaining);
+                break;
+            }
+            order.add(pick);
+            remaining.remove(pick);
+        }
+        return order;
+    }
+
+    /**
+     * 抽象名 → 具体物品：planks 要挑一种她**真的有足够原木**的那种木板。
+     *
+     * 以前取"背包里第一根原木"对应的木板：oak_log 只有 1 根、acacia_log 有 9 根时
+     * 仍选 oak_planks，第二块木板就 craft-failed（语料里 craft_tools 12 次全败的根因之一）。
+     */
     private static String concreteId(String planItem, ServerPlayer player) {
         if (!planItem.equals("planks")) return planItem;
         var inv = player.getInventory();
-        String fromLog = null;
+        String best = null;
+        int bestCount = -1;
         for (int i = 0; i < inv.getContainerSize(); i++) {
             ItemStack st = inv.getItem(i);
             if (st.isEmpty()) continue;
             String id = BuiltInRegistries.ITEM.getKey(st.getItem()).getPath();
-            if (id.endsWith("_planks")) return id;
-            if (fromLog == null && id.endsWith("_log")) {
+            if (id.endsWith("_planks")) {
+                int n = 0;
+                for (int j = 0; j < inv.getContainerSize(); j++) {
+                    ItemStack s2 = inv.getItem(j);
+                    if (s2.isEmpty()) continue;
+                    if (BuiltInRegistries.ITEM.getKey(s2.getItem()).getPath().equals(id)) {
+                        n += s2.getCount();
+                    }
+                }
+                if (n > bestCount) {
+                    bestCount = n;
+                    best = id;
+                }
+                continue;
+            }
+            if (id.endsWith("_log")) {
                 String wood = id.substring(0, id.length() - "_log".length());
                 String candidate = wood + "_planks";
-                if (itemExists(candidate)) fromLog = candidate;
+                if (!itemExists(candidate)) continue;
+                int n = countBare(player, id);
+                if (n > bestCount) {
+                    bestCount = n;
+                    best = candidate;
+                }
             }
         }
-        return fromLog != null ? fromLog : "oak_planks";
+        return best != null ? best : "oak_planks";
     }
 
     private static boolean itemExists(String bareId) {

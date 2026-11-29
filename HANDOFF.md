@@ -159,13 +159,13 @@ node tools/check-linkage.mjs  # 联动 8 项
 ```
 spawn [名字] | despawn | who
 goto <x y z> | mine <方块> | attack | stop
-selftest pickup,walk,astar-budget,nofreeze,motives,trace
+selftest pickup,walk,astar-budget,nofreeze,motives,trace,smelt,chest,place
 motive list | motive home | motive clear
 motive observe <title> <goal> <metric> <target>
 motive code <forbid|require> <goal> [condition]
 say <text> | follow [name] | come | place <block>
 craft <item> [n] | eat | chest list|take|put <item> [n]
-furnace status|put|take [item] | status | trace on|off|status
+furnace status|put|take|smelt [item] [n] | status | trace on|off|status
 ```
 
 ## 关键 system property

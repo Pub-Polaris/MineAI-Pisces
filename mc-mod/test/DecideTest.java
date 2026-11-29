@@ -133,6 +133,11 @@ public final class DecideTest {
         var lowHpFar = new Feature(70, false, "grass_block", 8, 20, 999,
                 2, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, false, 15, 999, null, 0, 0, 0, 0, Map.of());
         var hitEat = Reflex.check(lowHpFar);
+        var lowHpFull = new Feature(70, false, "grass_block", 8, 20, 999,
+                2, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, false, 15, 999, null, 0, 0, 0, 0, Map.of());
+        t("低血但 food 20 -> 不空吃（靠回血）",
+                !(Reflex.check(lowHpFull).veto() && "low_hp_eat".equals(Reflex.check(lowHpFull).name())),
+                "ate");
         t("低血+有食物+怪远 -> low_hp_eat", hitEat.veto() && "low_hp_eat".equals(hitEat.name()),
                 hitEat.veto() ? hitEat.name() : "none");
 

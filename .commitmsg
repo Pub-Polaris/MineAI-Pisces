@@ -1,0 +1,23 @@
+feat(path): vanilla-style hazard costs and lava bridging
+
+Follows the Mojang mob A* idea (BlockPathTypes/getPathfindingMalus), extended
+with the fact that our agent can place blocks:
+
+- LAVA: unwalkable by default; with allowBridge it costs +25 per cell (one
+  block), which is the only absolutely dangerous terrain.
+- DAMAGE (cactus/magma_block/sweet_berry/powder_snow/campfire/fire): cost
+  +12 when standing on it, +15 when inside it -- passable but avoided.
+- +0.5-block safety margin: neighbours add LAVA +30 / DAMAGE +6 / WATER +3.
+- WATER stays impassable (we can float up but not swim across).
+- ServerActions.walkTo enables bridging only when non-flammable blocks are in
+  the inventory (cobblestone/stone/dirt/... whitelist). bridgeIfNeeded replaces
+  the lava under the next path node by placing a block (UP/N/S/W/E fallback
+  faces), then steps on it next tick; without material it abandons the path.
+
+Tests: AStarTest 22/0 (lava blocked vs crossable, path actually steps over
+lava, damage strip detours); new selftest bridge = 2x21 lava trench + 16
+cobblestone -> PASS crossed moved=3.3 lavaLeft=38 ms=3899, trench restored to
+air afterwards. e2e --dir P:\MCS --keep: SELFTEST DONE pass=17 fail=0.
+
+Docs: docs/DSH/寻路危险代价_261129.md; TESTING/PROTOCOL/README/AGENTS/HANDOFF
+and the docs index updated.

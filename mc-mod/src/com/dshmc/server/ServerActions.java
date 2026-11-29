@@ -108,6 +108,8 @@ public final class ServerActions {
         }
 
         BlockPos node = path.get(nodeIdx);
+        // 下一步脚下是岩浆：先铺一块不可燃方块（搭桥），这轮不走
+        if (bridgeIfNeeded(p, node)) return;
         double tx = node.getX() + 0.5;
         double ty = node.getY();
         double tz = node.getZ() + 0.5;
@@ -277,7 +279,9 @@ public final class ServerActions {
             }
             return false;
         }
-        List<BlockPos> found = AStar.findAirPath(vox, from, goal, maxNodes, budgetMs);
+        // 有不可燃方块才允许"搭桥过岩浆"（A* 会给岩浆节点高代价，能绕就绕）
+        boolean bridge = com.dshmc.server.ServerInteract.nonFlammableCount(p) > 0;
+        List<BlockPos> found = AStar.findAirPath(vox, from, goal, maxNodes, budgetMs, bridge);
         AStar.Stats st = AStar.lastStats();
         // 慢搜索必须可见：服务端 tick 被谁吃掉，只能靠这条日志查。
         if (st.timedOut || st.ms >= 8) {
@@ -357,6 +361,39 @@ public final class ServerActions {
     public static void stopApproach() {
         approachTarget = null;
         approachStuck = 0;
+    }
+
+    /**
+     * 脚下是岩浆就先铺路（Mojang 的 mob 没有这个能力，我们有）。
+     *
+     * @return true = 本轮被搭桥占用（或已放弃），调用方不要再走
+     */
+    private static boolean bridgeIfNeeded(ServerPlayer p, BlockPos node) {
+        ServerLevel level = (ServerLevel) p.level();
+        BlockPos support = node.below();
+        if (!"lava".equals(idAt(level, support))) return false;
+        if (support.distToCenterSqr(p.position()) > 20) return false;  // 还够不着，先走近
+        String block = com.dshmc.server.ServerInteract.firstNonFlammable(p);
+        if (block == null) {
+            Log.info("[BRIDGE] 没有不可燃方块，放弃这条路");
+            stop(p);
+            return true;
+        }
+        com.dshmc.server.ServerInteract.holdBlock(p, block);
+        for (net.minecraft.core.Direction face : new net.minecraft.core.Direction[]{
+                net.minecraft.core.Direction.UP, net.minecraft.core.Direction.NORTH,
+                net.minecraft.core.Direction.SOUTH, net.minecraft.core.Direction.WEST,
+                net.minecraft.core.Direction.EAST}) {
+            BlockPos against = support.relative(face.getOpposite());
+            if (against.equals(support)) continue;
+            if (level.getBlockState(against).isAir()) continue;
+            if (place(p, support, face)) {
+                Log.info("[BRIDGE] 铺 " + block + " @ " + support.toShortString());
+                return true;
+            }
+        }
+        Log.info("[BRIDGE] 铺不进去 @ " + support.toShortString());
+        return false;
     }
 
     /** 水/岩浆/火/仙人掌：为了捡一件东西走进去不值得 */

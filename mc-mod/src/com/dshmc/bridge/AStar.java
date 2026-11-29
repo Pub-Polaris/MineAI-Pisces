@@ -78,11 +78,25 @@ public final class AStar {
                 || id.endsWith("_ore") || id.equals("snow_block") || id.equals("moss_block");
     }
 
-    /** 绝对过不去的（水/岩浆/仙人掌/火/门/铁栏） */
+    /** 绝对过不去的（水/门/铁栏）；岩浆单独处理（默认不可走，搭桥模式才允许） */
     private static boolean isBlocking(String id) {
-        return id.equals("water") || id.equals("lava") || id.equals("cactus")
-                || id.equals("magma_block") || id.equals("fire") || id.equals("soul_fire")
-                || id.endsWith("_door") || id.equals("iron_bars");
+        return id.equals("water") || id.endsWith("_door") || id.equals("iron_bars");
+    }
+
+    /* ------------------------------------------------------------ 危险分类 --- */
+
+    /** 危险类型（对齐原版 BlockPathTypes 的思路：DAMAGE 可绕可过，LAVA 绝对危险） */
+    enum Hazard { NONE, WATER, DAMAGE, LAVA }
+
+    static Hazard hazardOf(String id) {
+        if (id == null) return Hazard.NONE;
+        return switch (id) {
+            case "lava" -> Hazard.LAVA;
+            case "water" -> Hazard.WATER;
+            case "cactus", "magma_block", "sweet_berry_bush", "powder_snow",
+                    "campfire", "soul_campfire", "fire", "soul_fire" -> Hazard.DAMAGE;
+            default -> Hazard.NONE;
+        };
     }
 
     private static double digCost(String id) {
@@ -122,6 +136,7 @@ public final class AStar {
     static boolean standableStrict(Voxels w, BlockPos feet) {
         if (isAir(w, feet.below())) return false;
         if (isBlocking(idAt(w, feet.below()))) return false;
+        if (hazardOf(idAt(w, feet.below())) == Hazard.LAVA) return false;
         if (!isAir(w, feet)) return false;
         if (!isAir(w, feet.above())) return false;
         return true;
@@ -138,10 +153,60 @@ public final class AStar {
      *    实测日志：500ms 一轮 [WALK]，节点索引每次都不一样，人一直在 7,70,97。
      */
     private static boolean standableAir(Voxels w, BlockPos feet) {
+        return standableAir(w, feet, false);
+    }
+
+    /**
+     * 只认空气的站位判定（带危险类型）。
+     *
+     * @param allowBridge 允许"脚下是岩浆"的节点（执行层会先铺一块不可燃方块）
+     */
+    private static boolean standableAir(Voxels w, BlockPos feet, boolean allowBridge) {
         BlockPos below = feet.below();
+        String under = idAt(w, below);
         if (isAir(w, below)) return false;
-        if (isBlocking(idAt(w, below))) return false;
-        return isAir(w, feet) && isAir(w, feet.above());
+        Hazard h = hazardOf(under);
+        if (h == Hazard.LAVA) {
+            if (!allowBridge) return false;
+        } else if (isBlocking(under)) {
+            return false;
+        }
+        if (!isAir(w, feet) && hazardOf(idAt(w, feet)) == Hazard.NONE) return false;
+        if (!isAir(w, feet.above()) && hazardOf(idAt(w, feet.above())) == Hazard.NONE) {
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * 危险代价（对齐原版 malus 思路 + 我们的"能搭方块"扩展）。
+     *
+     * 轻危险（DAMAGE/WATER）不是禁行，而是加代价：路径会自然绕开；
+     * 岩浆默认禁行，搭桥模式下每格 +25（= 放一块砖的代价）。
+     */
+    static double hazardCost(Voxels w, BlockPos feet, boolean allowBridge) {
+        double cost = 0;
+        Hazard under = hazardOf(idAt(w, feet.below()));
+        if (under == Hazard.LAVA) {
+            if (!allowBridge) return Double.MAX_VALUE;
+            cost += 25;                     // 铺一块砖
+        } else if (under == Hazard.DAMAGE) {
+            cost += 12;                     // 站在岩浆块/仙人掌上：能过但很痛
+        }
+        for (BlockPos b : new BlockPos[]{feet, feet.above()}) {
+            Hazard h = hazardOf(idAt(w, b));
+            if (h == Hazard.LAVA) return Double.MAX_VALUE;
+            if (h == Hazard.DAMAGE) cost += 15;
+        }
+        // +0.5 格余量：四周（同层）有危险就加代价，路径自然保持距离
+        for (int[] d : H_DIRS) {
+            BlockPos side = feet.offset(d[0], 0, d[1]);
+            Hazard h = hazardOf(idAt(w, side));
+            if (h == Hazard.LAVA) cost += 30;
+            else if (h == Hazard.DAMAGE) cost += 6;
+            else if (h == Hazard.WATER) cost += 3;
+        }
+        return cost;
     }
 
     /** 站到这一格需要挖掉哪些方块 */
@@ -265,6 +330,16 @@ public final class AStar {
      */
     public static List<BlockPos> findAirPath(Voxels w, BlockPos from, BlockPos to, int maxDist,
                                              long budgetMs) {
+        return findAirPath(w, from, to, maxDist, budgetMs, false);
+    }
+
+    /**
+     * 带预算 + 危险代价 + 可选搭桥的纯空气路径。
+     *
+     * @param allowBridge 允许脚下是岩浆（执行层负责铺不可燃方块）
+     */
+    public static List<BlockPos> findAirPath(Voxels w, BlockPos from, BlockPos to, int maxDist,
+                                             long budgetMs, boolean allowBridge) {
         Stats st = LAST.get();
         st.expanded = 0;
         st.timedOut = false;
@@ -275,18 +350,24 @@ public final class AStar {
         int dist = (int) Math.ceil(Math.sqrt(from.distSqr(to)));
         long deadline = t0 + Math.max(1, budgetMs) * 1_000_000L;
         int nodes = Math.min(8000, 400 + dist * 150);
-        List<BlockPos> out = search(w, from, to, maxDist, false, nodes, deadline);
+        List<BlockPos> out = search(w, from, to, maxDist, false, nodes, deadline, allowBridge);
         st.ms = (System.nanoTime() - t0) / 1_000_000;
         return out;
     }
 
     static List<BlockPos> search(Voxels w, BlockPos from, BlockPos to, int maxDist,
                                  boolean allowDig, int maxNodes) {
-        return search(w, from, to, maxDist, allowDig, maxNodes, Long.MAX_VALUE);
+        return search(w, from, to, maxDist, allowDig, maxNodes, Long.MAX_VALUE, false);
     }
 
     static List<BlockPos> search(Voxels w, BlockPos from, BlockPos to, int maxDist,
                                  boolean allowDig, int maxNodes, long deadlineNanos) {
+        return search(w, from, to, maxDist, allowDig, maxNodes, deadlineNanos, false);
+    }
+
+    static List<BlockPos> search(Voxels w, BlockPos from, BlockPos to, int maxDist,
+                                 boolean allowDig, int maxNodes, long deadlineNanos,
+                                 boolean allowBridge) {
         Stats st = LAST.get();
         if (w == null) return Collections.emptyList();
         if (from.distSqr(to) > (long) maxDist * maxDist) return Collections.emptyList();
@@ -334,7 +415,7 @@ public final class AStar {
                     if (diag && dy != 0) continue;
                     BlockPos nf = pos.offset(d[0], dy, d[1]);
                     if (closed.contains(nf)) continue;
-                    if (!(allowDig ? standable(w, nf, true) : standableAir(w, nf))) continue;
+                    if (!(allowDig ? standable(w, nf, true) : standableAir(w, nf, allowBridge))) continue;
                     // 斜走时，两个相邻直格至少要能站一个（防止贴角穿墙）
                     if (diag) {
                         BlockPos a = pos.offset(d[0], 0, 0);
@@ -344,6 +425,11 @@ public final class AStar {
                         if (!okA && !okB) continue;
                     }
                     double stepCost = (diag ? 14.1 : 10.0) + Math.abs(dy) * 3.0;
+                    if (!allowDig) {
+                        double hz = hazardCost(w, nf, allowBridge);
+                        if (hz == Double.MAX_VALUE) continue;
+                        stepCost += hz;
+                    }
                     if (allowDig) {
                         for (BlockPos bb : toBreak(w, nf)) stepCost += digCost(idAt(w, bb));
                     }

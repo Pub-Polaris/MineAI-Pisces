@@ -19,7 +19,7 @@
 ```
 server/FakePlayer     假玩家（ServerPlayer 子类，自己驱动 tick）
 server/ServerActions  走/爬/挖/放/用/打 + 最后两格精走 + 保命动作
-server/SelfTest       /dshmc selftest 场景（16 个）
+server/SelfTest       /dshmc selftest 场景（17 个）
 brain/BrainRunner     每 500ms 决策；AI 死亡复活；无资源时探索
 brain/{Reflex,Goals,Decide,Plan,Pickup}
 brain/{Motive,MotiveStore}  动机层：anchor/code/obsession（不进效用求和，见 docs/THESIS.md §11）
@@ -45,7 +45,7 @@ bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs
 | `node tools/deploy-mod.mjs [--target P:\MCS]` | 部署（清旧版、断言唯一） |
 | `node tools/setup-testserver.mjs [--dir ...]` | 装 headless NeoForge 测试服（幂等） |
 | `node tools/testserver.mjs start\|stop\|status\|console\|reset [--dir ...]` | 启停/RCON（PID 文件，绝不批量杀 javaw） |
-| `node tools/e2e.mjs [--dir P:\MCS] [--scenario ...] [--keep]` | 一条命令验证（16 场景） |
+| `node tools/e2e.mjs [--dir P:\MCS] [--scenario ...] [--keep]` | 一条命令验证（17 场景） |
 | `node tools/launch-client.mjs ... --brain` | 人工旁观用客户端（默认不启客户端半边） |
 | `node tools/stop-client.mjs --wait 15000` | 只按窗口标题白名单关客户端 |
 
@@ -56,7 +56,7 @@ node tools/test-astar.mjs      # A*（含预算回归）
 node tools/test-brain.mjs      # 决策纯函数
 node tests/run-all.mjs         # 插件侧 6 套（LEGACY 代码的测试，仍作为回归）
 node tools/check-linkage.mjs   # 联动 8 项（版本/配置键/词汇/动作契约/字段/import/SELFTEST/端口）
-node tools/e2e.mjs --dir P:\MCS   # 真机 16 场景（含 smelt/chest/place/store/memory/lowhp-eat/motives/trace）
+node tools/e2e.mjs --dir P:\MCS   # 真机 17 场景（含 smelt/chest/place/store/memory/lowhp-eat/bridge/motives/trace）
 ```
 
 ## 坑（全部实测，按主题）
@@ -85,6 +85,10 @@ node tools/e2e.mjs --dir P:\MCS   # 真机 16 场景（含 smelt/chest/place/sto
   `isUsingItem()` 时直接返回 true，否则每 500ms 重开进食、永远吃不完。
 - **掉落物在坎下**：A* 每步只允许 ±1 格落差；`Pickup` 在 dy<-1.5 且水平 ≤4 格时改用
   `approach()` 走过去靠重力下去（e2e pickup 曾因此超时）。
+- **寻路危险代价**（AStar）：岩浆默认禁行（+25/格才在搭桥模式允许）；DAMAGE 类 +12/+15；
+  邻接岩浆 +30 / DAMAGE +6 / 水 +3（+0.5 格余量）。有水仍不可通行。
+- **搭桥**：只有背包里有不可燃方块才开 `allowBridge`；`bridgeIfNeeded()` 走到"下一步脚下是岩浆"
+  就先铺一块（UP/N/S/W/E 五个依附面），下一 tick 再踩；没材料就放弃这条路。
 - **风险启动门槛**（`Decide.riskGate`）：夜里/hp<8/food<8 时不开始长途采集/探险，
   改成 吃 → 回家（anchor 优先）→ 待着；决策 `rule=risk_gate:<goal>`。
 - **自检场景必须从静止开始**：`SelfTest.begin()` 统一 `stop()+stopApproach()+Pickup.reset()+Smelt.reset()`，

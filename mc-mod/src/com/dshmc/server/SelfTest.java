@@ -85,6 +85,10 @@ public final class SelfTest {
     private static long savedDayTime = 0;
     /** smelt 场景：开烧前背包里的目标物数量 */
     private static int smeltBefore = 0;
+    /** bridge 场景：岩浆壕沟与清理 */
+    private static BlockPos bridgeSpot = null;
+    private static int bridgeLavaCells = 0;
+    private static double bridgeStartX = 0;
     /** memory 场景：备份/还原记忆文件 */
     private static byte[] memoryBackup = null;
     private static boolean memoryExisted = false;
@@ -406,7 +410,34 @@ public final class SelfTest {
                                 + " cobbleLeft=" + cobbleLeft + " chest=" + left);
                 current = null;
             }
-            case "lowhp-eat" -> {
+            case "bridge" -> {
+                // 挖一条 2 格宽、21 格长的岩浆壕沟；给不可燃方块，看她会不会搭桥过去
+                ServerLevel level = (ServerLevel) p.level();
+                BlockPos spot = findSpotNextTo(p);
+                if (spot == null) {
+                    report(name, false, "reason=no-space");
+                    current = null;
+                    return;
+                }
+                int y = spot.getY();
+                for (int x = spot.getX() + 1; x <= spot.getX() + 2; x++) {
+                    for (int z = spot.getZ() - 10; z <= spot.getZ() + 10; z++) {
+                        level.setBlockAndUpdate(new BlockPos(x, y, z), Blocks.LAVA.defaultBlockState());
+                        bridgeLavaCells++;
+                    }
+                }
+                bridgeSpot = spot;
+                bridgeStartX = p.getX();
+                p.getInventory().add(new ItemStack(Items.COBBLESTONE, 16));
+                boolean ok = ServerActions.walkTo(p, spot.getX() + 4, y, spot.getZ(), 128, 25);
+                Log.info("[SELFTEST] bridge：壕沟 @x=" + (spot.getX() + 1) + ".." + (spot.getX() + 2)
+                        + " y=" + y + " walkTo=" + ok + " 不可燃="
+                        + ServerInteract.nonFlammableCount(p));
+                if (!ok) {
+                    report(name, false, "reason=no-path");
+                    current = null;
+                }
+            }            case "lowhp-eat" -> {
                 // A4：把血降到 8、给面包，确认会自己吃并回血（不是靠"食物≤10"的饥饿规则）
                 p.setHealth(8.0f);
                 p.getFoodData().setFoodLevel(17);
@@ -505,6 +536,29 @@ public final class SelfTest {
                     current = null;
                 } else if (now - phaseAt > 8000) {
                     report(name, false, "reason=stayed-dead hp=" + p.getHealth());
+                    current = null;
+                }
+            }
+            case "bridge" -> {
+                if (bridgeSpot != null && p.getX() > bridgeSpot.getX() + 2.5) {
+                    ServerLevel level = (ServerLevel) p.level();
+                    int lavaLeft = 0;
+                    for (int x = bridgeSpot.getX() + 1; x <= bridgeSpot.getX() + 2; x++) {
+                        for (int z = bridgeSpot.getZ() - 10; z <= bridgeSpot.getZ() + 10; z++) {
+                            if ("lava".equals(ServerActions.idAt(level, new BlockPos(x, bridgeSpot.getY(), z)))) {
+                                lavaLeft++;
+                            }
+                        }
+                    }
+                    report(name, true, "crossed moved=" + String.format("%.1f", p.getX() - bridgeStartX)
+                            + " lavaLeft=" + lavaLeft + " ms=" + (now - phaseAt));
+                    cleanupBridge(p);
+                    current = null;
+                } else if (now - phaseAt > 30000) {
+                    report(name, false, "reason=not-crossed x=" + String.format("%.1f", p.getX())
+                            + " startX=" + String.format("%.1f", bridgeStartX)
+                            + " noMaterial=" + (ServerInteract.nonFlammableCount(p) == 0));
+                    cleanupBridge(p);
                     current = null;
                 }
             }
@@ -674,6 +728,27 @@ public final class SelfTest {
             }
         }
         return null;
+    }
+
+    /** 清理 bridge 场景挖的岩浆壕沟（把岩浆换回空气） */
+    private static void cleanupBridge(ServerPlayer p) {
+        if (bridgeSpot == null) return;
+        try {
+            ServerLevel level = (ServerLevel) p.level();
+            for (int x = bridgeSpot.getX() + 1; x <= bridgeSpot.getX() + 2; x++) {
+                for (int z = bridgeSpot.getZ() - 10; z <= bridgeSpot.getZ() + 10; z++) {
+                    BlockPos q = new BlockPos(x, bridgeSpot.getY(), z);
+                    // 整个壕沟区域都恢复成空气：包括她搭的桥（区域本来就是我们改成岩浆的）
+                    if (!"air".equals(ServerActions.idAt(level, q))) {
+                        level.setBlockAndUpdate(q, Blocks.AIR.defaultBlockState());
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            Log.warn("[SELFTEST] 清理岩浆壕沟失败：" + t);
+        }
+        bridgeSpot = null;
+        bridgeLavaCells = 0;
     }
 
     /** 还原记忆文件（selftest 改动世界/记忆后必须还原） */

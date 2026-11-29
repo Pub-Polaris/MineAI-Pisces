@@ -1,5 +1,6 @@
 package com.dshmc.server;
 
+import com.dshmc.brain.Pickup;
 import com.dshmc.bridge.Log;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -297,6 +298,36 @@ public final class ServerInteract {
                 || id.equals("salmon") || id.equals("cooked_beef") || id.equals("cooked_chicken")
                 || id.equals("cooked_porkchop") || id.equals("cooked_mutton")
                 || id.equals("rotten_flesh");
+    }
+
+    /* ------------------------------------------------------ 搭桥用 --- */
+
+    /** 不可燃方块白名单（搭岩浆桥只能用这些；木头/木板/羊毛会烧掉） */
+    private static final String[] BRIDGE_BLOCKS = {"cobblestone", "stone", "dirt", "gravel",
+            "andesite", "diorite", "granite", "deepslate", "tuff", "calcite", "mud",
+            "packed_mud", "blackstone", "basalt", "clay"};
+
+    /** 背包里不可燃方块总数 */
+    public static int nonFlammableCount(ServerPlayer p) {
+        if (p == null) return 0;
+        int n = 0;
+        for (String id : BRIDGE_BLOCKS) n += Pickup.countItem(p, id);
+        return n;
+    }
+
+    /** 背包里第一种不可燃方块（没有返回 null） */
+    public static String firstNonFlammable(ServerPlayer p) {
+        if (p == null) return null;
+        for (String id : BRIDGE_BLOCKS) {
+            if (Pickup.countItem(p, id) > 0) return id;
+        }
+        return null;
+    }
+
+    /** 把指定方块换到主手（搭桥/放置用） */
+    public static boolean holdBlock(ServerPlayer p, String bareId) {
+        int slot = findItemSlot(p, bareId);
+        return slot >= 0 && holdItem(p, slot);
     }
 
     /** 背包空槽数（"快满了"的判断用） */

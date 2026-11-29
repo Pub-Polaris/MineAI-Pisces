@@ -30,6 +30,8 @@ public final class AStarTest {
         testEmptyWorldReturnsEmpty();
         testUnreachableReturnsEmpty();
         testBudgetBounds();
+        testLavaNeedsBridge();
+        testDamageDetour();
 
         System.out.println();
         System.out.println("passed " + passed + " / failed " + failed);
@@ -155,6 +157,35 @@ public final class AStarTest {
             failed++;
             System.out.println("  FAIL  " + name);
         }
+    }
+
+    /** 岩浆湖：默认不可通行（mob 的 malus -1 等价物） */
+    private static void testLavaNeedsBridge() {
+        FakeWorld w = new FakeWorld();
+        w.ground(-20, 30, -20, 20);
+        for (int x = 4; x <= 6; x++)
+            for (int z = -20; z <= 20; z++) w.set(x, 0, z, "lava");
+        List<BlockPos> noBridge = AStar.findAirPath(w, new BlockPos(0, 1, 0),
+                new BlockPos(10, 1, 0), 64, 50, false);
+        check("lava lake blocks path without bridge", noBridge.isEmpty());
+
+        List<BlockPos> withBridge = AStar.findAirPath(w, new BlockPos(0, 1, 0),
+                new BlockPos(10, 1, 0), 64, 50, true);
+        check("lava lake crossable with bridge", !withBridge.isEmpty());
+        boolean overLava = withBridge.stream().anyMatch(p -> p.getX() >= 4 && p.getX() <= 6);
+        check("bridge path steps over lava", overLava);
+    }
+
+    /** 轻危险（岩浆块地面）应绕开，而不是直接踩过去 */
+    private static void testDamageDetour() {
+        FakeWorld w = new FakeWorld();
+        w.ground(-20, 30, -20, 20);
+        for (int x = 2; x <= 10; x++) w.set(x, 0, 0, "magma_block");
+        List<BlockPos> path = AStar.findAirPath(w, new BlockPos(0, 1, 0),
+                new BlockPos(14, 1, 0), 64, 50, false);
+        check("damage strip: path found", !path.isEmpty());
+        boolean detour = path.stream().anyMatch(p -> p.getZ() != 0);
+        check("damage strip: path detours (z != 0)", detour);
     }
 
     private static String fmt(double d) {

@@ -49,8 +49,10 @@ public final class Reflex {
         // 🔴 低血 + 有食物 + 怪不在近战范围 → 先吃（v2 语料：hp2.7 顶着 27 个食物好几分钟）
         //    放在 critical_hp 之前：怪 6~10 格时吃（人也会先啃一口再跑），
         //    怪 <6 格时交给下面的 FLEE。
-        add("low_hp_eat", f -> f.hp() < 10 && f.foodItems() > 0 && f.hostileDist() >= 6,
-                f -> Action.eat());
+        //    🔴 还要 food<18：food 已经 20 时吃东西没收益（还会每 500ms 空吃一次），
+        //       这时靠自然回血就行（实测 hp8/food20 会刷 [EAT] 日志）。
+        add("low_hp_eat", f -> f.hp() < 10 && f.foodItems() > 0 && f.food() < 18
+                        && f.hostileDist() >= 6, f -> Action.eat());
 
         // 濒死且有怪贴脸
         add("critical_hp", f -> f.hp() <= 6 && f.hostileDist() < 10,

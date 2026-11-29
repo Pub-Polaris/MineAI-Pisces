@@ -87,6 +87,8 @@ public final class SelfTest {
     private static int smeltBefore = 0;
     /** 假玩家死亡后的复活等待窗口（ms）：避免 respawn 场景把后续场景全部判死 */
     private static long reviveGraceUntil = 0;
+    /** companion 场景：social 记忆是否写入成功 */
+    private static boolean companionOk = false;
     /** 方块交互场景：拉杆/门/床/墙（跑完都清掉） */
     private static BlockPos useLever = null;
     private static BlockPos useDoor = null;
@@ -509,6 +511,17 @@ public final class SelfTest {
                     return;
                 }
                 smeltBefore = Pickup.countItem(p, "iron_ingot");
+            }
+            case "companion" -> {
+                // 陪伴第一课：social 记忆 + 纯函数判定（游戏里没有第二个玩家时也能测）
+                var mem = com.dshmc.brain.Memory.get();
+                mem.forgetPlayer("SelftestPlayer");
+                mem.notePlayerSeen("SelftestPlayer", p.getBlockX() + 3, p.getBlockY(),
+                        p.getBlockZ());
+                mem.save();
+                mem.reloadForTest();
+                companionOk = mem.lastPlayerSeen("SelftestPlayer") != null;
+                Log.info("[SELFTEST] companion：social 写入=" + companionOk);
             }
             case "use" -> {
                 // 拉杆 + 木门：右键真交互，看 blockstate 变化
@@ -958,6 +971,22 @@ public final class SelfTest {
                     cleanupBlocks(p);
                     current = null;
                 }
+            }
+            case "companion" -> {
+                if (now - phaseAt < 500) return;
+                var mem = com.dshmc.brain.Memory.get();
+                boolean seen = mem.lastPlayerSeen("SelftestPlayer") != null;
+                boolean near = com.dshmc.brain.Social.decide(2, true, 10, false)
+                        == com.dshmc.brain.Social.Reaction.LOOK;
+                boolean busy = com.dshmc.brain.Social.decide(8, true, 10, false)
+                        == com.dshmc.brain.Social.Reaction.NONE;
+                boolean reunion = com.dshmc.brain.Social.decide(8, false, 3600, true)
+                        == com.dshmc.brain.Social.Reaction.APPROACH;
+                boolean ok = companionOk && seen && near && busy && reunion;
+                report(name, ok, "remembered=" + b2i(seen) + " near=" + b2i(near)
+                        + " busy=" + b2i(busy) + " reunion=" + b2i(reunion));
+                mem.forgetPlayer("SelftestPlayer");
+                current = null;
             }
             case "flee" -> {
                 // 3D 位移（跳上台阶也算逃跑）；给 10 秒，树/坑边 5 秒可能刚起步

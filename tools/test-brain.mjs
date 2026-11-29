@@ -32,12 +32,14 @@ const sources = [
   path.join(SRC, 'Reflex.java'),
   path.join(SRC, 'Motive.java'),
   path.join(SRC, 'Look.java'),
+  path.join(SRC, 'Social.java'),
   path.join(SRC, 'Decide.java'),
   path.join(TEST, 'PlanTest.java'),
   path.join(TEST, 'GoalsTest.java'),
   path.join(TEST, 'DecideTest.java'),
   path.join(TEST, 'MotiveTest.java'),
   path.join(TEST, 'LookTest.java'),
+  path.join(TEST, 'SocialTest.java'),
 ].filter((f) => fs.existsSync(f))
 
 if (!sources.length) {
@@ -52,7 +54,7 @@ if (c.status !== 0) {
 }
 
 let code = 0
-for (const main of ['PlanTest', 'GoalsTest', 'DecideTest', 'MotiveTest', 'LookTest']) {
+for (const main of ['PlanTest', 'GoalsTest', 'DecideTest', 'MotiveTest', 'LookTest', 'SocialTest']) {
   const r = spawnSync(JAVA, ['-cp', OUT, main], { encoding: 'utf8' })
   process.stdout.write(r.stdout || '')
   if (r.stderr) process.stderr.write(r.stderr)

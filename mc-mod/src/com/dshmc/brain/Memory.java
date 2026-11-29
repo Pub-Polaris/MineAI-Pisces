@@ -33,6 +33,7 @@ public final class Memory {
     private static final int MAX_DEATHS = 16;
     private static final int MAX_CONTAINERS = 32;
     private static final int MAX_RESOURCES = 64;
+    private static final int MAX_SOCIAL = 32;
 
     private static final Memory INSTANCE = new Memory();
     private static final Object LOCK = new Object();
@@ -43,6 +44,8 @@ public final class Memory {
     private final List<Place> deaths = new ArrayList<>();
     private final List<Place> containers = new ArrayList<>();
     private final List<Place> resources = new ArrayList<>();
+    /** 和玩家的交互记录（kind=social，name=玩家名） */
+    private final List<Place> social = new ArrayList<>();
     private boolean loaded = false;
 
     private Memory() {}
@@ -82,6 +85,8 @@ public final class Memory {
                 for (JsonElement e : arr(o, "deaths")) deaths.add(read(e.getAsJsonObject()));
                 for (JsonElement e : arr(o, "containers")) containers.add(read(e.getAsJsonObject()));
                 for (JsonElement e : arr(o, "resources")) resources.add(read(e.getAsJsonObject()));
+                social.clear();
+                for (JsonElement e : arr(o, "social")) social.add(read(e.getAsJsonObject()));
                 Log.info("[MEM] 载入 death=" + deaths.size() + " container=" + containers.size()
                         + " resource=" + resources.size());
             } catch (Throwable t) {
@@ -108,6 +113,7 @@ public final class Memory {
                 o.add("deaths", write(deaths));
                 o.add("containers", write(containers));
                 o.add("resources", write(resources));
+                o.add("social", write(social));
                 Path f = file();
                 Path tmp = f.resolveSibling("memory.json.tmp");
                 Files.writeString(tmp, o.toString(), StandardCharsets.UTF_8);
@@ -228,6 +234,49 @@ public final class Memory {
         }
     }
 
+    /** 记"见到某个玩家"（陪伴第一课：久别重逢靠它） */
+    public void notePlayerSeen(String name, int x, int y, int z) {
+        if (name == null || name.isBlank()) return;
+        synchronized (LOCK) {
+            load();
+            Place same = null;
+            for (Place q : social) {
+                if (name.equals(q.name())) {
+                    same = q;
+                    break;
+                }
+            }
+            if (same != null) social.remove(same);
+            social.add(new Place("social", x, y, z, System.currentTimeMillis(), name));
+            while (social.size() > MAX_SOCIAL) social.remove(0);
+            save();
+        }
+    }
+
+    /** 上次见到某个玩家（没有返回 null） */
+    public Place lastPlayerSeen(String name) {
+        if (name == null) return null;
+        synchronized (LOCK) {
+            load();
+            Place best = null;
+            for (Place q : social) {
+                if (!name.equals(q.name())) continue;
+                if (best == null || q.t() > best.t()) best = q;
+            }
+            return best;
+        }
+    }
+
+    /** 忘掉某个玩家的 social 记录（测试清理/隐私） */
+    public void forgetPlayer(String name) {
+        if (name == null) return;
+        synchronized (LOCK) {
+            load();
+            social.removeIf(q -> name.equals(q.name()));
+            save();
+        }
+    }
+
     /** 记一张床（复用 container 列表，kind=bed） */
     public void noteBed(BlockPos pos) {
         noteContainer(pos, "bed");
@@ -311,7 +360,7 @@ public final class Memory {
         synchronized (LOCK) {
             load();
             return "death=" + deaths.size() + " container=" + containers.size()
-                    + " resource=" + resources.size();
+                    + " resource=" + resources.size() + " social=" + social.size();
         }
     }
 }

@@ -1,0 +1,25 @@
+feat(companion): first lesson -- notice the player, remember them, keep your own business
+
+Implements the minimal companion behaviours described in docs/ALIGNMENT.md §6,
+without scripted dialogue.
+
+- brain/Social.java (pure): within 16 blocks -> notice; if she has her own
+  business (obsession / non-idle goal) and the player is farther than 3 blocks
+  -> ignore (autonomy over pleasing); within 3 blocks -> LOOK; idle and not seen
+  for >5 min or first meeting -> APPROACH; otherwise LOOK. Unit tests 7/0.
+- Memory: new social entries (notePlayerSeen / lastPlayerSeen / forgetPlayer),
+  persisted in memory.json (max 32, newest per player), shown in the describe
+  string as social=N.
+- BrainRunner.socialIfNeeded (1s throttle): only overrides the decision when she
+  is idle (idle/explore/shelter/companion). Emits rule=social:notice or
+  social:reunion, goal=companion, basis=social, action LOOK_PLAYER /
+  APPROACH_PLAYER; memory is written at most once per 60s per player.
+- ServerInteract.nearestPlayer/facePlayer; /dshmc player shows nearest player
+  distance and last-seen age.
+- Selftest companion (23rd): social memory write+reload and the four Social
+  decisions -> PASS remembered=1 near=1 busy=1 reunion=1, then forgetPlayer.
+- Full L2 on testserver: 23/23 PASS with automatic snapshot.
+
+Docs: docs/DSH/陪伴第一课_261129.md, ALIGNMENT §6 marked implemented, AGENTS/
+TESTING/PROTOCOL/README/HANDOFF and the docs index updated. Deployed to MCS
+(0.44.0) and restarted; /dshmc player smoke-tested.

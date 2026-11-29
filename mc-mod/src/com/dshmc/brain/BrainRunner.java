@@ -70,6 +70,8 @@ public final class BrainRunner {
     private static long nextSleepCheck = 0;
     /** 这一觉是什么时候开始睡的（原版没跳夜时用来兜底） */
     private static long sleepSince = 0;
+    /** 陪伴：注意到玩家的检查节流 */
+    private static long nextSocialCheck = 0;
     /** F1：熔炼失败后的屏蔽时间（避免每 500ms 空跑一次 "没燃料/没原料"） */
     private static long smeltBlockedUntil = 0;
     /** 本轮动作失败的原因（语料 result.reason 用；成功时为 null） */
@@ -226,6 +228,9 @@ public final class BrainRunner {
                     Log.warn("决策异常（继续用上一个目标）：" + t);
                     return;
                 }
+                // 陪伴第一课：她闲着、玩家在附近时，注意到人（不写台词，只转向/走近）
+                Decide.Decision socialD = socialIfNeeded(p, now, d);
+                if (socialD != null) d = socialD;
             }
             long tDec1 = System.nanoTime();
             lastDecision = d;
@@ -521,6 +526,26 @@ public final class BrainRunner {
                 if (moved > 0) Memory.get().noteContainer(c, "chest");
                 return moved > 0 ? true : fail("nothing-to-store");
             }
+            case "LOOK_PLAYER": {
+                ServerPlayer other = com.dshmc.server.ServerInteract.nearestPlayer(p, 32);
+                if (other == null) return fail("no-player");
+                return com.dshmc.server.ServerInteract.facePlayer(p, other) ? true : fail("look-failed");
+            }
+            case "APPROACH_PLAYER": {
+                ServerPlayer other = com.dshmc.server.ServerInteract.nearestPlayer(p, 32);
+                if (other == null) return fail("no-player");
+                if (other.distanceToSqr(p) <= 9.0) {
+                    return com.dshmc.server.ServerInteract.facePlayer(p, other) ? true : fail("look-failed");
+                }
+                BlockPos target = other.blockPosition();
+                boolean went = ServerActions.walkTo(p, target.getX(), target.getY(),
+                        target.getZ(), 128, 30);
+                if (went) {
+                    Memory.get().notePlayerSeen(other.getGameProfile().getName(),
+                            other.getBlockX(), other.getBlockY(), other.getBlockZ());
+                }
+                return went ? true : fail("no-path");
+            }
             case "SLEEP": {
                 // 夜里：记忆/附近找床 → 走过去 → 躺下（原版负责拒绝白天/有怪/太远）
                 if (p.isSleeping()) {
@@ -597,6 +622,41 @@ public final class BrainRunner {
             default:
                 return fail("unimplemented");
         }
+    }
+
+    /**
+     * 陪伴第一课：注意到人。
+     *
+     * 只在她"闲着"时生效；有执念/正事时她会继续做自己的事（自主性 > 讨好）。
+     * 久别（>5 分钟）或第一次见 → 走过去；否则离得近就看一眼。
+     */
+    private static Decide.Decision socialIfNeeded(ServerPlayer p, long now, Decide.Decision d) {
+        if (now < nextSocialCheck) return null;
+        nextSocialCheck = now + 1000;
+        ServerPlayer other = com.dshmc.server.ServerInteract.nearestPlayer(p, 24);
+        if (other == null) return null;
+        double dist = p.position().distanceTo(other.position());
+        if (dist > com.dshmc.brain.Social.NOTICE_DIST) return null;
+        String name = other.getGameProfile().getName();
+        var last = Memory.get().lastPlayerSeen(name);
+        long since = last == null ? -1 : (now - last.t()) / 1000;
+        boolean idleGoal = d == null || "idle".equals(d.goal()) || "explore".equals(d.goal())
+                || "shelter".equals(d.goal()) || "companion".equals(d.goal());
+        boolean business = !idleGoal || !com.dshmc.brain.MotiveStore.get().obsessions().isEmpty();
+        com.dshmc.brain.Social.Reaction r = com.dshmc.brain.Social.decide(
+                dist, business, since, idleGoal);
+        if (r == com.dshmc.brain.Social.Reaction.NONE) return null;
+        boolean fresh = last == null || now - last.t() > 60_000;
+        if (fresh) {
+            Memory.get().notePlayerSeen(name, other.getBlockX(), other.getBlockY(), other.getBlockZ());
+            Log.info("[SOCIAL] 看到 " + name + "（" + String.format("%.1f", dist) + " 格）");
+        }
+        if (r == com.dshmc.brain.Social.Reaction.LOOK || dist <= com.dshmc.brain.Social.NEAR_DIST) {
+            return new Decide.Decision("act", "social:notice", "companion", null,
+                    Action.lookPlayer(), "看到 " + name, null, false, "social", name);
+        }
+        return new Decide.Decision("act", "social:reunion", "companion", null,
+                Action.approachPlayer(), "好久不见 " + name, null, false, "social", name);
     }
 
     /**

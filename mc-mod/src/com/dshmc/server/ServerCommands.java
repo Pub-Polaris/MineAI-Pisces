@@ -266,6 +266,26 @@ public final class ServerCommands {
                                             + " dir=" + com.dshmc.bridge.Trace.currentDir()), false);
                             return 1;
                         })))
+                // 陪伴：最近玩家/上次见面
+                .then(Commands.literal("player")
+                        .executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            ServerPlayer other = ServerInteract.nearestPlayer(p, 64);
+                            String name = other == null ? "" : other.getGameProfile().getName();
+                            var last = name.isBlank() ? null
+                                    : com.dshmc.brain.Memory.get().lastPlayerSeen(name);
+                            String msg = other == null
+                                    ? "附近没有其他玩家（上次见：" + (last == null ? "无记录"
+                                            : name + " " + (System.currentTimeMillis() - last.t()) / 1000 + "s 前") + "）"
+                                    : name + " 在 " + (int) p.distanceTo(other) + " 格外"
+                                            + (last == null ? "（第一次见）"
+                                                    : "（上次见 "
+                                                            + (System.currentTimeMillis() - last.t()) / 1000
+                                                            + "s 前）");
+                            ctx.getSource().sendSuccess(() -> Component.literal(msg), false);
+                            return 1;
+                        }))
                 // 方块交互 / 睡觉
                 .then(Commands.literal("use")
                         .then(Commands.argument("x", IntegerArgumentType.integer())

@@ -37,6 +37,16 @@ public record Action(String type, String kind, int count, String item,
         return new Action("SMELT", null, 0, null, null, null, null, 0);
     }
 
+    /** 看向玩家（陪伴第一课：注意到人） */
+    public static Action lookPlayer() {
+        return new Action("LOOK_PLAYER", null, 0, null, null, null, null, 0);
+    }
+
+    /** 走向玩家 */
+    public static Action approachPlayer() {
+        return new Action("APPROACH_PLAYER", null, 0, null, null, null, null, 0);
+    }
+
     /** 睡觉（夜里找床躺下） */
     public static Action sleep() {
         return new Action("SLEEP", null, 0, null, null, null, null, 0);

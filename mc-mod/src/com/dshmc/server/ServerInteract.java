@@ -406,6 +406,35 @@ public final class ServerInteract {
         }
     }
 
+    /** 最近的**另一个玩家**（排除假玩家自己），找不到 null */
+    public static ServerPlayer nearestPlayer(ServerPlayer self, int radius) {
+        if (self == null) return null;
+        ServerPlayer best = null;
+        double bd = (double) radius * radius;
+        for (ServerPlayer o : ((ServerLevel) self.level()).players()) {
+            if (o == self || o.isRemoved() || o.isDeadOrDying()) continue;
+            double d = o.distanceToSqr(self);
+            if (d <= bd) {
+                bd = d;
+                best = o;
+            }
+        }
+        return best;
+    }
+
+    /** 转头/转身看向玩家（可观察的"注意到你"） */
+    public static boolean facePlayer(ServerPlayer p, ServerPlayer target) {
+        if (p == null || target == null) return false;
+        try {
+            p.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES,
+                    target.getEyePosition());
+            com.dshmc.server.ServerActions.holdLook(p, p.getYRot(), p.getXRot(), 500);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     /** 空手右键（门/拉杆/按钮/床这类不需要手上物品的方块） */
     public static boolean useBlockEmptyHand(ServerPlayer p, BlockPos pos, Direction face) {
         if (p == null || pos == null) return false;

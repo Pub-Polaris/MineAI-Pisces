@@ -81,6 +81,13 @@ HLE 的价值在方法论：**专家出题、held-out、可验证、跨域**。
 
 ## 6. 操作流程（工具待做，先定规范）
 
+> 工具（2026-11-29 已可用）：
+> ```bash
+> node tools/trace-episodes.mjs --dir P:\MCS\dshmc\trace\world   # 切 episode
+> node tools/trace-sample.mjs  --dir P:\MCS\dshmc\trace\world --n 8 --out docs/eval/mc-hle-v0.jsonl
+> ```
+> 题目骨架 + 专家答案草稿见 [`docs/eval/`](eval/README.md)，首批 5 题的当前基线：像人率 20%、可行率 60%。
+
 1. 从 trace 采样 20–30 道局面（覆盖 `tags`）；
 2. 我写初版专家答案，用户审/改（用户是"人类基准"）；
 3. 跑 A/B/C 三版（当前 / +K3 / +K2），各生成回答与执行结果；

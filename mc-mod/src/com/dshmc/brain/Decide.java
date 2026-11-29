@@ -71,7 +71,10 @@ public final class Decide {
                 if (w.hostileDist() < 6 && w.hp() > 12) return Action.attack();
                 if (w.food() <= 10 && w.foodItems() > 0) return Action.eat();
                 if (w.food() <= 10) return Action.escalate("no_food");
-                return Action.attack();
+                // 🔴 以前这里无条件 return ATTACK：怪在 9.8 格（近战够不着）时也选打，
+                //    每轮空挥、语料里 survive 的成功率只有 36%。没怪在近战距离内就别打。
+                if (w.hostileDist() < 6) return Action.attack();
+                return Action.idle();
             }
             case "shelter": {
                 // 1) 离家太远 → 先回家  2) 玩家在附近 → 去他那儿  3) 原地待着

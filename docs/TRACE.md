@@ -110,7 +110,9 @@
 - 空闲超过 10s（beat 里位置与目标都不变）；
 - 玩家交互（join/chat）。
 
-输出片段：`{episodeId, start, end, situation(首个 decision 的 feature), actions[(goal,action,ok)], outcome(资源/位置/存活变化), tags}`。
+输出片段：`{episodeId, start, end, situation, actions[(goal,action,ok,reason,moved,arrived)], outcome, tags}`。
+
+已实现：`node tools/trace-episodes.mjs --dir P:\MCS\dshmc\trace\world`（默认输出 `episodes.json`）。
 这些片段就是以后 `Episodes.java` 检索的库。
 
 ---

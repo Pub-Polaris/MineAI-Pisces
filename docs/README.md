@@ -13,7 +13,7 @@
 | [EVAL.md](EVAL.md) | MC-HLE：专家情境题 + 三档盲评，怎么判断"更像人" |
 | [TRACE.md](TRACE.md) | 策略语料 schema v1（decision/result/event/beat，含 `basis`）——先定 schema 再写代码 |
 
-## 工程文档
+## 评估\n\n| 文档 | 一句话 |\n| --- | --- |\n| [EVAL.md](EVAL.md) | MC-HLE：专家情境题 + 三档盲评（规范） |\n| [eval/README.md](eval/README.md) | 题集 v0（5 题）+ 专家答案草稿 + 首批评分 |\n\n## 工程文档
 
 | 文档 | 一句话 |
 | --- | --- |
@@ -34,6 +34,7 @@
 | [DSH/合成链_261129.md](DSH/合成链_261129.md) | 只有一个原木时做不出工作台：缺的是合成依赖链 |
 | [DSH/反射动作_261129.md](DSH/反射动作_261129.md) | FLEE/MOVE_AWAY/SURFACE 在服务端没实现 → 濒死时每 500ms 空转 |
 | [DSH/重生_261129.md](DSH/重生_261129.md) | 服务端没有自动重生：hp=0 时决策机还在空转 |
+| [DSH/语料切片与题集_261129.md](DSH/语料切片与题集_261129.md) | 语料→episode→MC-HLE 题集；第一条像人率基线 20% |
 | [DSH/动机层与trace_261129.md](DSH/动机层与trace_261129.md) | 动机层（anchor/code/obsession）与策略语料落盘 |
 | [DSH/探索_261129.md](DSH/探索_261129.md) | 附近没资源就原地空转；顺带修掉"拾取被旧路径带走" |
 | [DSH/假玩家tick链_261129.md](DSH/假玩家tick链_261129.md) | 假玩家缺 `Player.tick`/`aiStep`：原版拾取/回血全不跑，补 `doTick()` |

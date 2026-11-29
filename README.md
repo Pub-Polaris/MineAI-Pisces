@@ -18,6 +18,7 @@
 | 执行层 | A* 走路（12ms 预算）、挖/放/用/打、拾取状态机、最后 1~2 格精走 |
 | 验证 | 10 个自检场景，一条命令在真机专用服上跑 PASS/FAIL |
 | 语料 | JSONL：`decision/result/event/beat`，含 `basis`（rule/K1/K2/K3/motive/random）；`tools/trace-stats.mjs` 出统计 |
+| 评估 | `tools/trace-episodes.mjs` 切 episode；`tools/trace-sample.mjs` 从真实局面出 MC-HLE 情境题；v0 基线：像人率 20% / 可行率 60% |
 
 ## 架构
 
@@ -67,7 +68,7 @@ node tools/e2e.mjs --dir 'P:\MCS' --keep   # 部署到自己的正式服并跑�
 
 ## 状态与局限
 
-- 已实机验证：在 MCS（NeoForge 1.21.1 专用服）上 10 个自检场景全 PASS；
+- 已实机验证：在 MCS（NeoForge 1.21.1 专用服）上 10 个自检场景全 PASS；语料已能切 episode 并出 MC-HLE 题集；
   MCS 语料持续记录，`trace-stats` 可读。
 - 未完成：SMELT（熔炉）、进食链路端到端、武器/护甲、episode 切分与 MC-HLE 题集、
   L2 知识接口、离线偏好学习/RL。

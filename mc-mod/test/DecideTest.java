@@ -89,6 +89,13 @@ public final class DecideTest {
         t("饿到 8 没吃的 -> ESCALATE", "ESCALATE".equals(Decide.goalToAction("survive", starve).type()),
                 Decide.goalToAction("survive", starve).type());
 
+        // 生存：怪有距离但不够近 -> 不要空挥 ATTACK（语料里 survive 成功率只有 36% 的根因）
+        var farThreat = new Feature(70, false, "grass_block", 20, 20, 9.8,
+                0, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, false, 15, 999, null, 0, 0, 0, 0, Map.of());
+        t("怪 9.8 格 -> survive 不空挥", !"ATTACK".equals(
+                Decide.goalToAction("survive", farThreat).type()),
+                Decide.goalToAction("survive", farThreat).type());
+
         // 反射动作映射：JUMP -> SURFACE
         t("反射 JUMP 映射成 SURFACE",
                 "SURFACE".equals(Action.fromReflex(Action.jump("drowning")).type()),

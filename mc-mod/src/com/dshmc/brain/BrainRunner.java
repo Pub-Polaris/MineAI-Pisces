@@ -659,7 +659,7 @@ public final class BrainRunner {
             exploreDir = (exploreDir + 1) % 4;
             int tx = base.getX() + d[0] * 24;
             int tz = base.getZ() + d[1] * 24;
-            if (ServerActions.walkTo(p, tx, base.getY(), tz, 80)) {
+            if (ServerActions.walkTo(p, tx, base.getY(), tz, 80, 30)) {  // 24 格探索：给 30ms 预算
                 Log.info("[EXPLORE] 附近没有资源，往 " + tx + "," + tz + " 走");
                 return true;
             }

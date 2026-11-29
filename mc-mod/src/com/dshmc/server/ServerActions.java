@@ -444,7 +444,7 @@ public final class ServerActions {
             double ang = base + i * (Math.PI / 6);
             int tx = (int) Math.round(p.getX() + Math.cos(ang) * 10);
             int tz = (int) Math.round(p.getZ() + Math.sin(ang) * 10);
-            if (walkTo(p, tx, (int) p.getY(), tz, 48)) {
+            if (walkTo(p, tx, (int) p.getY(), tz, 48, 20)) {  // 逃跑目标 10 格：给 20ms 预算
                 Log.info("[FLEE] 远离威胁 → " + tx + "," + tz);
                 return true;
             }

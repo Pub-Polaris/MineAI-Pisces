@@ -312,6 +312,26 @@ public final class ServerCommands {
                                                                     + pos.toShortString()), false);
                                                     return ok ? 1 : 0;
                                                 })))))
+                .then(Commands.literal("farm")
+                        .executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            boolean ok = Farmer.get().start(p);
+                            String msg = ok ? "开始种田（3×3：8 格小麦 + 中间水）"
+                                    : "开不了工：" + Farmer.get().status();
+                            ctx.getSource().sendSuccess(() -> Component.literal(msg), false);
+                            return ok ? 1 : 0;
+                        })
+                        .then(Commands.literal("status").executes(ctx -> {
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    Farmer.get().status()), false);
+                            return 1;
+                        }))
+                        .then(Commands.literal("stop").executes(ctx -> {
+                            Farmer.get().reset();
+                            ctx.getSource().sendSuccess(() -> Component.literal("已停止种田"), false);
+                            return 1;
+                        })))
                 .then(Commands.literal("build")
                         .executes(ctx -> {
                             FakePlayer p = requirePlayer(ctx.getSource());

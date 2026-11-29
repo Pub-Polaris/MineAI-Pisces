@@ -242,6 +242,7 @@ public class FakePlayer extends ServerPlayer {
                 // 熔炼状态机每 10 tick 推一次（不依赖脑开关，指令也能完成）
                 if (tickNo % 10 == 0) com.dshmc.brain.Smelt.get().tick(this);
         if (tickNo % 10 == 0) com.dshmc.server.HouseBuilder.get().tick(this);
+        if (tickNo % 10 == 0) com.dshmc.server.Farmer.get().tick(this);
             }
         } catch (Throwable t) {
             // 🔴 动作层异常绝不能把服务端带崩：停手并记日志

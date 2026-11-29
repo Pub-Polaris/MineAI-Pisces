@@ -406,6 +406,17 @@ public final class ServerInteract {
         }
     }
 
+    /** 找物品槽（给 Farmer 的水桶兜底用） */
+    public static int findItemSlotPublic(ServerPlayer p, String bareId) {
+        if (p == null || bareId == null) return -1;
+        var inv = p.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack st = inv.getItem(i);
+            if (!st.isEmpty() && idOf(st).equals(bareId)) return i;
+        }
+        return -1;
+    }
+
     /** 背包里任意木板总数 */
     public static int countAnyPlanks(ServerPlayer p) {
         int n = 0;
@@ -479,6 +490,27 @@ public final class ServerInteract {
             com.dshmc.server.ServerActions.holdLook(p, p.getYRot(), p.getXRot(), 500);
             return true;
         } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** 用主手物品右键 clicked 的某个面（水桶/种子这类依赖 clickedPos+face 的物品） */
+    public static boolean useItemOnBlock(ServerPlayer p, BlockPos clicked, Direction face) {
+        if (p == null || clicked == null) return false;
+        if (!canReach(p, clicked)) return false;
+        try {
+            ServerLevel level = (ServerLevel) p.level();
+            Direction f = face == null ? Direction.UP : face;
+            Vec3 hit = Vec3.atCenterOf(clicked).add(
+                    f.getStepX() * 0.5, f.getStepY() * 0.5, f.getStepZ() * 0.5);
+            BlockHitResult bhr = new BlockHitResult(hit, f, clicked, false);
+            InteractionResult r = p.gameMode.useItemOn(p, level, p.getMainHandItem(),
+                    InteractionHand.MAIN_HAND, bhr);
+            Log.info("[USEITEM] clicked=" + idAt(p.level(), clicked) + "@"
+                    + clicked.toShortString() + " face=" + f + " -> " + r);
+            return r.consumesAction();
+        } catch (Throwable t) {
+            Log.warn("[USEITEM] 失败 " + clicked + "：" + t);
             return false;
         }
     }

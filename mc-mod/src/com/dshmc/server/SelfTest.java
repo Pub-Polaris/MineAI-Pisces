@@ -94,6 +94,10 @@ public final class SelfTest {
     /** house 场景：是否成功开工 / 工地区域角 */
     private static boolean houseStarted = false;
     private static BlockPos houseCorner = null;
+    /** farm 场景 */
+    private static BlockPos farmBase = null;
+    private static boolean farmStarted = false;
+    private static int farmWheatBefore = 0;
     /** companion 场景：social 记忆是否写入成功 */
     private static boolean companionOk = false;
     /** 方块交互场景：拉杆/门/床/墙（跑完都清掉） */
@@ -574,6 +578,35 @@ public final class SelfTest {
                         + HouseBuilder.get().status());
                 if (!houseStarted) {
                     report(name, false, "reason=start-failed " + HouseBuilder.get().status());
+                    current = null;
+                }
+            }
+            case "farm" -> {
+                // 种田：3×3 土台 → 给锄头/种子/骨粉/水桶 → 走 Farmer 状态机
+                ServerLevel level = (ServerLevel) p.level();
+                farmBase = p.blockPosition();
+                for (int dx = -1; dx <= 1; dx++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        level.setBlockAndUpdate(farmBase.offset(dx, -1, dz),
+                                Blocks.DIRT.defaultBlockState());
+                        level.setBlockAndUpdate(farmBase.offset(dx, -2, dz),
+                                Blocks.STONE.defaultBlockState());
+                        for (int dy = 0; dy <= 3; dy++) {
+                            level.setBlockAndUpdate(farmBase.offset(dx, dy, dz),
+                                    Blocks.AIR.defaultBlockState());
+                        }
+                    }
+                }
+                giveTestItem(p, new ItemStack(Items.WOODEN_HOE, 1));
+                giveTestItem(p, new ItemStack(Items.WHEAT_SEEDS, 16));
+                giveTestItem(p, new ItemStack(Items.BONE_MEAL, 32));
+                giveTestItem(p, new ItemStack(Items.WATER_BUCKET, 1));
+                farmWheatBefore = ServerInteract.countItemBare(p, "wheat");
+                farmStarted = Farmer.get().start(p);
+                Log.info("[SELFTEST] farm：start=" + farmStarted + " "
+                        + Farmer.get().status());
+                if (!farmStarted) {
+                    report(name, false, "reason=start-failed " + Farmer.get().status());
                     current = null;
                 }
             }
@@ -1111,6 +1144,43 @@ public final class SelfTest {
                 cleanupHouse(p);
                 current = null;
             }
+            case "farm" -> {
+                if (farmStarted && Farmer.get().isBusy()) {
+                    if (now - phaseAt > 150000) {
+                        report(name, false, "reason=timeout " + Farmer.get().status());
+                        cleanupFarm(p);
+                        current = null;
+                    }
+                    return;
+                }
+                if (!farmStarted) {
+                    report(name, false, "reason=not-started");
+                    current = null;
+                    return;
+                }
+                ServerLevel level = (ServerLevel) p.level();
+                int farmland = 0;
+                boolean water = false;
+                int crops = 0;
+                for (int dx = -1; dx <= 1; dx++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        String soil = ServerActions.idAt(level, farmBase.offset(dx, -1, dz));
+                        if (soil.equals("farmland")) farmland++;
+                        if (soil.equals("water")) water = true;
+                        if (level.getBlockState(farmBase.offset(dx, 0, dz)).getBlock()
+                                instanceof net.minecraft.world.level.block.CropBlock) crops++;
+                    }
+                }
+                int wheatAfter = ServerInteract.countItemBare(p, "wheat");
+                boolean harvested = Farmer.get().statsHarvest() > 0 || wheatAfter > farmWheatBefore;
+                boolean ok = farmland >= 6 && water && Farmer.get().statsPlant() >= 6 && harvested;
+                report(name, ok, "farmland=" + farmland + " water=" + b2i(water)
+                        + " plant=" + Farmer.get().statsPlant()
+                        + " harvest=" + Farmer.get().statsHarvest()
+                        + " wheat=" + farmWheatBefore + "->" + wheatAfter);
+                cleanupFarm(p);
+                current = null;
+            }
             case "flee" -> {
                 // 3D 位移（跳上台阶也算逃跑）；给 10 秒，树/坑边 5 秒可能刚起步
                 double moved = p.position().distanceTo(new net.minecraft.world.phys.Vec3(
@@ -1178,6 +1248,44 @@ public final class SelfTest {
         }
         bridgeSpot = null;
         bridgeLavaCells = 0;
+    }
+
+    /** 测试给物品：优先空槽，没有再顶掉 0~8 格中的一格（只在自检里用） */
+    private static void giveTestItem(ServerPlayer p, ItemStack stack) {
+        int slot = p.getInventory().getFreeSlot();
+        if (slot >= 0) {
+            p.getInventory().setItem(slot, stack);
+            return;
+        }
+        for (int i = 0; i <= 8; i++) {
+            if (p.getInventory().getItem(i).isEmpty()) {
+                p.getInventory().setItem(i, stack);
+                return;
+            }
+        }
+        p.getInventory().setItem(0, stack);
+    }
+
+    /** 清掉种田场景的 3×3 土台 */
+    private static void cleanupFarm(ServerPlayer p) {
+        try {
+            ServerLevel level = (ServerLevel) p.level();
+            if (farmBase != null) {
+                for (int dx = -1; dx <= 1; dx++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        for (int dy = -2; dy <= 3; dy++) {
+                            level.setBlockAndUpdate(farmBase.offset(dx, dy, dz),
+                                    Blocks.AIR.defaultBlockState());
+                        }
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            Log.warn("[SELFTEST] 清理田地失败：" + t);
+        }
+        Farmer.get().reset();
+        farmStarted = false;
+        farmBase = null;
     }
 
     /** 清掉盖屋场景的工地并恢复动机（家锚点） */

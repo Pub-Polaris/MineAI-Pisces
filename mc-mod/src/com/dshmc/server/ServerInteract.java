@@ -434,6 +434,11 @@ public final class ServerInteract {
                 + " 产物=" + describe(f.getItem(2));
     }
 
+    /** 最近熔炉的坐标（指令/记忆用） */
+    public static BlockPos nearestFurnacePos(ServerPlayer p, int radius) {
+        return nearestFurnace(p, radius);
+    }
+
     private static BlockPos nearestFurnace(ServerPlayer p, int radius) {
         ServerLevel level = (ServerLevel) p.level();
         BlockPos base = p.blockPosition();

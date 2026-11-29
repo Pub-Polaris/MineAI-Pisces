@@ -158,6 +158,8 @@ public final class BrainRunner {
                         // 那条路会 new 一个普通 ServerPlayer，我们的 FakePlayer 子类、
                         // current 引用、tick() 重写全丢。原地复活更稳：
                         // 血量/饥饿/姿势/死亡计时复位，人还在原来的位置。
+                        // 记下死亡点（K3）：以后她"记得自己死过哪" 
+                        Memory.get().noteDeath(p.getBlockX(), p.getBlockY(), p.getBlockZ());
                         p.setHealth(p.getMaxHealth());
                         p.getFoodData().setFoodLevel(20);
                         p.getFoodData().setSaturation(5f);
@@ -341,6 +343,8 @@ public final class BrainRunner {
                         + " dug=" + dug + " before=" + before
                         + " after=" + countOf(p, kind));
                 if (!dug) return fail("dig-failed");
+                // K3：记住这片有这种资源（以后找同类资源不用瞎逛）
+                Memory.get().noteResource(target, kind);
                 // 🔴 砍完要去**捡**：destroyBlock 只把物品丢在地上（ItemEntity），
                 //    她站在 2 格外不会自动进背包。实测 dug=true 但 before/after 都是 0，
                 //    于是"砍树"永远不产出木头，整条生产链卡在第一步。
@@ -457,13 +461,14 @@ public final class BrainRunner {
                 return after > before ? true : fail("craft-failed");
             }
             case "STORE": {
-                BlockPos c = com.dshmc.server.ServerInteract.nearestContainer(p, 8);
+                BlockPos c = findStoreTarget(p);
                 if (c == null) return fail("no-container");
                 if (!com.dshmc.server.ServerInteract.canReach(p, c)) {
                     boolean went = ServerActions.walkTo(p, c.getX(), c.getY(), c.getZ(), 128, 20);
                     return went ? true : fail("no-path");
                 }
                 int moved = com.dshmc.server.ServerInteract.storeSurplus(p, c);
+                if (moved > 0) Memory.get().noteContainer(c, "chest");
                 return moved > 0 ? true : fail("nothing-to-store");
             }
             case "SMELT": {
@@ -516,13 +521,20 @@ public final class BrainRunner {
             int surplus = com.dshmc.server.ServerInteract.surplusCount(p);
             boolean full = com.dshmc.server.ServerInteract.emptySlots(p) <= 2;
             if (surplus < 32 && !full) return null;
-            BlockPos c = com.dshmc.server.ServerInteract.nearestContainer(p, 8);
+            BlockPos c = findStoreTarget(p);
             if (c == null) return null;
             return new Decide.Decision("act", "maintenance:store", "store_items", null,
                     Action.store(), "背包快满了，先存箱", null, false, "rule", null);
         } catch (Throwable t) {
             return null;
         }
+    }
+
+    /** 存箱目标：先扫 8 格，再查 K3 记忆里的容器（40 格内）——"回基地存箱"靠这个 */
+    private static BlockPos findStoreTarget(ServerPlayer p) {
+        BlockPos near = com.dshmc.server.ServerInteract.nearestContainer(p, 8);
+        if (near != null) return near;
+        return Memory.get().nearestContainer(p, 40);
     }
 
     /** 记下失败原因并返回 false（语料里 result.reason 要看得到"为什么没做成"） */

@@ -104,6 +104,12 @@ public final class ServerEvents {
         } catch (Throwable t) {
             Log.warn("语料记录器启动失败：" + t);
         }
+        // K3 记忆（家/死亡点/容器/资源点）与动机层：都从 <gameDir>/dshmc 加载
+        try {
+            com.dshmc.brain.Memory.get().load();
+        } catch (Throwable t) {
+            Log.warn("记忆层加载失败：" + t);
+        }
         // 动机层：从 <gameDir>/dshmc/motives.json 加载（没有就是空集）
         try {
             com.dshmc.brain.MotiveStore.get().load();

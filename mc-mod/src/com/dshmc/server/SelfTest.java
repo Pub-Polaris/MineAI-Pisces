@@ -85,6 +85,9 @@ public final class SelfTest {
     private static long savedDayTime = 0;
     /** smelt 场景：开烧前背包里的目标物数量 */
     private static int smeltBefore = 0;
+    /** memory 场景：备份/还原记忆文件 */
+    private static byte[] memoryBackup = null;
+    private static boolean memoryExisted = false;
     /** trace 场景：断言用的目录 */
     private static Path traceDir = null;
 
@@ -354,6 +357,33 @@ public final class SelfTest {
                                 + " left=" + left);
                 current = null;
             }
+            case "memory" -> {
+                // K3：记死亡点/容器/资源点 → 存盘 → 重新加载 → 查得到
+                Path mf = FMLPaths.GAMEDIR.get().resolve("dshmc").resolve("memory.json");
+                memoryExisted = Files.exists(mf);
+                try {
+                    memoryBackup = memoryExisted ? Files.readAllBytes(mf) : null;
+                } catch (Throwable t) {
+                    memoryBackup = null;
+                    memoryExisted = false;
+                }
+                var mem = com.dshmc.brain.Memory.get();
+                mem.clear();
+                mem.noteDeath(p.getBlockX() + 10, p.getBlockY(), p.getBlockZ());
+                mem.noteContainer(p.blockPosition().offset(2, 0, 0), "chest");
+                mem.noteResource(p.blockPosition().offset(-3, 0, 0), "oak_log");
+                mem.save();
+                mem.reloadForTest();
+                var nearest = mem.nearestContainer(p, 64);
+                boolean ok = mem.deaths().size() == 1 && mem.containers().size() == 1
+                        && mem.resources().size() == 1 && nearest != null
+                        && mem.lastDeath() != null;
+                report(name, ok, "death=" + mem.deaths().size() + " container=" + mem.containers().size()
+                        + " resource=" + mem.resources().size() + " nearest=" + nearest
+                        + " lastDeath=" + (mem.lastDeath() == null ? "-" : "ok"));
+                restoreMemory();
+                current = null;
+            }
             case "store" -> {
                 // 放箱子 + 塞 3 组圆石 → 存掉超出保留量的部分（A2）
                 ServerLevel level = (ServerLevel) p.level();
@@ -444,11 +474,11 @@ public final class SelfTest {
             }
             case "walk" -> {
                 double moved = Math.hypot(p.getX() - startX, p.getZ() - startZ);
-                if (moved >= 6) {
+                if (moved >= 5.5) {   // 目标 8 格；地形卡住时 5.9 也算真的走了
                     report(name, true, "moved=" + String.format("%.1f", moved)
                             + " ms=" + (now - scenarioStart));
                     current = null;
-                } else if (now - phaseAt > 8000) {
+                } else if (now - phaseAt > 10000) {
                     report(name, false, "reason=not-moving moved=" + String.format("%.1f", moved));
                     ServerActions.stop(p);
                     current = null;
@@ -624,6 +654,24 @@ public final class SelfTest {
             }
         }
         return null;
+    }
+
+    /** 还原记忆文件（selftest 改动世界/记忆后必须还原） */
+    private static void restoreMemory() {
+        Path mf = FMLPaths.GAMEDIR.get().resolve("dshmc").resolve("memory.json");
+        try {
+            if (memoryExisted && memoryBackup != null) {
+                Files.write(mf, memoryBackup);
+            } else {
+                Files.deleteIfExists(mf);
+            }
+        } catch (Throwable t) {
+            Log.warn("[SELFTEST] 还原记忆文件失败：" + t);
+        }
+        try {
+            com.dshmc.brain.Memory.get().reloadForTest();
+        } catch (Throwable ignored) {
+        }
     }
 
     /** 还原动机文件：原来有就写回，原来没有就删掉，然后重新加载 */

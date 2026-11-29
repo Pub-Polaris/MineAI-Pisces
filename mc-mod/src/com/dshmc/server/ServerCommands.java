@@ -266,6 +266,24 @@ public final class ServerCommands {
                                             + " dir=" + com.dshmc.bridge.Trace.currentDir()), false);
                             return 1;
                         })))
+                // K3 记忆（家/死亡点/容器/资源点）
+                .then(Commands.literal("memory")
+                        .executes(ctx -> {
+                            var mem = com.dshmc.brain.Memory.get();
+                            var last = mem.lastDeath();
+                            var c = FakePlayer.current() == null ? null
+                                    : mem.nearestContainer(FakePlayer.current(), 64);
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    "§e记忆 " + mem.describe()
+                                            + (last == null ? "" : " §7最近死亡 @" + last.x() + "," + last.y() + "," + last.z())
+                                            + (c == null ? "" : " §7最近容器 @" + c.toShortString())), false);
+                            return 1;
+                        })
+                        .then(Commands.literal("clear").executes(ctx -> {
+                            com.dshmc.brain.Memory.get().clear();
+                            ctx.getSource().sendSuccess(() -> Component.literal("§a记忆已清空"), false);
+                            return 1;
+                        })))
                 // 动机层（docs/THESIS.md §11）：凭依对象 / 法典 / 执念
                 .then(Commands.literal("motive")
                         .then(Commands.literal("list")
@@ -404,6 +422,7 @@ public final class ServerCommands {
         }
         int n = "take".equals(dir) ? ServerInteract.withdraw(p, pos, item, count)
                 : ServerInteract.deposit(p, pos, item, count);
+        if (n > 0) com.dshmc.brain.Memory.get().noteContainer(pos, "chest");
         ctx.getSource().sendSuccess(() -> Component.literal(
                 (n > 0 ? "§a" : "§7") + dir + " " + item + " ×" + n + " @" + pos.toShortString()), false);
         return n > 0 ? 1 : 0;
@@ -432,6 +451,10 @@ public final class ServerCommands {
         String id = item == null ? null : item.replace("minecraft:", "");
         int n = "put".equals(dir) ? ServerInteract.furnacePut(p, id, count)
                 : ServerInteract.furnaceTake(p, id, count);
+        if (n > 0) {
+            var fp = ServerInteract.nearestFurnacePos(p, 8);
+            if (fp != null) com.dshmc.brain.Memory.get().noteContainer(fp, "furnace");
+        }
         ctx.getSource().sendSuccess(() -> Component.literal(
                 (n > 0 ? "§a" : "§7") + "furnace " + dir + " ×" + n + " | "
                         + ServerInteract.furnaceStatus(p)), false);

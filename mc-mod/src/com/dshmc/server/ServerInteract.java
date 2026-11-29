@@ -240,6 +240,103 @@ public final class ServerInteract {
         return moved;
     }
 
+    /**
+     * 把她"多余的东西"存进容器（保留常用量，别把工具/食物交出去）。
+     *
+     * 规则（MVP）：工具/食物/盔甲全留；原木留 8、圆石 16、木板/木棍/煤各 8、
+     * 工作台留 2、熔炉留 1；其余同类物品超过保留量的部分存箱。
+     *
+     * @return 实际存进去的总件数
+     */
+    public static int storeSurplus(ServerPlayer p, BlockPos pos) {
+        if (!canReach(p, pos)) return 0;
+        Container c = containerAt(p, pos);
+        if (c == null) return 0;
+        java.util.Map<String, Integer> keep = new java.util.HashMap<>();
+        keep.put("oak_log", 8);
+        keep.put("cobblestone", 16);
+        keep.put("oak_planks", 8);
+        keep.put("stick", 8);
+        keep.put("coal", 8);
+        keep.put("charcoal", 8);
+        keep.put("crafting_table", 2);
+        keep.put("furnace", 1);
+        java.util.Map<String, Integer> counts = new java.util.HashMap<>();
+        var inv = p.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack st = inv.getItem(i);
+            if (st.isEmpty()) continue;
+            counts.merge(idOf(st), st.getCount(), Integer::sum);
+        }
+        int moved = 0;
+        for (var e : new java.util.ArrayList<>(counts.entrySet())) {
+            String id = e.getKey();
+            int total = e.getValue();
+            if (isKeepAlways(id)) continue;
+            int keepN = keep.getOrDefault(id, 0);
+            int surplus = total - keepN;
+            if (surplus <= 0) continue;
+            moved += deposit(p, pos, id, surplus);
+        }
+        if (moved > 0) Log.info("[STORE] 存进 " + pos.toShortString() + " 共 " + moved + " 件");
+        return moved;
+    }
+
+    /** 这些东西永远不存：食物、工具、武器、盔甲、工作台以外的非堆叠物 */
+    private static boolean isKeepAlways(String id) {
+        if (id.endsWith("_pickaxe") || id.endsWith("_axe") || id.endsWith("_sword")
+                || id.endsWith("_shovel") || id.endsWith("_hoe") || id.endsWith("_helmet")
+                || id.endsWith("_chestplate") || id.endsWith("_leggings")
+                || id.endsWith("_boots") || id.equals("shield") || id.equals("bow")
+                || id.equals("arrow") || id.equals("torch") || id.equals("bucket")) {
+            return true;
+        }
+        return id.equals("bread") || id.equals("apple") || id.equals("carrot")
+                || id.equals("potato") || id.equals("beef") || id.equals("chicken")
+                || id.equals("porkchop") || id.equals("mutton") || id.equals("cod")
+                || id.equals("salmon") || id.equals("cooked_beef") || id.equals("cooked_chicken")
+                || id.equals("cooked_porkchop") || id.equals("cooked_mutton")
+                || id.equals("rotten_flesh");
+    }
+
+    /** 背包空槽数（"快满了"的判断用） */
+    public static int emptySlots(ServerPlayer p) {
+        if (p == null) return 0;
+        var inv = p.getInventory();
+        int empty = 0;
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            if (inv.getItem(i).isEmpty()) empty++;
+        }
+        return empty;
+    }
+
+    /** 背包里"非保留、可存"的总件数（判断要不要跑一趟存箱） */
+    public static int surplusCount(ServerPlayer p) {
+        if (p == null) return 0;
+        java.util.Map<String, Integer> keep = new java.util.HashMap<>();
+        keep.put("oak_log", 8);
+        keep.put("cobblestone", 16);
+        keep.put("oak_planks", 8);
+        keep.put("stick", 8);
+        keep.put("coal", 8);
+        keep.put("charcoal", 8);
+        keep.put("crafting_table", 2);
+        keep.put("furnace", 1);
+        var inv = p.getInventory();
+        java.util.Map<String, Integer> counts = new java.util.HashMap<>();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack st = inv.getItem(i);
+            if (st.isEmpty()) continue;
+            counts.merge(idOf(st), st.getCount(), Integer::sum);
+        }
+        int n = 0;
+        for (var e : counts.entrySet()) {
+            if (isKeepAlways(e.getKey())) continue;
+            n += Math.max(0, e.getValue() - keep.getOrDefault(e.getKey(), 0));
+        }
+        return n;
+    }
+
     /** 容器内容摘要（指令 debug 用） */
     public static List<String> listContainer(ServerPlayer p, BlockPos pos) {
         List<String> out = new ArrayList<>();

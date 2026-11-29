@@ -59,6 +59,8 @@ public final class BrainRunner {
     private static int actionFailStreak = 0;
     /** 语料心跳（beat）上一次写的时间 */
     private static long lastBeatAt = 0;
+    /** 背包存箱检查的节流 */
+    private static long nextStoreCheck = 0;
     /** 本轮动作失败的原因（语料 result.reason 用；成功时为 null） */
     private static String lastFailureReason = null;
 
@@ -191,11 +193,16 @@ public final class BrainRunner {
             Motive.Input motive = buildMotiveInput(p, f);
 
             Decide.Decision d;
-            try {
-                d = Decide.decide(f, Goals.DEFAULT_WEIGHTS, currentGoal, 0.15, BLOCKED, motive);
-            } catch (Throwable t) {
-                Log.warn("决策异常（继续用上一个目标）：" + t);
-                return;
+            Decide.Decision storeD = storeIfNeeded(p, now);
+            if (storeD != null) {
+                d = storeD;
+            } else {
+                try {
+                    d = Decide.decide(f, Goals.DEFAULT_WEIGHTS, currentGoal, 0.15, BLOCKED, motive);
+                } catch (Throwable t) {
+                    Log.warn("决策异常（继续用上一个目标）：" + t);
+                    return;
+                }
             }
             long tDec1 = System.nanoTime();
             lastDecision = d;
@@ -449,6 +456,16 @@ public final class BrainRunner {
                 }
                 return after > before ? true : fail("craft-failed");
             }
+            case "STORE": {
+                BlockPos c = com.dshmc.server.ServerInteract.nearestContainer(p, 8);
+                if (c == null) return fail("no-container");
+                if (!com.dshmc.server.ServerInteract.canReach(p, c)) {
+                    boolean went = ServerActions.walkTo(p, c.getX(), c.getY(), c.getZ(), 128, 20);
+                    return went ? true : fail("no-path");
+                }
+                int moved = com.dshmc.server.ServerInteract.storeSurplus(p, c);
+                return moved > 0 ? true : fail("nothing-to-store");
+            }
             case "SMELT": {
                 // 状态机：加料 → 等烧 → 取产物（塔在 FakePlayer.tick 里推进）
                 int n = Math.max(1, a.count());
@@ -483,6 +500,28 @@ public final class BrainRunner {
                         ? true : fail("no-player");
             default:
                 return fail("unimplemented");
+        }
+    }
+
+    /**
+     * 背包快满时先存箱（A2）。
+     *
+     * 触发：可存件数 ≥32 或空槽 ≤2，且 8 格内有容器。做成"维护决策"而不是新目标，
+     * 因为它是**任何长期目标开始前都该做的事**；trace 里会以 goal=store_items 出现。
+     */
+    private static Decide.Decision storeIfNeeded(ServerPlayer p, long now) {
+        if (now < nextStoreCheck) return null;
+        nextStoreCheck = now + 2000;
+        try {
+            int surplus = com.dshmc.server.ServerInteract.surplusCount(p);
+            boolean full = com.dshmc.server.ServerInteract.emptySlots(p) <= 2;
+            if (surplus < 32 && !full) return null;
+            BlockPos c = com.dshmc.server.ServerInteract.nearestContainer(p, 8);
+            if (c == null) return null;
+            return new Decide.Decision("act", "maintenance:store", "store_items", null,
+                    Action.store(), "背包快满了，先存箱", null, false, "rule", null);
+        } catch (Throwable t) {
+            return null;
         }
     }
 

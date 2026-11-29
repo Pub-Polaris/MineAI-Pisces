@@ -19,7 +19,7 @@
 ```
 server/FakePlayer     假玩家（ServerPlayer 子类，自己驱动 tick）
 server/ServerActions  走/爬/挖/放/用/打 + 最后两格精走 + 保命动作
-server/SelfTest       /dshmc selftest 场景（13 个）
+server/SelfTest       /dshmc selftest 场景（14 个）
 brain/BrainRunner     每 500ms 决策；AI 死亡复活；无资源时探索
 brain/{Reflex,Goals,Decide,Plan,Pickup}
 brain/{Motive,MotiveStore}  动机层：anchor/code/obsession（不进效用求和，见 docs/THESIS.md §11）
@@ -45,7 +45,7 @@ bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs
 | `node tools/deploy-mod.mjs [--target P:\MCS]` | 部署（清旧版、断言唯一） |
 | `node tools/setup-testserver.mjs [--dir ...]` | 装 headless NeoForge 测试服（幂等） |
 | `node tools/testserver.mjs start\|stop\|status\|console\|reset [--dir ...]` | 启停/RCON（PID 文件，绝不批量杀 javaw） |
-| `node tools/e2e.mjs [--dir P:\MCS] [--scenario ...] [--keep]` | 一条命令验证（13 场景） |
+| `node tools/e2e.mjs [--dir P:\MCS] [--scenario ...] [--keep]` | 一条命令验证（14 场景） |
 | `node tools/launch-client.mjs ... --brain` | 人工旁观用客户端（默认不启客户端半边） |
 | `node tools/stop-client.mjs --wait 15000` | 只按窗口标题白名单关客户端 |
 
@@ -56,7 +56,7 @@ node tools/test-astar.mjs      # A*（含预算回归）
 node tools/test-brain.mjs      # 决策纯函数
 node tests/run-all.mjs         # 插件侧 6 套（LEGACY 代码的测试，仍作为回归）
 node tools/check-linkage.mjs   # 联动 8 项（版本/配置键/词汇/动作契约/字段/import/SELFTEST/端口）
-node tools/e2e.mjs --dir P:\MCS   # 真机 13 场景（含 smelt/chest/place/motives/trace）
+node tools/e2e.mjs --dir P:\MCS   # 真机 14 场景（含 smelt/chest/place/store/motives/trace）
 ```
 
 ## 坑（全部实测，按主题）
@@ -84,7 +84,9 @@ node tools/e2e.mjs --dir P:\MCS   # 真机 13 场景（含 smelt/chest/place/mot
 - **风险启动门槛**（`Decide.riskGate`）：夜里/hp<8/food<8 时不开始长途采集/探险，
   改成 吃 → 回家（anchor 优先）→ 待着；决策 `rule=risk_gate:<goal>`。
 - **自检场景必须从静止开始**：`SelfTest.begin()` 统一 `stop()+stopApproach()+Pickup.reset()+Smelt.reset()`，
-  否则上一场景的路径会把人带走（smelt 曾因此超时）。
+  否则上一场景的路径会把人带走（smelt 曾因此超时）；`findSpotNextTo()` 按环扩到 3 格，
+  否则连续场景把脚边放满后报 `no-space`（store 场景踩过）。
+- **存箱是维护决策**（`BrainRunner.storeIfNeeded`）：可存 ≥32 或空槽 ≤2 且有 8 格内容器 → 先存；保留量见 `docs/DSH/存箱_261129.md`。
 - **A* 预算按距离给**：默认 12ms；远处 GOTO（>20 格）给 30ms、否则 15ms，否则整夜 no-path。
   GOTO 连续失败 3 次要**先走开 10 格再重试**（24 格的大目标在卡住处更搜不到）。
 

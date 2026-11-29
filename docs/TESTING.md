@@ -35,6 +35,7 @@ node tools/e2e.mjs --scenario pickup,walk,astar-budget,nofreeze,craft-chain,flee
 | `smelt` | 放熔炉+1 原矿+1 煤，走 `Smelt` 状态机 | ≤30s 背包 `iron_ingot` +1（实测 10.4s） |
 | `chest` | 放箱子 → `deposit` 2 → `withdraw` 1 | 数量守恒、箱内剩 1 |
 | `place` | 给 1 圆石，换手 → 找依附面 → 放 | 世界方块真的变化 |
+| `store` | 放箱子 + 塞 3 组圆石，走 `storeSurplus` | 可存 ≥100、实际存入 >0、圆石只剩 16 |
 
 输出契约（`docs/PROTOCOL.md` 有完整定义）：
 

@@ -354,6 +354,28 @@ public final class SelfTest {
                                 + " left=" + left);
                 current = null;
             }
+            case "store" -> {
+                // 放箱子 + 塞 3 组圆石 → 存掉超出保留量的部分（A2）
+                ServerLevel level = (ServerLevel) p.level();
+                BlockPos spot = findSpotNextTo(p);
+                if (spot == null) {
+                    report(name, false, "reason=no-space");
+                    current = null;
+                    return;
+                }
+                level.setBlockAndUpdate(spot, Blocks.CHEST.defaultBlockState());
+                for (int i = 0; i < 3; i++) {
+                    p.getInventory().add(new ItemStack(Items.COBBLESTONE, 64));
+                }
+                int beforeSurplus = ServerInteract.surplusCount(p);
+                int moved = ServerInteract.storeSurplus(p, spot);
+                int cobbleLeft = Pickup.countItem(p, "cobblestone");
+                List<String> left = ServerInteract.listContainer(p, spot);
+                report(name, beforeSurplus >= 100 && moved > 0 && cobbleLeft <= 16 && !left.isEmpty(),
+                        "surplusBefore=" + beforeSurplus + " stored=" + moved
+                                + " cobbleLeft=" + cobbleLeft + " chest=" + left);
+                current = null;
+            }
             case "smelt" -> {
                 // 放熔炉 + 给 1 原矿 + 1 煤 → 等状态机烧出锭
                 ServerLevel level = (ServerLevel) p.level();
@@ -583,16 +605,22 @@ public final class SelfTest {
 
     /** 在假玩家旁边找一个能放方块、也能站过去的位置 */
     private static BlockPos findSpotNextTo(ServerPlayer p) {
+        // 先在 1 格内找，找不到再扩到 3 格（连续场景会把脚边放满方块，
+        // 只扫贴近的 8 格会报 no-space —— store 场景就这么挂过）。
         ServerLevel level = (ServerLevel) p.level();
         BlockPos base = p.blockPosition();
-        BlockPos[] cands = {
-                base.east(), base.west(), base.north(), base.south(),
-                base.east().north(), base.east().south(), base.west().north(), base.west().south(),
-        };
-        for (BlockPos c : cands) {
-            if (level.getBlockState(c).isAir() && level.getBlockState(c.above()).isAir()
-                    && !level.getBlockState(c.below()).isAir()) {
-                return c;
+        for (int r = 1; r <= 3; r++) {
+            for (int dx = -r; dx <= r; dx++) {
+                for (int dz = -r; dz <= r; dz++) {
+                    if (dx == 0 && dz == 0) continue;
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue; // 只扫当前环
+                    BlockPos c = base.offset(dx, 0, dz);
+                    if (c.distToCenterSqr(p.position()) > 16) continue;
+                    if (level.getBlockState(c).isAir() && level.getBlockState(c.above()).isAir()
+                            && !level.getBlockState(c.below()).isAir()) {
+                        return c;
+                    }
+                }
             }
         }
         return null;

@@ -37,6 +37,11 @@ public record Action(String type, String kind, int count, String item,
         return new Action("SMELT", null, 0, null, null, null, null, 0);
     }
 
+    /** 存箱（把多余资源放进最近容器） */
+    public static Action store() {
+        return new Action("STORE", null, 0, null, null, null, null, 0);
+    }
+
     /** 放方块（item 是方块物品的 bare id） */
     public static Action place(String block) {
         return new Action("PLACE", null, 1, block, null, null, null, 0);

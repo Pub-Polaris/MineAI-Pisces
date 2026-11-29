@@ -91,6 +91,9 @@ public final class SelfTest {
     private static boolean smeltRetried = false;
     /** smelt 场景自己的熔炉坐标（不走"最近熔炉"，避免拿到旧场景留下的空炉） */
     private static BlockPos smeltFurnace = null;
+    /** house 场景：是否成功开工 / 工地区域角 */
+    private static boolean houseStarted = false;
+    private static BlockPos houseCorner = null;
     /** companion 场景：social 记忆是否写入成功 */
     private static boolean companionOk = false;
     /** 方块交互场景：拉杆/门/床/墙（跑完都清掉） */
@@ -541,6 +544,38 @@ public final class SelfTest {
                 mem.reloadForTest();
                 companionOk = mem.lastShared("SelftestFriend") != null;
                 Log.info("[SELFTEST] together：shared 写入=" + companionOk);
+            }
+            case "house" -> {
+                // 盖屋：清工地 → 直接给木板/门 → 走 HouseBuilder 状态机
+                ServerLevel level = (ServerLevel) p.level();
+                BlockPos base = p.blockPosition();
+                houseCorner = base.offset(-2, 0, -2);
+                for (int dx = -2; dx <= 2; dx++) {
+                    for (int dz = -2; dz <= 2; dz++) {
+                        for (int dy = 0; dy <= 4; dy++) {
+                            level.setBlockAndUpdate(base.offset(dx, dy, dz),
+                                    Blocks.AIR.defaultBlockState());
+                        }
+                    }
+                }
+                int s1 = p.getInventory().getFreeSlot();
+                if (s1 < 0) {
+                    report(name, false, "reason=no-inventory-slot");
+                    current = null;
+                    return;
+                }
+                p.getInventory().setItem(s1, new ItemStack(Items.OAK_PLANKS, 64));
+                int s2 = p.getInventory().getFreeSlot();
+                if (s2 >= 0) p.getInventory().setItem(s2, new ItemStack(Items.OAK_PLANKS, 64));
+                int s3 = p.getInventory().getFreeSlot();
+                if (s3 >= 0) p.getInventory().setItem(s3, new ItemStack(Items.OAK_DOOR, 3));
+                houseStarted = HouseBuilder.get().start(p);
+                Log.info("[SELFTEST] house：start=" + houseStarted + " "
+                        + HouseBuilder.get().status());
+                if (!houseStarted) {
+                    report(name, false, "reason=start-failed " + HouseBuilder.get().status());
+                    current = null;
+                }
             }
             case "use" -> {
                 // 拉杆 + 木门：右键真交互，看 blockstate 变化
@@ -1044,6 +1079,38 @@ public final class SelfTest {
                 mem.forgetPlayer("SelftestFriend");
                 current = null;
             }
+            case "house" -> {
+                if (houseStarted && HouseBuilder.get().isBusy()) {
+                    if (now - phaseAt > 150000) {
+                        report(name, false, "reason=timeout " + HouseBuilder.get().status());
+                        cleanupHouse(p);
+                        current = null;
+                    }
+                    return;
+                }
+                if (!houseStarted) {
+                    report(name, false, "reason=not-started");
+                    current = null;
+                    return;
+                }
+                ServerLevel level = (ServerLevel) p.level();
+                int planks = 0;
+                boolean door = false;
+                for (int dx = 0; dx < 5; dx++) {
+                    for (int dz = 0; dz < 5; dz++) {
+                        for (int dy = 0; dy <= 2; dy++) {
+                            String id = ServerActions.idAt(level,
+                                    houseCorner.offset(dx, dy, dz));
+                            if (id.endsWith("_planks")) planks++;
+                            if (id.endsWith("_door")) door = true;
+                        }
+                    }
+                }
+                boolean ok = planks >= 45 && door;
+                report(name, ok, "planks=" + planks + " door=" + b2i(door));
+                cleanupHouse(p);
+                current = null;
+            }
             case "flee" -> {
                 // 3D 位移（跳上台阶也算逃跑）；给 10 秒，树/坑边 5 秒可能刚起步
                 double moved = p.position().distanceTo(new net.minecraft.world.phys.Vec3(
@@ -1111,6 +1178,29 @@ public final class SelfTest {
         }
         bridgeSpot = null;
         bridgeLavaCells = 0;
+    }
+
+    /** 清掉盖屋场景的工地并恢复动机（家锚点） */
+    private static void cleanupHouse(ServerPlayer p) {
+        try {
+            ServerLevel level = (ServerLevel) p.level();
+            if (houseCorner != null) {
+                for (int dx = -1; dx <= 5; dx++) {
+                    for (int dz = -1; dz <= 5; dz++) {
+                        for (int dy = 0; dy <= 4; dy++) {
+                            level.setBlockAndUpdate(houseCorner.offset(dx, dy, dz),
+                                    Blocks.AIR.defaultBlockState());
+                        }
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            Log.warn("[SELFTEST] 清理工地失败：" + t);
+        }
+        HouseBuilder.get().reset();
+        houseStarted = false;
+        houseCorner = null;
+        restoreMotives();
     }
 
     /** 清掉 smelt 场景放的熔炉 */

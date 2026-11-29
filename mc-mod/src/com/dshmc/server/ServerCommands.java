@@ -312,6 +312,26 @@ public final class ServerCommands {
                                                                     + pos.toShortString()), false);
                                                     return ok ? 1 : 0;
                                                 })))))
+                .then(Commands.literal("build")
+                        .executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            boolean ok = HouseBuilder.get().start(p);
+                            String msg = ok ? "开始盖房子（约 55 块木板 + 1 门）"
+                                    : "开不了工：" + HouseBuilder.get().status();
+                            ctx.getSource().sendSuccess(() -> Component.literal(msg), false);
+                            return ok ? 1 : 0;
+                        })
+                        .then(Commands.literal("status").executes(ctx -> {
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    HouseBuilder.get().status()), false);
+                            return 1;
+                        }))
+                        .then(Commands.literal("stop").executes(ctx -> {
+                            HouseBuilder.get().reset();
+                            ctx.getSource().sendSuccess(() -> Component.literal("已停止盖屋"), false);
+                            return 1;
+                        })))
                 .then(Commands.literal("sleep")
                         .executes(ServerCommands::sleepCmd))
                 .then(Commands.literal("interact")

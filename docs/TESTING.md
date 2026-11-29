@@ -28,7 +28,7 @@
 | `node tools/check-linkage.mjs` | 联动项：版本、配置键、词汇表唯一、动作契约、上行字段、import 环、`SELFTEST` marker、测试服 JVM 参数 | 报错行会给「A 改了 B 没改」 |
 | `node tools/test-mcp.mjs` | MCP 冒烟（需要服在跑；initialize/tools/list/status/say） | HTTP/JSON-RPC 响应 |
 
-## 2. 自检场景（24 个）
+## 2. 自检场景（25 个）
 
 ```bash
 node tools/e2e.mjs --quick                                  # L1：8 个安全场景，默认 testserver
@@ -61,6 +61,7 @@ node tools/e2e.mjs --scenario pickup,walk                   # 只跑指定场景
 | `bridge` | 造 2×21 岩浆壕沟，给 16 圆石，走到对岸 | 位移 >2.5 且真的铺了桥（跑完恢复空气） |
 | `lowhp-eat` | hp=8、food=17、给 3 个面包 | 25s 内 food≥19 或 hp 上升 |
 | `together` | shared 记忆写入/重载 + `decideTogether` 跟随/陪坐/分享/正事优先 | `shared/follow/sit/show/busy` 全 1，跑完清测试数据 |
+| `house` | 清 5×5 工地+给木板/门 → `HouseBuilder` 跑完 | 世界里 55 块木板 + 1 门，跑完清工地并恢复动机 |
 | `companion` | social 记忆写入/重载 + `Social.decide` 四种情形 | `remembered/near/busy/reunion` 全 1，跑完清测试数据 |
 | `use` | 放贴地拉杆+木门 → 右键交互 | 拉杆 `powered=1`、门 `open=1` |
 | `sleep` | 摆床+调到夜里 → `sleepInBed` → 等早晨 | 5s 内跳夜（原版不跳则手动推进） |

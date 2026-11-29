@@ -406,6 +406,54 @@ public final class ServerInteract {
         }
     }
 
+    /** 背包里任意木板总数 */
+    public static int countAnyPlanks(ServerPlayer p) {
+        int n = 0;
+        for (int i = 0; i < p.getInventory().getContainerSize(); i++) {
+            ItemStack st = p.getInventory().getItem(i);
+            if (st.isEmpty()) continue;
+            if (idOf(st).endsWith("_planks")) n += st.getCount();
+        }
+        return n;
+    }
+
+    /** 背包里任意原木总数 */
+    public static int countAnyLogs(ServerPlayer p) {
+        int n = 0;
+        for (int i = 0; i < p.getInventory().getContainerSize(); i++) {
+            ItemStack st = p.getInventory().getItem(i);
+            if (st.isEmpty()) continue;
+            if (idOf(st).endsWith("_log")) n += st.getCount();
+        }
+        return n;
+    }
+
+    /** 背包里某种总数量 */
+    public static int countItemBare(ServerPlayer p, String bareId) {
+        return Pickup.countItem(p, bareId);
+    }
+
+    /** 背包里第一种木板（id） */
+    public static String firstAnyPlanks(ServerPlayer p) {
+        for (int i = 0; i < p.getInventory().getContainerSize(); i++) {
+            ItemStack st = p.getInventory().getItem(i);
+            if (st.isEmpty()) continue;
+            String id = idOf(st);
+            if (id.endsWith("_planks")) return id;
+        }
+        return null;
+    }
+
+    /** 背包里第一种指定物品（id） */
+    public static String firstItemBare(ServerPlayer p, String bareId) {
+        for (int i = 0; i < p.getInventory().getContainerSize(); i++) {
+            ItemStack st = p.getInventory().getItem(i);
+            if (st.isEmpty()) continue;
+            if (idOf(st).equals(bareId)) return bareId;
+        }
+        return null;
+    }
+
     /** 最近的**另一个玩家**（排除假玩家自己），找不到 null */
     public static ServerPlayer nearestPlayer(ServerPlayer self, int radius) {
         if (self == null) return null;

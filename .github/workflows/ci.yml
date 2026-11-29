@@ -1,0 +1,26 @@
+name: CI
+
+# 能在这里跑的都是**不依赖本地 Minecraft jar** 的检查：
+#   · 插件侧（LEGACY）测试、静态联动检查、JS 语法检查
+#   · brain/astar 需要本机 NeoForge/Minecraft jar 编译，CI 里没有 → 留在开发机跑
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: JS syntax
+        run: |
+          set -e
+          for f in tools/*.mjs tests/*.mjs; do node --check "$f"; done
+      - name: Plugin-side tests (LEGACY regression)
+        run: node tests/run-all.mjs
+      - name: Static linkage checks
+        run: node tools/check-linkage.mjs

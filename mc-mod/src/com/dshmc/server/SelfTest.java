@@ -410,7 +410,29 @@ public final class SelfTest {
                                 + " cobbleLeft=" + cobbleLeft + " chest=" + left);
                 current = null;
             }
-            case "bridge" -> {
+            case "run" -> {
+                startX = p.getX();
+                startZ = p.getZ();
+                BlockPos t = p.blockPosition().offset(20, 0, 20);
+                boolean ok = ServerActions.walkTo(p, t.getX(), t.getY(), t.getZ(), 128, 25);
+                Log.info("[SELFTEST] run：walkTo=" + ok);
+                if (!ok) {
+                    report(name, false, "reason=no-path");
+                    current = null;
+                }
+            }
+            case "freelook" -> {
+                ServerActions.resetLookStats();
+                startX = p.getX();
+                startZ = p.getZ();
+                BlockPos t = p.blockPosition().offset(12, 0, 0);
+                boolean ok = ServerActions.walkTo(p, t.getX(), t.getY(), t.getZ(), 128, 25);
+                Log.info("[SELFTEST] freelook：walkTo=" + ok);
+                if (!ok) {
+                    report(name, false, "reason=no-path");
+                    current = null;
+                }
+            }            case "bridge" -> {
                 // 挖一条 2 格宽、21 格长的岩浆壕沟；给不可燃方块，看她会不会搭桥过去
                 ServerLevel level = (ServerLevel) p.level();
                 BlockPos spot = findSpotNextTo(p);
@@ -539,7 +561,31 @@ public final class SelfTest {
                     current = null;
                 }
             }
-            case "bridge" -> {
+            case "run" -> {
+                double moved = Math.hypot(p.getX() - startX, p.getZ() - startZ);
+                if (ServerActions.sawSprint || p.isSprinting()) {
+                    report(name, true, "sprint=true moved=" + String.format("%.1f", moved)
+                            + " ms=" + (now - phaseAt));
+                    ServerActions.stop(p);
+                    current = null;
+                } else if (now - phaseAt > 8000) {
+                    report(name, false, "reason=not-sprinting moved=" + String.format("%.1f", moved));
+                    ServerActions.stop(p);
+                    current = null;
+                }
+            }
+            case "freelook" -> {
+                double moved = Math.hypot(p.getX() - startX, p.getZ() - startZ);
+                if (now - phaseAt > 3500) {
+                    float range = ServerActions.lookPitchRange();
+                    boolean ok = range >= 2.0f && moved > 1.5;
+                    report(name, ok, "pitchRange=" + String.format("%.1f", range)
+                            + " moved=" + String.format("%.1f", moved)
+                            + " pitch=" + String.format("%.1f", ServerActions.lastPitch()));
+                    ServerActions.stop(p);
+                    current = null;
+                }
+            }            case "bridge" -> {
                 if (bridgeSpot != null && p.getX() > bridgeSpot.getX() + 2.5) {
                     ServerLevel level = (ServerLevel) p.level();
                     int lavaLeft = 0;

@@ -32,6 +32,10 @@ class TickHook {
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
         BridgeClient.get().tick();
+        // 可选：真人视线采集（-Ddshmc.recordLook=true），给 brain/Look 调参用
+        if (Boolean.getBoolean("dshmc.recordLook")) {
+            LookRecorder.tick();
+        }
         // 配置改动是防抖落盘的，得有人定期 flush
         com.dshmc.config.UserConfig.get().flush();
         // 聊天栏指令的回复要在主线程发

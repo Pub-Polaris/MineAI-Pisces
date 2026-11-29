@@ -35,6 +35,8 @@ public final class ServerActions {
 
     /** 每 tick 走多远（格）。0.22 ≈ 4.4 格/秒，接近玩家步行速度（4.317） */
     private static final double STEP = 0.22;
+    /** 跑步时的步幅（约 1.45 倍；真人冲刺约 1.3~1.5 倍速） */
+    private static final double SPRINT_STEP = STEP * 1.45;
     /** 到路点多近算"到了" */
     private static final double NODE_REACH = 0.75;
     /** 走到这里就放弃（毫秒），防止永远卡在一条走不通的路上 */
@@ -83,7 +85,10 @@ public final class ServerActions {
             tickApproach(p);
             return;
         }
-        if (path == null) return;
+        if (path == null) {
+            tickLook(p, null);   // 站着也会慢慢看四周，而不是定格
+            return;
+        }
 
         long now = System.currentTimeMillis();
         if (now - pathStartedAt > PATH_TIMEOUT_MS) {
@@ -125,19 +130,27 @@ public final class ServerActions {
             return;
         }
 
-        // 朝目标方向推进
+        // 朝目标方向推进（视线交给自由视线模型，不再焊死在行进方向）
         double unit = Math.max(1e-6, flat);
-        double mx = (dx / unit) * STEP;
-        double mz = (dz / unit) * STEP;
         float yaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
-        p.setYRot(yaw);
-        p.setYHeadRot(yaw);
+        tickLook(p, yaw);
 
         // 需要往上走一格 -> 起跳（Player 的 0.6 step height 上不去 1 格）
         boolean needUp = node.getY() > p.blockPosition().getY();
         if (needUp && p.onGround()) {
             p.jumpFromGround();
         }
+        // 跑：路还长、地面平、血/饱食够才跑（真人也不会一直冲刺）
+        boolean sprint = com.dshmc.brain.Look.shouldSprint(
+                path.size() - nodeIdx, needUp, p.getHealth(),
+                p.getFoodData().getFoodLevel(),
+                com.dshmc.config.UserConfig.get().behavior.sprint);
+        p.setSprinting(sprint);
+        lastSprinting = sprint;
+        if (sprint) sawSprint = true;
+        double stepLen = sprint ? SPRINT_STEP : STEP;
+        double mx = (dx / unit) * stepLen;
+        double mz = (dz / unit) * stepLen;
 
         Vec3 before = p.position();
         // 🔴 必须给垂直分量，否则她会**悬空**。
@@ -279,6 +292,7 @@ public final class ServerActions {
             }
             return false;
         }
+        sawSprint = false;
         // 有不可燃方块才允许"搭桥过岩浆"（A* 会给岩浆节点高代价，能绕就绕）
         boolean bridge = com.dshmc.server.ServerInteract.nonFlammableCount(p) > 0;
         List<BlockPos> found = AStar.findAirPath(vox, from, goal, maxNodes, budgetMs, bridge);
@@ -318,6 +332,7 @@ public final class ServerActions {
         if (p != null) {
             p.zza = 0f;
             p.xxa = 0f;
+            p.setSprinting(false);
         }
     }
 
@@ -340,6 +355,99 @@ public final class ServerActions {
      *    实测：她停在离物品 2.0 格处，`[PICKUP]` 空等 8 秒超时。
      */
     private static Vec3 approachTarget = null;
+
+    /* ------------------------------------------------------------ 视线 --- */
+
+    /** 动作要求"看向某处"的锁定期（挖掘/攻击/放置时别被自由视线抢走） */
+    private static long lookHoldUntil = 0;
+    private static float lookYaw = 0;
+    private static float lookPitch = 10;
+    private static long lookNextRetargetAt = 0;
+    private static float lookPhase = 0;
+    /** 视线的"基准朝向"：走路时=行进方向；站着时=开始站定那一刻的朝向（固定，不随自身累计） */
+    private static float lookBaseYaw = 0;
+    private static long lookIdleSince = 0;
+    /** 自由视线统计（selftest 用） */
+    public static float lookPitchMin = 999, lookPitchMax = -999;
+    public static boolean lastSprinting = false;
+    /** 这条路上是否**曾经**冲刺过（走完就复位，selftest 用） */
+    public static boolean sawSprint = false;
+
+    public static float lastPitch() {
+        return lookPitch;
+    }
+
+    public static void resetLookStats() {
+        lookPitchMin = 999;
+        lookPitchMax = -999;
+    }
+
+    public static float lookPitchRange() {
+        return lookPitchMax < lookPitchMin ? 0 : lookPitchMax - lookPitchMin;
+    }
+
+    /** 让某个动作在一段时间内"看向某处"（挖掘/攻击） */
+    public static void holdLook(ServerPlayer p, float yaw, float pitch, long ms) {
+        lookHoldUntil = System.currentTimeMillis() + ms;
+        lookYaw = com.dshmc.brain.Look.wrap(yaw);
+        lookPitch = Math.max(-80, Math.min(80, pitch));
+        p.setYRot(lookYaw);
+        p.setYHeadRot(lookYaw);
+        p.setXRot(lookPitch);
+    }
+
+    /**
+     * 自由视线：走路/待机时缓慢扫视，而不是把视线焊在行进方向上。
+     *
+     * @param movingYaw 行进方向（null = 站着）
+     */
+    private static void tickLook(ServerPlayer p, Float movingYaw) {
+        long now = System.currentTimeMillis();
+        if (now < lookHoldUntil) {
+            applyLook(p);
+            return;
+        }
+        if (lookNextRetargetAt == 0) {
+            lookPhase = (float) (Math.random() * 6.28);
+            lookYaw = p.getYRot();
+            lookPitch = 10;
+        }
+        // 走路：基准 = 行进方向（每 tick 更新，方向本身连续）
+        // 站着：基准 = 站定那一刻的朝向，**不能每 tick 拿当前朝向当基准**，
+        //       否则目标 = 当前 + 偏移，偏移会一轮轮累加 → 人一直在转圈（实测）。
+        if (movingYaw != null) {
+            lookBaseYaw = movingYaw;
+            lookIdleSince = 0;
+        } else if (lookIdleSince == 0) {
+            lookIdleSince = now;
+            lookBaseYaw = p.getYRot();
+        }
+        if (now >= lookNextRetargetAt) {
+            lookNextRetargetAt = now + 1500 + (long) (Math.random() * 3500);
+            // 偶尔抬头看树/低头看地，其余时间看前方
+            double r = Math.random();
+            if (r < 0.15) lookPitch = -18 - (float) (Math.random() * 12);   // 抬头
+            else if (r < 0.35) lookPitch = 28 + (float) (Math.random() * 18); // 低头看地
+            else lookPitch = 6 + (float) (Math.random() * 10);
+        }
+        float amp = movingYaw != null ? 6f : 3f;
+        float targetYaw = com.dshmc.brain.Look.wrap(lookBaseYaw
+                + com.dshmc.brain.Look.walkYawOffset(now / 50, lookPhase, amp));
+        float targetPitch = movingYaw != null
+                ? 0.6f * lookPitch + 0.4f * com.dshmc.brain.Look.walkPitch(now / 50, lookPhase)
+                : lookPitch;
+        lookYaw = com.dshmc.brain.Look.approach(lookYaw, targetYaw, 6f);
+        lookPitch = com.dshmc.brain.Look.approach(lookPitch, targetPitch, 4f);
+        applyLook(p);
+        lookPitchMin = Math.min(lookPitchMin, lookPitch);
+        lookPitchMax = Math.max(lookPitchMax, lookPitch);
+    }
+
+    private static void applyLook(ServerPlayer p) {
+        p.setYRot(lookYaw);
+        p.setYHeadRot(lookYaw);
+        p.setXRot(lookPitch);
+    }
     private static long approachDeadline = 0;
     private static int approachStuck = 0;
     /** 水平到多近算到位（拾取要 1.1 以内才稳） */
@@ -532,6 +640,7 @@ public final class ServerActions {
             // 朝向要看它一眼，否则某些方块（朝向上的）交互会怪
             p.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES,
                     Vec3.atCenterOf(pos));
+            holdLook(p, p.getYRot(), p.getXRot(), 600);
             return p.gameMode.destroyBlock(pos);
         } catch (Throwable t) {
             Log.warn("挖掘失败 " + pos + "：" + t);
@@ -572,6 +681,7 @@ public final class ServerActions {
         try {
             if (target == null || !target.isAlive()) return false;
             p.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, target.position());
+            holdLook(p, p.getYRot(), p.getXRot(), 400);
             p.attack(target);
             return true;
         } catch (Throwable t) {

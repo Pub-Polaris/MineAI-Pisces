@@ -130,7 +130,7 @@ public final class DecideTest {
                 "no");
 
         // A4 低血进食：hp<10 + 有食物 + 怪不在近战范围 -> 吃
-        var lowHpFar = new Feature(70, false, "grass_block", 8, 20, 999,
+        var lowHpFar = new Feature(70, false, "grass_block", 8, 16, 999,
                 2, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, false, 15, 999, null, 0, 0, 0, 0, Map.of());
         var hitEat = Reflex.check(lowHpFar);
         var lowHpFull = new Feature(70, false, "grass_block", 8, 20, 999,
@@ -152,6 +152,20 @@ public final class DecideTest {
         t("低血且怪贴脸 -> 不吃（先跑）",
                 !(Reflex.check(lowHpNear).veto() && "low_hp_eat".equals(Reflex.check(lowHpNear).name())),
                 "ate");
+
+        // A3 目标承诺：刚选的目标在 minCommitMs 内不换（除非被否决/屏蔽）
+        var commitWorld = new Feature(70, false, "grass_block", 20, 20, 999,
+                0, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0,
+                false, 15, 999, null, 0, 0, 0, 0, Map.of());
+        var early = Decide.decide(commitWorld, com.dshmc.brain.Goals.DEFAULT_WEIGHTS, "gather_stone",
+                0.15, java.util.Set.of(), null, 200, 5000);
+        t("承诺期内保持 gather_stone", "gather_stone".equals(early.goal())
+                        && early.rule().startsWith("commit:"),
+                early.goal() + "/" + early.rule());
+        var late = Decide.decide(commitWorld, com.dshmc.brain.Goals.DEFAULT_WEIGHTS, "gather_stone",
+                0.15, java.util.Set.of(), null, 60000, 5000);
+        t("承诺期外允许换目标", !"commit:gather_stone".equals(late.rule()),
+                late.goal() + "/" + late.rule());
 
         // 反射动作映射：JUMP -> SURFACE
         t("反射 JUMP 映射成 SURFACE",

@@ -72,6 +72,8 @@ public final class UserConfig {
         public int allowDigBelow = 2;
         /** 走路是否疾跑 */
         public boolean sprint = true;
+        /** A3 目标承诺：同一个目标至少坚持多久（毫秒）才允许换 */
+        public int minCommitMs = 4000;
         /** 死了自动重生（不重生会永远卡在死亡界面） */
         public boolean autoRespawn = true;
         /** 有怪贴脸自动反击 */
@@ -179,6 +181,7 @@ public final class UserConfig {
             behavior.reach = dbl(be, "reach", behavior.reach);
             behavior.allowDigBelow = num(be, "allowDigBelow", behavior.allowDigBelow);
             behavior.sprint = bool(be, "sprint", behavior.sprint);
+        behavior.minCommitMs = num(be, "minCommitMs", behavior.minCommitMs);
             behavior.autoRespawn = bool(be, "autoRespawn", behavior.autoRespawn);
             behavior.selfDefense = bool(be, "selfDefense", behavior.selfDefense);
             behavior.narrate = bool(be, "narrate", behavior.narrate);
@@ -212,6 +215,7 @@ public final class UserConfig {
         be.addProperty("reach", behavior.reach);
         be.addProperty("allowDigBelow", behavior.allowDigBelow);
         be.addProperty("sprint", behavior.sprint);
+        be.addProperty("minCommitMs", behavior.minCommitMs);
         be.addProperty("autoRespawn", behavior.autoRespawn);
         be.addProperty("selfDefense", behavior.selfDefense);
         be.addProperty("narrate", behavior.narrate);
@@ -264,6 +268,7 @@ public final class UserConfig {
         if (behavior.reach < 2.0) behavior.reach = 2.0;
         if (behavior.reach > 6.0) behavior.reach = 6.0;
         behavior.allowDigBelow = clamp(behavior.allowDigBelow, 0, 8);
+        behavior.minCommitMs = clamp(behavior.minCommitMs, 0, 60000);
         if (debug.logLevel == null) debug.logLevel = "normal";
         if (!debug.logLevel.equals("quiet") && !debug.logLevel.equals("normal")
                 && !debug.logLevel.equals("verbose")) {

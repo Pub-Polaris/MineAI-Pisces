@@ -155,6 +155,17 @@ public final class Decide {
     public static Decision decide(Feature f, Map<String, Map<String, Double>> weights,
                                   String currentGoal, double hysteresis, Set<String> blocked,
                                   Motive.Input motive) {
+        return decide(f, weights, currentGoal, hysteresis, blocked, motive,
+                Long.MAX_VALUE, 0);
+    }
+
+    /**
+     * @param goalAgeMs   当前目标已经坚持了多久（毫秒）
+     * @param minCommitMs 目标承诺最短时间（A3；0 = 关闭）
+     */
+    public static Decision decide(Feature f, Map<String, Map<String, Double>> weights,
+                                  String currentGoal, double hysteresis, Set<String> blocked,
+                                  Motive.Input motive, long goalAgeMs, long minCommitMs) {
         Feature w = f == null ? Feature.defaults() : f;
 
         // 1) 反射层：保命优先，永远最高
@@ -213,31 +224,41 @@ public final class Decide {
             note = "code_veto:" + veto;
         }
 
+        // 3b2) 目标承诺（A3）：刚选的目标至少坚持 minCommitMs，避免每次 500ms 换目标
+        boolean committed = false;
+        if (currentGoal != null && minCommitMs > 0 && goalAgeMs < minCommitMs
+                && !picked.goal().equals(currentGoal)
+                && (effectiveBlocked == null || !effectiveBlocked.contains(currentGoal))
+                && Motive.vetoGoal(motive, currentGoal) == null) {
+            committed = true;
+        }
+        String goalNow = committed ? currentGoal : picked.goal();
+
         // 3c) 风险启动门槛：夜里 / 低血 / 饿的时候，不要开始长途采集与探险
-        Action risk = riskGate(w, picked.goal(), motive);
+        Action risk = riskGate(w, goalNow, motive);
         if (risk != null) {
-            String gateRule = "risk_gate:" + picked.goal();
+            String gateRule = "risk_gate:" + goalNow;
             if ("IDLE".equals(risk.type())) {
                 return new Decision("idle", gateRule, "shelter", null, null,
                         "夜里/虚弱，先躲着", picked.scores(), picked.switched(), "rule", null);
             }
-            return new Decision("act", gateRule, picked.goal(), null, risk,
+            return new Decision("act", gateRule, goalNow, null, risk,
                     "risk_gate", picked.scores(), picked.switched(), "rule", null);
         }
 
-        Action action = goalToAction(picked.goal(), w);
-        String rule = "goal:" + picked.goal();
+        Action action = goalToAction(goalNow, w);
+        String rule = (committed ? "commit:" : "goal:") + goalNow;
 
         if ("IDLE".equals(action.type())) {
-            return new Decision("idle", rule, picked.goal(), null, null, note,
+            return new Decision("idle", rule, goalNow, null, null, note,
                     picked.scores(), picked.switched(), "rule", null);
         }
         if ("ESCALATE".equals(action.type())) {
-            return new Decision("escalate", rule, picked.goal(), null, null,
+            return new Decision("escalate", rule, goalNow, null, null,
                     note == null ? action.reason() : note, picked.scores(), picked.switched(),
                     "rule", null);
         }
-        return new Decision("act", rule, picked.goal(), null, action, note,
+        return new Decision("act", rule, goalNow, null, action, note,
                 picked.scores(), picked.switched(), "rule", null);
     }
 }

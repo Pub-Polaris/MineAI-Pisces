@@ -36,6 +36,8 @@ node tools/e2e.mjs --scenario pickup,walk,astar-budget,nofreeze,craft-chain,flee
 | `chest` | 放箱子 → `deposit` 2 → `withdraw` 1 | 数量守恒、箱内剩 1 |
 | `place` | 给 1 圆石，换手 → 找依附面 → 放 | 世界方块真的变化 |
 | `store` | 放箱子 + 塞 3 组圆石，走 `storeSurplus` | 可存 ≥100、实际存入 >0、圆石只剩 16 |
+| `run` | 长距离 walkTo，观察是否冲刺 | 8s 内出现过 sprint（`sawSprint`） |
+| `freelook` | 边走边看 3.5s | pitch 变化 ≥2° 且位移 >1.5 |
 | `bridge` | 造 2×21 岩浆壕沟，给 16 圆石，让她走到对岸 | 位移 >2.5 且真的铺了桥（跑完恢复空气） |
 | `lowhp-eat` | hp=8、food=17、给 3 个面包，调 `eatNow` | 25s 内 food≥19 或 hp 上升（实测 1.6s） |
 | `memory` | 记死亡点/容器/资源点 → 存盘 → 重载 | 三类记忆都在、`nearestContainer`/`lastDeath` 查得到；跑完还原文件 |

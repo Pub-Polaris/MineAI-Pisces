@@ -24,6 +24,7 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
@@ -55,12 +56,16 @@ public final class BrainRunner {
     /** 人工指令之后让路到什么时候 */
     private static volatile long manualUntil = 0;
     private static String currentGoal = null;
+    /** 当前目标是什么时候选定的（A3 目标承诺） */
+    private static long goalSince = 0;
     private static Decide.Decision lastDecision = null;
     private static int actionFailStreak = 0;
     /** 语料心跳（beat）上一次写的时间 */
     private static long lastBeatAt = 0;
     /** 背包存箱检查的节流 */
     private static long nextStoreCheck = 0;
+    /** F1：熔炼失败后的屏蔽时间（避免每 500ms 空跑一次 "没燃料/没原料"） */
+    private static long smeltBlockedUntil = 0;
     /** 本轮动作失败的原因（语料 result.reason 用；成功时为 null） */
     private static String lastFailureReason = null;
 
@@ -196,11 +201,17 @@ public final class BrainRunner {
 
             Decide.Decision d;
             Decide.Decision storeD = storeIfNeeded(p, now);
+            Set<String> blockedNow = BLOCKED;
+            if (now < smeltBlockedUntil) {
+                blockedNow = new LinkedHashSet<>(BLOCKED);
+                blockedNow.add("smelt");
+            }
             if (storeD != null) {
                 d = storeD;
             } else {
                 try {
-                    d = Decide.decide(f, Goals.DEFAULT_WEIGHTS, currentGoal, 0.15, BLOCKED, motive);
+                    d = Decide.decide(f, Goals.DEFAULT_WEIGHTS, currentGoal, 0.15, blockedNow, motive,
+                        now - goalSince, com.dshmc.config.UserConfig.get().behavior.minCommitMs);
                 } catch (Throwable t) {
                     Log.warn("决策异常（继续用上一个目标）：" + t);
                     return;
@@ -208,6 +219,7 @@ public final class BrainRunner {
             }
             long tDec1 = System.nanoTime();
             lastDecision = d;
+            if (!d.goal().equals(currentGoal)) goalSince = now;
             currentGoal = d.goal();
 
             // 语料：决策
@@ -312,6 +324,18 @@ public final class BrainRunner {
                 if (target == null) {
                     // 🔴 附近没有就**走出去找**，不要原地失败：
                     //    旧版 return false → 目标屏蔽 → 只剩 WANDER，永远拿不到资源。
+                    // K3：记忆里记过这种资源 → 先去那边，而不是盲目 24 格探索
+                    BlockPos remembered = Memory.get().nearestResource(p, kind, 96);
+                    if (remembered != null) {
+                        BlockPos stand = standSpotNextTo(level, remembered);
+                        if (stand != null) {
+                            Log.info("[GATHER] 附近没有 " + kind + "，按记忆去 "
+                                    + remembered.toShortString());
+                            boolean went = ServerActions.walkTo(p, stand.getX(), stand.getY(),
+                                    stand.getZ(), 128);
+                            if (went) return true;
+                        }
+                    }
                     Log.info("附近没找到 " + kind + "，尝试走出去找");
                     boolean ex = exploreFor(p);
                     return ex ? true : fail("explore-no-path");
@@ -474,7 +498,14 @@ public final class BrainRunner {
             case "SMELT": {
                 // 状态机：加料 → 等烧 → 取产物（塔在 FakePlayer.tick 里推进）
                 int n = Math.max(1, a.count());
-                return Smelt.get().start(p, a.item(), n) ? true : fail("smelt-unavailable");
+                boolean started = Smelt.get().start(p, a.item(), n);
+                if (!started) {
+                    // F1：熔炼失败（没燃料/没原料/没熔炉）→ 60 秒内不再选它，
+                    //    让目标层去做别的事（找燃料/采集/探索），而不是每 500ms 空跑。
+                    smeltBlockedUntil = System.currentTimeMillis() + 60_000;
+                    return fail("smelt-unavailable");
+                }
+                return true;
             }
             case "PLACE": {
                 if (a.item() == null) return fail("no-item");

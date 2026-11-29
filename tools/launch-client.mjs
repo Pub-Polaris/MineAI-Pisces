@@ -360,6 +360,8 @@ const finalJvm = [
 
   // 开决策机（--brain 才加，默认关）
   ...(arg('brain', false) ? ['-Ddshmc.brain=true', '-Ddshmc.dumpDecisions=true'] : []),
+  // 真人视线采集（--record-look）：写 %TEMP%\\dshmc-look.jsonl，给 tools/look-stats.mjs 用
+  ...(arg('record-look', false) ? ['-Ddshmc.recordLook=true'] : []),
   // 从 PCL 的 bat 继承的 authlib-injector（真 LittleSkin 身份 + 皮肤）
   ...batJvmExtras,
   // 🔴 热重载：改完 mod 代码不用重启游戏（原来一轮 1.5 分钟）。

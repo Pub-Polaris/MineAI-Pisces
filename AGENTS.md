@@ -19,7 +19,7 @@
 ```
 server/FakePlayer     假玩家（ServerPlayer 子类，自己驱动 tick）
 server/ServerActions  走/爬/挖/放/用/打 + 最后两格精走 + 保命动作
-server/SelfTest       /dshmc selftest 场景（17 个）
+server/SelfTest       /dshmc selftest 场景（19 个）
 brain/BrainRunner     每 500ms 决策；AI 死亡复活；无资源时探索
 brain/{Reflex,Goals,Decide,Plan,Pickup}
 brain/{Motive,MotiveStore}  动机层：anchor/code/obsession（不进效用求和，见 docs/THESIS.md §11）
@@ -45,7 +45,9 @@ bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs
 | `node tools/deploy-mod.mjs [--target P:\MCS]` | 部署（清旧版、断言唯一） |
 | `node tools/setup-testserver.mjs [--dir ...]` | 装 headless NeoForge 测试服（幂等） |
 | `node tools/testserver.mjs start\|stop\|status\|console\|reset [--dir ...]` | 启停/RCON（PID 文件，绝不批量杀 javaw） |
-| `node tools/e2e.mjs [--dir P:\MCS] [--scenario ...] [--keep]` | 一条命令验证（17 场景） |
+| `node tools/e2e.mjs [--dir P:\MCS] [--scenario ...] [--keep]` | 一条命令验证（19 场景） |
+| `node tools/test-mcp.mjs [--url ...]` | MCP 冒烟（initialize/tools/list/status/say） |
+| `node tools/look-stats.mjs` | 统计真人视线采集（`%TEMP%\\dshmc-look.jsonl`） |
 | `node tools/launch-client.mjs ... --brain` | 人工旁观用客户端（默认不启客户端半边） |
 | `node tools/stop-client.mjs --wait 15000` | 只按窗口标题白名单关客户端 |
 
@@ -56,7 +58,7 @@ node tools/test-astar.mjs      # A*（含预算回归）
 node tools/test-brain.mjs      # 决策纯函数
 node tests/run-all.mjs         # 插件侧 6 套（LEGACY 代码的测试，仍作为回归）
 node tools/check-linkage.mjs   # 联动 8 项（版本/配置键/词汇/动作契约/字段/import/SELFTEST/端口）
-node tools/e2e.mjs --dir P:\MCS   # 真机 17 场景（含 smelt/chest/place/store/memory/lowhp-eat/bridge/motives/trace）
+node tools/e2e.mjs --dir P:\MCS   # 真机 19 场景（含 smelt/chest/place/store/memory/lowhp-eat/bridge/run/freelook/motives/trace）
 ```
 
 ## 坑（全部实测，按主题）
@@ -97,6 +99,12 @@ node tools/e2e.mjs --dir P:\MCS   # 真机 17 场景（含 smelt/chest/place/sto
 - **存箱是维护决策**（`BrainRunner.storeIfNeeded`）：可存 ≥32 或空槽 ≤2 且有 8 格内容器 → 先存；保留量见 `docs/DSH/存箱_261129.md`。
 - **K3 记忆**：`<gameDir>/dshmc/memory.json`（death 16 / container 32 / resource 64）；
   存箱目标 = 先扫 8 格，再查记忆 40 格内容器；死亡/挖到资源/容器交互时写入。
+- **跑**：剩余路点 ≥8 且不跳、血 ≥10、饱食 ≥7、`behavior.sprint` 开 → 步幅 0.22→0.32 并 `setSprinting(true)`。
+- **自由视线**：走路 = 行进方向 ±6° 扫视；站着 = **固定基准朝向** ±3°（不能每 tick 拿当前朝向当基准，
+  偏移会累计 → 看起来一直转圈，实测踩过）；挖/攻击用 `holdLook` 锁 400~600ms。
+- **目标承诺**：`behavior.minCommitMs`（默认 4000）；承诺期内不换目标，rule 前缀 `commit:`。
+- **MCP server**：`POST /mcp`（initialize/tools/list/tools/call：status/say/goto/stop/memory/chest_list）；
+  `goto` 只是给目标，脑仍会按自己目标做事（要接管先 `/dshmc brain off`）。
 - **A* 预算按距离给**：默认 12ms；远处 GOTO（>20 格）给 30ms、否则 15ms，否则整夜 no-path。
   GOTO 连续失败 3 次要**先走开 10 格再重试**（24 格的大目标在卡住处更搜不到）。
 
@@ -132,6 +140,11 @@ node tools/e2e.mjs --dir P:\MCS   # 真机 17 场景（含 smelt/chest/place/sto
 
 - **绝不批量杀 `javaw`**：服务端/客户端/用户的客户端都是 javaw。只用 PID 文件 + RCON（测试服）或窗口白名单（客户端）。
 - `javaw` 是 `stop-client.mjs` 的白名单依据：标题以 `Minecraft` 开头。
+
+## CI
+
+`.github/workflows/ci.yml` 只跑无 jar 依赖的检查（JS 语法 / 插件侧测试 / 静态联动）；
+`test-brain`、`test-astar`、`e2e` 需要本机 Minecraft jar，留在开发机跑。
 
 ## 文档地图
 

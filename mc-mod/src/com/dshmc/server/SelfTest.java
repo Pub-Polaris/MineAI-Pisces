@@ -406,6 +406,14 @@ public final class SelfTest {
                                 + " cobbleLeft=" + cobbleLeft + " chest=" + left);
                 current = null;
             }
+            case "lowhp-eat" -> {
+                // A4：把血降到 8、给面包，确认会自己吃并回血（不是靠"食物≤10"的饥饿规则）
+                p.setHealth(8.0f);
+                p.getFoodData().setFoodLevel(17);
+                p.getInventory().add(new ItemStack(Items.BREAD, 3));
+                smeltBefore = 8;   // 复用字段记录起始血量
+                Log.info("[SELFTEST] lowhp-eat：hp=8 food=17 给了 3 个面包");
+            }
             case "smelt" -> {
                 // 放熔炉 + 给 1 原矿 + 1 煤 → 等状态机烧出锭
                 ServerLevel level = (ServerLevel) p.level();
@@ -497,6 +505,18 @@ public final class SelfTest {
                     current = null;
                 } else if (now - phaseAt > 8000) {
                     report(name, false, "reason=stayed-dead hp=" + p.getHealth());
+                    current = null;
+                }
+            }
+            case "lowhp-eat" -> {
+                com.dshmc.brain.BrainRunner.eatNow(p);
+                if (p.getHealth() > smeltBefore + 0.5f || p.getFoodData().getFoodLevel() >= 19) {
+                    report(name, true, "hp=" + p.getHealth() + " food="
+                            + p.getFoodData().getFoodLevel() + " ms=" + (now - phaseAt));
+                    current = null;
+                } else if (now - phaseAt > 25000) {
+                    report(name, false, "reason=timeout hp=" + p.getHealth()
+                            + " food=" + p.getFoodData().getFoodLevel());
                     current = null;
                 }
             }

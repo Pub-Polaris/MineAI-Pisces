@@ -616,6 +616,8 @@ public final class BrainRunner {
 
     /** 吃背包里任意一样食物 */
     private static boolean eatSomething(ServerPlayer p) {
+        // 已经在吃就别重新开始 —— 每次决策都调 useItem 会把进食进度重置，永远吃不完
+        if (p.isUsingItem()) return true;
         var inv = p.getInventory();
         for (int i = 0; i < inv.getContainerSize(); i++) {
             ItemStack st = inv.getItem(i);
@@ -628,6 +630,9 @@ public final class BrainRunner {
                 inv.setItem(i, ItemStack.EMPTY);
             }
             boolean ok = ServerActions.use(p);
+            Log.info("[EAT] 开始吃 " + net.minecraft.core.registries.BuiltInRegistries.ITEM
+                    .getKey(st.getItem()).getPath() + "（hp=" + p.getHealth()
+                    + " food=" + p.getFoodData().getFoodLevel() + "）");
             return ok && p.getFoodData().getFoodLevel() > 0;
         }
         return false;

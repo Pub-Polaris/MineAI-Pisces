@@ -169,6 +169,12 @@ public final class Pickup {
             if (!ServerActions.isApproaching() && !ServerActions.isWalking()) {
                 ServerActions.approach(p, item.getX(), item.getY(), item.getZ());
             }
+        } else if (dy < -1.5 && flat <= 4.0
+                && !ServerActions.isApproaching() && !ServerActions.isWalking()) {
+            // 🔴 掉落物掉到坎下：A* 每步只允许 ±1 格落差，4 格落差直接"找不到路"。
+            //    直接朝它的水平位置走，让重力把人带下去（前方危险方块由 approach 自己判断）。
+            Log.info("[PICKUP] 掉落物在下方 dy=" + String.format("%.1f", dy) + "，走近跳下");
+            ServerActions.approach(p, item.getX(), item.getY(), item.getZ());
         } else if (!ServerActions.isWalking() && !ServerActions.isApproaching()) {
             BlockPos bp = item.blockPosition();
             ServerActions.walkTo(p, bp.getX(), bp.getY(), bp.getZ(), 32);

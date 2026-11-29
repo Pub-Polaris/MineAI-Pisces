@@ -129,6 +129,25 @@ public final class DecideTest {
                 String.valueOf(com.dshmc.brain.Decide.riskGate(weakWithFood, "gather_wood", null).type())),
                 "no");
 
+        // A4 低血进食：hp<10 + 有食物 + 怪不在近战范围 -> 吃
+        var lowHpFar = new Feature(70, false, "grass_block", 8, 20, 999,
+                2, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, false, 15, 999, null, 0, 0, 0, 0, Map.of());
+        var hitEat = Reflex.check(lowHpFar);
+        t("低血+有食物+怪远 -> low_hp_eat", hitEat.veto() && "low_hp_eat".equals(hitEat.name()),
+                hitEat.veto() ? hitEat.name() : "none");
+
+        var lowHpNoFood = new Feature(70, false, "grass_block", 8, 20, 999,
+                0, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, false, 15, 999, null, 0, 0, 0, 0, Map.of());
+        t("低血但没食物 -> 不触发 low_hp_eat",
+                !(Reflex.check(lowHpNoFood).veto() && "low_hp_eat".equals(Reflex.check(lowHpNoFood).name())),
+                "hit");
+
+        var lowHpNear = new Feature(70, false, "grass_block", 8, 20, 3,
+                2, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, false, 15, 999, null, 0, 0, 0, 0, Map.of());
+        t("低血且怪贴脸 -> 不吃（先跑）",
+                !(Reflex.check(lowHpNear).veto() && "low_hp_eat".equals(Reflex.check(lowHpNear).name())),
+                "ate");
+
         // 反射动作映射：JUMP -> SURFACE
         t("反射 JUMP 映射成 SURFACE",
                 "SURFACE".equals(Action.fromReflex(Action.jump("drowning")).type()),

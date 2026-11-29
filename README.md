@@ -70,7 +70,7 @@ node tools/e2e.mjs --dir 'P:\MCS' --keep   # 部署到自己的正式服并跑�
 
 ## 状态与局限
 
-- 已实机验证：在 MCS（NeoForge 1.21.1 专用服）上 15 个自检场景全 PASS（含熔炼闭环/容器/放置）；语料已能切 episode 并出 MC-HLE 题集；
+- 已实机验证：在 MCS（NeoForge 1.21.1 专用服）上 16 个自检场景全 PASS（含熔炼闭环/容器/放置）；语料已能切 episode 并出 MC-HLE 题集；
   MCS 语料持续记录，`trace-stats` 可读。
 - 未完成：SMELT（熔炉）、进食链路端到端、武器/护甲、episode 切分与 MC-HLE 题集、
   L2 知识接口、离线偏好学习/RL。

@@ -180,13 +180,16 @@ public final class Decide {
                     hit.name(), mapped, hit.action().reason(), null, false, "rule", null);
         }
 
-        // 2) 动机层：不进效用求和，直接改写目标（法典可以否决它）
+        // 2) 动机层：不进效用求和，直接改写目标（法典可以否决它；失败退避期间也要暂停）
         Set<String> effectiveBlocked = blocked;
         if (motive != null) {
             Motive.Override ov = Motive.evaluate(motive);
             if (ov != null) {
+                // 🔴 动机也要吃失败退避：执念/锚点连续失败后，BrainRunner 会把它放进 BLOCKED。
+                //    以前这里完全不看 blocked，于是"执念目标失败 415 次、每 500ms 重试一次"。
+                boolean backedOff = blocked != null && blocked.contains(ov.goal());
                 String veto = Motive.vetoGoal(motive, ov.goal());
-                if (veto == null) {
+                if (veto == null && !backedOff) {
                     // 动机改写可以带目标坐标（回家必须去 anchor，而不是世界出生点）
                     Action act = ov.x() != null && ov.z() != null
                             ? Action.gotoPos(ov.x(), ov.z(), ov.rule())
@@ -203,10 +206,13 @@ public final class Decide {
                     return new Decision("act", rule, ov.goal(), null, act,
                             ov.reason(), null, false, "motive", ov.ref());
                 }
-                // 法典把自己的动机也挡了（不许做）：把它加进屏蔽，继续走目标层
-                effectiveBlocked = new LinkedHashSet<>(
-                        blocked == null ? Set.of() : blocked);
-                effectiveBlocked.add(veto);
+                if (veto != null) {
+                    // 法典把自己的动机也挡了（不许做）：把它加进屏蔽，继续走目标层
+                    effectiveBlocked = new LinkedHashSet<>(
+                            blocked == null ? Set.of() : blocked);
+                    effectiveBlocked.add(veto);
+                }
+                // backedOff：动机暂时暂停，继续走目标层（目标层同样会跳过被屏蔽的目标）
             }
         }
 

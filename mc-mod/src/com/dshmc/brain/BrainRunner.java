@@ -47,6 +47,8 @@ public final class BrainRunner {
     /** 正在退避的目标（连续失败后临时屏蔽） */
     private static final Map<String, Integer> FAILED = new LinkedHashMap<>();
     private static final Set<String> BLOCKED = ConcurrentHashMap.newKeySet();
+    /** 退避到期的绝对时间（按目标；到期自动解除，不再"整 30 秒清一次"） */
+    private static final Map<String, Long> BLOCKED_UNTIL = new ConcurrentHashMap<>();
     private static final Random RNG = new Random();
 
     private static long nextTickAt = 0;
@@ -199,6 +201,7 @@ public final class BrainRunner {
             // 动机层输入：anchor 距离/受威胁、法典、执念（不进效用求和）
             Motive.Input motive = buildMotiveInput(p, f);
 
+            purgeExpiredBackoffs(now);
             Decide.Decision d;
             Decide.Decision storeD = storeIfNeeded(p, now);
             Set<String> blockedNow = BLOCKED;
@@ -267,16 +270,16 @@ public final class BrainRunner {
                     int n = FAILED.merge(d.goal(), 1, Integer::sum);
                     // 连续失败到上限就退避，避免反复撞同一面墙
                     if (n >= cfg.brain.failLimit) {
+                        long backoff = backoffMs(n - cfg.brain.failLimit);
                         BLOCKED.add(d.goal());
-                        Log.info("目标 " + d.goal() + " 连续失败 " + n + " 次，退避一段");
+                        BLOCKED_UNTIL.put(d.goal(), now + backoff);
+                        Log.info("目标 " + d.goal() + " 连续失败 " + n + " 次，退避 "
+                                + (backoff / 1000) + "s（到点自动解除）");
                     }
                 }
             }
-            // 退避会自动解除：一段时间没有新失败就清空
-            if (actionFailStreak == 0 && !BLOCKED.isEmpty() && now % 30000 < 500) {
-                BLOCKED.clear();
-                FAILED.clear();
-            }
+            // 退避按目标到期解除（见 purgeExpiredBackoffs；不要整表清空：会放过还在失败的目标）
+
         } catch (Throwable t) {
             // 🔴 绝不能把服务端带崩
             Log.warn("决策机异常，本轮跳过：" + t);
@@ -291,6 +294,22 @@ public final class BrainRunner {
      * 单人世界里服务端 tick 和玩家客户端同一个 JVM，任何一次几十毫秒的
      * 同步工作都直接变成玩家的操作延迟 —— 这类问题不能靠"没报错"推断正常。
      */
+    /** 退避时长：10s 起，每多失败一轮翻倍，封顶 120s */
+    private static long backoffMs(int over) {
+        long ms = 10_000L << Math.min(Math.max(over, 0), 3);
+        return Math.min(ms, 120_000L);
+    }
+
+    /** 到期解除退避（每轮决策前清一次） */
+    private static void purgeExpiredBackoffs(long now) {
+        for (Map.Entry<String, Long> e : BLOCKED_UNTIL.entrySet()) {
+            if (e.getValue() <= now) {
+                BLOCKED.remove(e.getKey());
+                BLOCKED_UNTIL.remove(e.getKey());
+            }
+        }
+    }
+
     private static void logSlowTick(long t0, long tDec0, long tDec1, long tEnd) {
         long total = (tEnd - t0) / 1_000_000;
         if (total < 15) return;

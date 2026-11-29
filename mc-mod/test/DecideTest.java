@@ -167,6 +167,21 @@ public final class DecideTest {
         t("承诺期外允许换目标", !"commit:gather_stone".equals(late.rule()),
                 late.goal() + "/" + late.rule());
 
+        // A: 动机也要吃失败退避 —— 被 BLOCKED 的执念目标不能再被动机层覆盖
+        var obs = new com.dshmc.brain.Motive.Obsession("o1", "测试执念", "gather_stone",
+                "inventory:cobblestone", 999, 0, 0, 0, false);
+        var miObs = new com.dshmc.brain.Motive.Input(20, 20, 20, false, false,
+                java.util.List.of(), java.util.List.of(), java.util.List.of(obs),
+                java.util.Map.of(), 0, 0);
+        var backedOff = Decide.decide(daySafe, com.dshmc.brain.Goals.DEFAULT_WEIGHTS,
+                null, 0.15, java.util.Set.of("gather_stone"), miObs);
+        t("退避中的执念不被动机覆盖", !"motive".equals(backedOff.basis()),
+                backedOff.basis() + "/" + backedOff.rule());
+        var notBackedOff = Decide.decide(daySafe, com.dshmc.brain.Goals.DEFAULT_WEIGHTS,
+                null, 0.15, java.util.Set.of(), miObs);
+        t("没退避时执念仍然生效", "motive".equals(notBackedOff.basis()),
+                notBackedOff.basis() + "/" + notBackedOff.rule());
+
         // 反射动作映射：JUMP -> SURFACE
         t("反射 JUMP 映射成 SURFACE",
                 "SURFACE".equals(Action.fromReflex(Action.jump("drowning")).type()),

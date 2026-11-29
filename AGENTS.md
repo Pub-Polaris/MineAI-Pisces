@@ -121,7 +121,8 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
   `difficulty=peaceful` + e2e 启动后再发一次 `difficulty peaceful` / `gamerule doMobSpawning false`。
 - **删了 motives.json/memory.json 后必须清内存**：`MotiveStore.load()` / `Memory.load()` 里
   "文件不存在就 return" 会把旧执念/记忆留在内存（真实服上出现"同一目标失败 415 次"就是这个）。
-- **动机覆盖会绕过失败退避**（未修）：`motive:obsession` 每 500ms 重选，`fail()` 退避无效。
+- **动机也要吃失败退避**：`Decide` 动机层检查 `blocked`（否则执念每 500ms 重选、失败 415 次）；
+  `BrainRunner` 的退避按目标到期解除、时长 10s→20s→40s→80s→封顶 120s（`BLOCKED_UNTIL`）。
 - **A* 预算按距离给**：默认 12ms；远处 GOTO（>20 格）给 30ms、否则 15ms，否则整夜 no-path。
   GOTO 连续失败 3 次要**先走开 10 格再重试**（24 格的大目标在卡住处更搜不到）。
 

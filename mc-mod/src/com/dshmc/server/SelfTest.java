@@ -712,6 +712,11 @@ public final class SelfTest {
                         Set.of(), mi3);
                 boolean obsOk = "motive".equals(dObs.basis()) && "gather_stone".equals(dObs.goal());
 
+                // A：退避中的执念不能再被动机层覆盖（BrainRunner 的 BLOCKED 会传进来）
+                Decide.Decision dObsBlocked = Decide.decide(f3, Goals.DEFAULT_WEIGHTS, null, 0.15,
+                        Set.of("gather_stone"), mi3);
+                boolean backoffOk = !"motive".equals(dObsBlocked.basis());
+
                 // 4) 持久化：存盘 → 重新加载，执念还在
                 store.save();
                 store.reloadForTest();
@@ -720,9 +725,10 @@ public final class SelfTest {
                 // 5) 还原世界与动机文件
                 level.setDayTime(savedDayTime);
                 restoreMotives();
-                report(name, anchorOk && codeOk && obsOk && persistOk,
+                report(name, anchorOk && codeOk && obsOk && persistOk && backoffOk,
                         "anchor=" + b2i(anchorOk) + " code=" + b2i(codeOk)
                                 + " obs=" + b2i(obsOk) + " persist=" + b2i(persistOk)
+                                + " backoff=" + b2i(backoffOk)
                                 + " anchorGoal=" + dAnchor.goal() + " basis=" + dAnchor.basis()
                                 + " chosen=" + chosen + " vetoAfter=" + dCode.goal()
                                 + " vetoReason=" + dCode.reason());

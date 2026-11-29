@@ -1,0 +1,53 @@
+# dsh-plugin-mc-player 的组合包 patch：插入一行宿主插件。
+- insert:
+    - id: mc-player
+      name: dsh-plugin-mc-player
+      config:
+        # 默认连接的服务器。留空则每次都要显式传 host
+        defaultHost: '127.0.0.1'
+        defaultPort: 25565
+        # 游戏内名字（离线账户直接用它）
+        defaultUsername: DSHAgent
+        # MC 版本，留空 = mineflayer 自动协商
+        defaultVersion: '1.21.1'
+        # 单次工具调用的硬超时（毫秒）
+        actionTimeoutMs: 120000
+        # 感知半径：mc_view / mc_scan 的默认范围（格）
+        viewRadius: 16
+        # 明显是危险方块的名单，挖矿时避开
+        avoidBlocks:
+          - lava
+          - flowing_lava
+          - fire
+          - bedrock
+        # 停滞判定：这么多毫秒内移动不足 stagnationDistance 格就算卡住
+        stagnationMs: 6000
+        stagnationDistance: 1.5
+        # 拟人化：平滑转头 + 随机节奏。关掉会瞬间转头连挖，看着像机器人
+        humanize: true
+
+        # ── 决策机（L1 层）：本地 10Hz、零 token ──
+        brainEnabled: false        # 默认关闭：机器人不会自己动，必须 DSH 调 mc_brain on
+        brainHz: 10               # 决策频率
+        decisionEngine: 'layered' # layered = 反射+效用目标（新）；rules = 旧的 9 条优先级规则
+        escalateDedupMs: 60000    # 情境变了之后，多久内不重复上报
+        escalateRepeatMs: 300000   # 情境没变时，多久才允许再问一次（防刷屏烧 token）
+        maxEscalatePerMinute: 12  # 每分钟最多上报几次（硬限流）
+        # 失败路径：连续失败先退避，退到头交棒给 LLM（防 10Hz 空转）
+        failBackoffAfter: 3       # 连失败几次开始退避
+        failBackoffMs: 20000      # 首次退避时长，之后翻倍，封顶 failBackoffMaxMs
+        failBackoffMaxMs: 120000
+        failEscalateAfter: 6      # 连失败几次就交棒给 LLM 换策略
+
+        # ── 客户端 mod 桥（L0 第二后端）──
+        clientBridgePort: 18765   # mod 主动 POST 到这个端口
+        clientUsername: 'Sakura'  # 只认这个玩家的客户端，别人的上报会忽略
+
+        # ── 看门狗：游戏里发生这些事就把 AI 叫醒（跑在插件里，不烧 token）──
+        wakeOnChat: true          # 有玩家在公屏说话
+        wakeOnDamage: true        # 血量掉到 6 以下
+        wakeOnDeath: true         # 死亡
+        heartbeatSec: 600         # 心跳叫醒间隔（秒），0 = 关。决策机自己能干活，心跳只是兜底
+        maxWakePerMinute: 12      # 每分钟最多叫醒几次，防止烧 token
+        observeMs: 1500           # 合并窗口：这段时间内的多条事件合成一次唤醒
+

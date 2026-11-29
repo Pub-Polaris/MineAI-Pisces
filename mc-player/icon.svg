@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7ec8f2"/>
+      <stop offset="1" stop-color="#3f8fc4"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="12" fill="url(#g)"/>
+  <!-- 三个等距方块 -->
+  <path d="M32 12 L46 20 L32 28 L18 20 Z" fill="#8fd694"/>
+  <path d="M18 20 L32 28 L32 44 L18 36 Z" fill="#5aa863"/>
+  <path d="M46 20 L46 36 L32 44 L32 28 Z" fill="#3f8a4b"/>
+  <!-- 镐 -->
+  <path d="M30 50 L42 38" stroke="#c98b4b" stroke-width="3.4" stroke-linecap="round"/>
+  <path d="M38 32 L46 40 L50 36 L42 28 Z" fill="#d9dee3"/>
+</svg>

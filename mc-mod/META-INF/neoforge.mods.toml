@@ -1,0 +1,23 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "MIT"
+
+[[mods]]
+modId = "dshmc"
+version = "0.44.0"
+displayName = "DSH Minecraft Bridge"
+description = '''让 DSH 通过 WebSocket 读取真实客户端里看到的世界（位置/背包/方块/实体/打开的 GUI）。mod 主动连出去，DSH 端当服务端。'''
+
+[[dependencies.dshmc]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1.0,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.dshmc]]
+modId = "minecraft"
+type = "required"
+versionRange = "[1.21.1]"
+ordering = "NONE"
+side = "BOTH"

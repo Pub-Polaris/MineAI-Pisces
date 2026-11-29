@@ -1,0 +1,31 @@
+# 构建产物
+mc-mod/build.jar
+mc-mod/build/
+mc-mod/.structure.json
+node_modules/
+*.class
+
+# 运行时数据（不该进版本库）
+mc-player/.data/
+logs/
+*.log
+
+# 临时
+.tmp/
+tmp/
+
+# headless 测试服（installer 缓存 / 世界 / RCON 密码，不进版本库）
+.data/
+
+# build-mod 生成的 javac 参数文件（机器相关）
+mc-mod/javac.args
+
+mc-mod/.test-out/
+mc-mod/.classpath.txt
+
+# 第三方二进制（baritone jar，不随仓库分发）
+libs/*.jar
+
+# DSH / 其它 agent 的私有工作目录（不进公开仓库）
+.dsh-mc-agent/
+.whale-craft/

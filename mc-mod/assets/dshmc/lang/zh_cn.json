@@ -1,0 +1,27 @@
+{
+  "key.categories.dshmc": "DSH Minecraft",
+  "key.dshmc.open_config": "打开 DS HMC 配置",
+
+  "dshmc.config.title": "DS HMC 配置",
+  "dshmc.config.hint": "改动立即生效 · F9 或 Esc 关闭",
+
+  "dshmc.config.section.behavior": "行为",
+  "dshmc.config.section.brain": "决策机",
+  "dshmc.config.section.debug": "调试",
+
+  "dshmc.config.digRadius": "搜索半径",
+  "dshmc.config.reach": "够得着距离",
+  "dshmc.config.allowDigBelow": "允许下挖格数",
+  "dshmc.config.sprint": "疾跑",
+  "dshmc.config.autoRespawn": "死了自动重生",
+  "dshmc.config.selfDefense": "贴脸反击",
+  "dshmc.config.narrate": "干活时说话",
+
+  "dshmc.config.brainEnabled": "启用决策机",
+  "dshmc.config.brainOwner": "驱动方",
+  "dshmc.config.tickMs": "决策间隔 ms",
+  "dshmc.config.failLimit": "失败上限",
+
+  "dshmc.config.logGiveUp": "打印放弃原因",
+  "dshmc.config.dumpDecisions": "打印每次决策"
+}

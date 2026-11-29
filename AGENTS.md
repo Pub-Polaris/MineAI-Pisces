@@ -1,0 +1,127 @@
+# AGENTS.md — MC_DSH 工作区
+
+只写本工作区的机器事实与已踩过的坑。全局规则见 `~/.dsh/AGENTS.md`。
+**长期主张与概念**见 `docs/THESIS.md`；**怎么干活**见下方"当前架构"与 `docs/`。
+
+> 2026-11-29 重写：删掉了"客户端桥 + Baritone + DSH 插件驱动"时代的全部内容（已作废）。
+> 旧代码仍在仓库（`mc-player/`、`brain2/`、`CommandExecutor` 等），**标 LEGACY，勿参考**。
+
+## 目标
+
+让 DSH 里有一个**像真人的 MC 玩家**：跑在自己的专用服里，本地决策机自转，不依赖 DSH 在线、
+不抢用户键盘。判据见 `DIRECTION.md`；概念与路线见 `docs/THESIS.md`。
+
+## 当前架构（一句话）
+
+**服务端假玩家 + L0/L1 决策机**，跑在 `P:\MCS`（已替换成 NeoForge 1.21.1 + 本 mod）。
+客户端只用于人工旁观（可选，默认不启用客户端半边）。
+
+```
+server/FakePlayer     假玩家（ServerPlayer 子类，自己驱动 tick）
+server/ServerActions  走/爬/挖/放/用/打 + 最后两格精走 + 保命动作
+server/SelfTest       /dshmc selftest 场景（10 个）
+brain/BrainRunner     每 500ms 决策；AI 死亡复活；无资源时探索
+brain/{Reflex,Goals,Decide,Plan,Pickup}
+brain/{Motive,MotiveStore}  动机层：anchor/code/obsession（不进效用求和，见 docs/THESIS.md §11）
+bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs/TRACE.md）
+```
+
+## 环境事实
+
+| 项 | 值 |
+| --- | --- |
+| 正式服 MCS | `P:\MCS`（NAS 共享 `\\NAS\Vol3`）。NeoForge 21.1.267 + 本 mod；原版 jar 备份 `server.jar.vanilla-backup`；`server.jar` 现为 NeoForge starter；`start.cmd` 照常可用；RCON 25575（密码 `P:\MCS\rcon.txt`） |
+| 测试服 | `.data/testserver`（gitignored）；游戏 25666 / RCON 25675，只绑 127.0.0.1 |
+| 客户端 | `F:\SAK\.minecraft\versions\1.21.1-NeoForge_21.1.267`（版本隔离）；mods 只能有一份 `dshmc-bridge-*.jar` |
+| 编译用客户端 jar | `...\libraries\net\minecraft\client\1.21.1\client-1.21.1-official.jar`（Mojang 映射，必需） |
+| JDK | `F:\Program Files\Java\jdk-21.0.12` |
+| 日志 | 测试服/MCS `.data/testserver/logs/console.log`、`P:\MCS\logs\console.log`；mod `%TEMP%\dshmc-bridge.log`；客户端 `%TEMP%\dshmc-client.log` |
+
+## 工具
+
+| 命令 | 作用 |
+| --- | --- |
+| `node tools/build-mod.mjs mc-mod` | 纯 javac 编译（零联网）；会提示"可热更 / 必须重启" |
+| `node tools/deploy-mod.mjs [--target P:\MCS]` | 部署（清旧版、断言唯一） |
+| `node tools/setup-testserver.mjs [--dir ...]` | 装 headless NeoForge 测试服（幂等） |
+| `node tools/testserver.mjs start\|stop\|status\|console\|reset [--dir ...]` | 启停/RCON（PID 文件，绝不批量杀 javaw） |
+| `node tools/e2e.mjs [--dir P:\MCS] [--scenario ...] [--keep]` | 一条命令验证（10 场景） |
+| `node tools/launch-client.mjs ... --brain` | 人工旁观用客户端（默认不启客户端半边） |
+| `node tools/stop-client.mjs --wait 15000` | 只按窗口标题白名单关客户端 |
+
+## 验证与门禁（改完必跑）
+
+```bash
+node tools/test-astar.mjs      # A*（含预算回归）
+node tools/test-brain.mjs      # 决策纯函数
+node tests/run-all.mjs         # 插件侧 6 套（LEGACY 代码的测试，仍作为回归）
+node tools/check-linkage.mjs   # 联动 8 项（版本/配置键/词汇/动作契约/字段/import/SELFTEST/端口）
+node tools/e2e.mjs --dir P:\MCS   # 真机 10 场景（+motives/trace）
+```
+
+## 坑（全部实测，按主题）
+
+### 服务端 tick
+
+- **服务端 tick 上的同步工作必须有预算**：A* 无上限时单次 570ms → `Can't keep up! 41 ticks behind`，
+  单人世界里等于玩家「按键要按住一两秒」。现在 12ms 硬预算。
+- **假玩家缺半个 tick**：真实玩家由 `ServerGamePacketListenerImpl.tick()` → `doTick()` 驱动
+  `Player.tick`/`aiStep`（原版拾取/饥饿/回血/药水）。假玩家 connection 是壳子，必须
+  `FakePlayer.tick()` 里手动 `doTick()`。探针：`aiStep` 计数应每 tick +1。
+- 死亡后必须**原地复活**（`BrainRunner`）：`PlayerList.respawn` 会换成普通 ServerPlayer，丢子类与引用。
+- 反射动作（FLEE/MOVE_AWAY/SURFACE/STOP）必须在服务端实现，否则濒死时每 500ms 空转。
+
+### 移动 / 拾取
+
+- A* 只到方块中心（`NODE_REACH=0.75`），**最后 1~2 格必须精走**（`ServerActions.approach`）。
+- 原版拾取盒 `AABB inflate(1.0,0.5,1.0)` ≈1.42 格；判据用 1.1 + 精走。
+- 拾取/挖掘这类有明确目标的状态机开始时，先 `stop()` 掉旧路径（否则一边捡一边走远）。
+- 只走路不挖的执行层必须用**纯空气路径**（`findAirPath`）；挖穿路径走不了、且会把可站判定带偏。
+
+### 配置 / 语料
+
+- **`UserConfig` 是手写白名单解析**：加字段必须同时改 **字段 + fromJson + toJson** 三处；
+  只加字段会出现「配置文件写着 true、代码里永远默认 false」（trace 就这么白跑过一轮）。
+- 语料开关：`config.debug.trace=true`（或 `-Ddshmc.trace=true`），落盘
+  `<gameDir>/dshmc/trace/<world>/*.jsonl`；动机落盘 `<gameDir>/dshmc/motives.json`。
+
+### 热更 / 结构变更
+
+- 只能改**方法体**；加字段/改方法签名必须重启（`build-mod` 会打印"结构变更"）。
+- 客户端/服务端 jar 里**同 modid 只能一份**（重复 jar 会导致事件重复注册、按键卡住）。
+
+### 安装 / 网络
+
+- `maven.neoforged.net` 本机直连超时；installer 用 `--mirror https://bmclapi2.bangbang93.com/maven`。
+- 装完后 `--server-jar` 的 starter 从 GitHub 下载会被 PKIX 挡；用 `curl.exe` 下后覆盖 `server.jar`。
+- Java 必须 `-Djava.net.preferIPv4Stack=true`（本机 IPv6 不通，curl 会回落所以看着正常）。
+- Windows 写文本：源码/配置用编辑工具或 `[IO.File]::WriteAllText(...,UTF8 no BOM)`；
+  `Set-Content -Encoding utf8` 会带 BOM，javac 报"非法字符 \ufeff"。
+
+### 服务端类加载
+
+- 服务端可达路径**不要 import 客户端类**（`ChatCommands` 内含 `Minecraft`，已用 `FMLEnvironment.dist` 隔离）。
+- 假玩家的 `placeNewPlayer` 会建真实 `ServerGamePacketListenerImpl` 包住假 Connection，但没有 netty 循环 tick 它。
+
+### 进程
+
+- **绝不批量杀 `javaw`**：服务端/客户端/用户的客户端都是 javaw。只用 PID 文件 + RCON（测试服）或窗口白名单（客户端）。
+- `javaw` 是 `stop-client.mjs` 的白名单依据：标题以 `Minecraft` 开头。
+
+## 文档地图
+
+| 文档 | 内容 |
+| --- | --- |
+| `DIRECTION.md` | 用户判据（唯一） |
+| `docs/THESIS.md` | 长期主张：MC 本质 / 三类知识 / 人味 / 沙盒=AGI 实验场正反两面 / 三种定位 |
+| `docs/KNOWLEDGE.md` | 三类知识、L2 叫醒协议、`basis` |
+| `docs/EVAL.md` | MC-HLE：专家情境题 + 盲评 |
+| `docs/TRACE.md` | 策略语料 schema（待实现） |
+| `docs/ARCHITECTURE.md` / `TESTING.md` / `TESTSERVER.md` / `PROTOCOL.md` | 架构 / 测试矩阵 / 测试服 / 契约 |
+| `docs/DSH/*_YYMMDD.md` | 每轮排查与思路记录 |
+| `HANDOFF.md` | 交接 |
+
+## LEGACY（代码在，勿参考）
+
+`mc-player/`（旧 DSH 插件）、`brain2/`（旧 JS 决策）、`bridge/CommandExecutor`（客户端半边）、
+`skills` 里提到 Baritone 的部分（当前未装）、`tests/`（旧插件测试，保留当回归）。

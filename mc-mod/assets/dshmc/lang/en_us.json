@@ -1,0 +1,27 @@
+{
+  "key.categories.dshmc": "DSH Minecraft",
+  "key.dshmc.open_config": "Open DSH-MC config",
+
+  "dshmc.config.title": "DSH-MC Config",
+  "dshmc.config.hint": "Changes apply immediately · F9 or Esc to close",
+
+  "dshmc.config.section.behavior": "Behavior",
+  "dshmc.config.section.brain": "Decision engine",
+  "dshmc.config.section.debug": "Debug",
+
+  "dshmc.config.digRadius": "Search radius",
+  "dshmc.config.reach": "Reach distance",
+  "dshmc.config.allowDigBelow": "Allow digging down (blocks)",
+  "dshmc.config.sprint": "Sprint",
+  "dshmc.config.autoRespawn": "Auto respawn",
+  "dshmc.config.selfDefense": "Fight back when hit",
+  "dshmc.config.narrate": "Talk while working",
+
+  "dshmc.config.brainEnabled": "Enable decision engine",
+  "dshmc.config.brainOwner": "Driven by",
+  "dshmc.config.tickMs": "Decision interval (ms)",
+  "dshmc.config.failLimit": "Fail limit",
+
+  "dshmc.config.logGiveUp": "Log why it gives up",
+  "dshmc.config.dumpDecisions": "Log every decision"
+}

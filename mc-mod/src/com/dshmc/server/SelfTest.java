@@ -1,0 +1,561 @@
+package com.dshmc.server;
+
+import com.dshmc.brain.Pickup;
+import com.dshmc.brain.BrainRunner;
+import com.dshmc.brain.Decide;
+import com.dshmc.brain.Feature;
+import com.dshmc.brain.Goals;
+import com.dshmc.brain.Motive;
+import com.dshmc.brain.MotiveStore;
+import com.dshmc.brain.Snapshot;
+import com.dshmc.bridge.AStar;
+import com.dshmc.bridge.DshMcMod;
+import com.dshmc.bridge.Log;
+import com.dshmc.bridge.Trace;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.block.Blocks;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.fml.loading.FMLPaths;
+import net.neoforged.neoforge.event.server.ServerStartedEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * 自检场景 —— 把"人工挂着看她走/挖/捡"变成一条命令 + 一行 PASS/FAIL。
+ *
+ * 为什么要有：
+ *   以前验证一次要开客户端、等 60 秒加载、再等她自己走到树边、再靠人 grep 日志；
+ *   一个 bug 要耗 10 分钟。专用服 + 自检把这件事压到十几秒，而且判据是**世界真相**
+ *   （背包数量、位移、tick 间隔），不是"没有报错"。
+ *
+ * 用法：
+ *   · 游戏/RCON 里：`/dshmc selftest pickup,walk,astar-budget,nofreeze`
+ *   · 启动参数：`-Ddshmc.selftest=pickup,walk`（服务端起来 3 秒后自动跑）
+ *
+ * 输出契约（docs/PROTOCOL.md）：
+ *   [SELFTEST] <name> PASS key=value...
+ *   [SELFTEST] <name> FAIL reason=...
+ *   [SELFTEST] DONE pass=N fail=M
+ */
+@EventBusSubscriber(modid = DshMcMod.MODID)
+public final class SelfTest {
+
+    private SelfTest() {}
+
+    /** 待跑的场景（队列） */
+    private static final Deque<String> QUEUE = new ArrayDeque<>();
+    private static String current = null;
+    private static boolean running = false;
+    private static int pass = 0;
+    private static int fail = 0;
+
+    /** 自动跑（启动参数） */
+    private static String autoNames = null;
+    private static long autoAt = 0;
+
+    /* 场景内部状态 */
+    private static int phase = 0;
+    private static long phaseAt = 0;
+    private static BlockPos testLog = null;
+    private static String pickupItem = "oak_log";
+    private static int pickupBefore = 0;
+    private static double startX, startZ;
+    private static long maxTickGapMs = 0;
+    private static long lastTickNanos = 0;
+    private static long scenarioStart = 0;
+    /** flee 场景放出来的僵尸，跑完要收掉（不能在用户世界里留怪） */
+    private static Entity fleeZombie = null;
+    /** motives 场景：备份用户/正式服原有的动机文件，跑完原样恢复 */
+    private static byte[] motiveBackup = null;
+    private static boolean motiveExisted = false;
+    private static long savedDayTime = 0;
+    /** trace 场景：断言用的目录 */
+    private static Path traceDir = null;
+
+    /* ------------------------------------------------------------------ 对外 --- */
+
+    public static boolean isRunning() {
+        return running;
+    }
+
+    /** 开始跑一串场景（逗号分隔） */
+    public static synchronized void start(String names) {
+        QUEUE.clear();
+        for (String n : names.split(",")) {
+            if (!n.isBlank()) QUEUE.add(n.trim());
+        }
+        if (QUEUE.isEmpty()) return;
+        pass = 0;
+        fail = 0;
+        current = null;
+        running = true;
+        maxTickGapMs = 0;
+        lastTickNanos = 0;
+        // 自检期间让决策机让路，避免它把假玩家带走/挖别的东西
+        com.dshmc.brain.BrainRunner.yieldToManual(600);
+        Log.info("[SELFTEST] 开始：" + String.join(",", QUEUE) + "（" + QUEUE.size() + " 个场景）");
+    }
+
+    /* ------------------------------------------------------------------ 事件 --- */
+
+    @SubscribeEvent
+    public static void onServerStarted(ServerStartedEvent e) {
+        if (!com.dshmc.bridge.Config.ACTIVE) return;
+        String names = System.getProperty("dshmc.selftest", "");
+        if (!names.isBlank()) {
+            autoNames = names;
+            autoAt = System.currentTimeMillis() + 3000; // 等假玩家生成
+            Log.info("[SELFTEST] 将在 3 秒后自动开始：" + names);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onServerTick(ServerTickEvent.Post e) {
+        if (!com.dshmc.bridge.Config.ACTIVE) return;
+        long nowMs = System.currentTimeMillis();
+        long nowNanos = System.nanoTime();
+        // tick 间隔（nofreeze 用）
+        if (lastTickNanos > 0 && running) {
+            long gap = (nowNanos - lastTickNanos) / 1_000_000;
+            if (gap > maxTickGapMs) maxTickGapMs = gap;
+        }
+        lastTickNanos = nowNanos;
+
+        if (autoNames != null && nowMs >= autoAt) {
+            String n = autoNames;
+            autoNames = null;
+            start(n);
+        }
+        if (!running) return;
+
+        ServerPlayer p = FakePlayer.current();
+        if (p == null || p.isRemoved()) {
+            // 假玩家没了就整体失败，别卡死
+            if (current != null) report(current, false, "reason=no-fake-player");
+            while (!QUEUE.isEmpty()) report(QUEUE.poll(), false, "reason=no-fake-player");
+            finish();
+            return;
+        }
+        // 自检期间一直让路
+        com.dshmc.brain.BrainRunner.yieldToManual(30);
+
+        if (current == null) {
+            if (QUEUE.isEmpty()) {
+                finish();
+                return;
+            }
+            current = QUEUE.poll();
+            begin(p, current);
+            return;
+        }
+        try {
+            step(p, current);
+        } catch (Throwable t) {
+            Log.warn("[SELFTEST] 场景异常 " + current + "：" + t);
+            report(current, false, "reason=exception msg=" + String.valueOf(t).replace(' ', '_'));
+            current = null;
+        }
+    }
+
+    /* -------------------------------------------------------------- 场景实现 --- */
+
+    private static void begin(ServerPlayer p, String name) {
+        phase = 0;
+        phaseAt = System.currentTimeMillis();
+        scenarioStart = phaseAt;
+        testLog = null;
+        Log.info("[SELFTEST] ▶ " + name);
+        switch (name) {
+            case "pickup" -> {
+                ServerLevel level = (ServerLevel) p.level();
+                testLog = findSpotNextTo(p);
+                if (testLog == null) {
+                    report(name, false, "reason=no-space");
+                    current = null;
+                    return;
+                }
+                level.setBlockAndUpdate(testLog, Blocks.OAK_LOG.defaultBlockState());
+                pickupItem = "oak_log";
+                pickupBefore = Pickup.countItem(p, pickupItem);
+                Log.info("[SELFTEST] 放置 " + pickupItem + " @" + testLog.toShortString()
+                        + " 背包=" + pickupBefore);
+            }
+            case "walk" -> {
+                startX = p.getX();
+                startZ = p.getZ();
+                int tx = p.blockPosition().getX() + 8;
+                int ty = p.blockPosition().getY();
+                int tz = p.blockPosition().getZ();
+                boolean ok = ServerActions.walkTo(p, tx, ty, tz, 64);
+                Log.info("[SELFTEST] walk 目标 " + tx + "," + ty + "," + tz + " walkTo=" + ok);
+                if (!ok) {
+                    report(name, false, "reason=no-path");
+                    current = null;
+                }
+            }
+            case "astar-budget" -> {
+                final int wallX = 4;
+                AStar.Voxels w = (x, y, z) -> {
+                    if (y < 0) return "stone";                  // 地板
+                    if (x == wallX && y <= 3) return "stone";   // 一堵无限长的墙
+                    return "air";
+                };
+                AStar.findAirPath(w, new BlockPos(0, 0, 0), new BlockPos(10, 0, 0), 32);
+                AStar.Stats st = AStar.lastStats();
+                boolean ok = st.ms <= 80;
+                report(name, ok, "ms=" + st.ms + " timedOut=" + st.timedOut + " nodes=" + st.expanded);
+                current = null;
+            }
+            case "nofreeze" -> {
+                maxTickGapMs = 0;
+                Log.info("[SELFTEST] nofreeze：观测 10 秒 tick 间隔（正常 50ms）");
+            }
+            case "craft-chain" -> {
+                // 造 3 个原木（测试夹具），走**生产路径**的带依赖链合成：
+                // 原木 → 木板 → 工作台。旧版直接 craft("crafting_table") 会报缺材料。
+                ServerLevel level = (ServerLevel) p.level();
+                p.getInventory().add(new net.minecraft.world.item.ItemStack(
+                        net.minecraft.world.item.Items.OAK_LOG, 3));
+                int before = Pickup.countItem(p, "crafting_table");
+                int made = com.dshmc.bridge.ServerCraft.craftWithDeps(
+                        level.getServer(), p, "crafting_table", 1);
+                int after = Pickup.countItem(p, "crafting_table");
+                report(name, after > before, "made=" + made + " before=" + before + " after=" + after);
+                current = null;
+            }
+            case "flee" -> {
+                // L0 FLEE：脚边放一只僵尸，跑开 ≥3 格才算成功。
+                ServerLevel level = (ServerLevel) p.level();
+                startX = p.getX();
+                startZ = p.getZ();
+                Entity z = null;
+                try {
+                    z = net.minecraft.world.entity.EntityType.ZOMBIE.spawn(level,
+                            p.blockPosition().offset(3, 0, 0),
+                            net.minecraft.world.entity.MobSpawnType.COMMAND);
+                } catch (Throwable t) {
+                    Log.warn("[SELFTEST] 放僵尸失败：" + t);
+                }
+                if (z == null) {
+                    report(name, false, "reason=no-zombie");
+                    current = null;
+                    return;
+                }
+                fleeZombie = z;
+                if (!ServerActions.fleeFrom(p, z)) {
+                    report(name, false, "reason=no-path");
+                    discardFleeZombie();
+                    current = null;
+                }
+            }
+            case "respawn" -> {
+                // 服务端没有"重生按钮"：BrainRunner 必须自己重生（旧版写在客户端里）
+                ServerLevel level = (ServerLevel) p.level();
+                try {
+                    p.hurt(level.damageSources().genericKill(), 1000f);
+                } catch (Throwable t) {
+                    Log.warn("[SELFTEST] 杀死假玩家失败：" + t);
+                }
+                Log.info("[SELFTEST] respawn：hp=" + p.getHealth() + " dead=" + p.isDeadOrDying());
+            }
+            case "explore" -> {
+                startX = p.getX();
+                startZ = p.getZ();
+                if (!com.dshmc.brain.BrainRunner.exploreFor(p)) {
+                    report(name, false, "reason=no-path");
+                    current = null;
+                }
+            }
+            case "motives" -> {
+                // 备份正式服/用户原来的动机文件，跑完原样恢复
+                ServerLevel level = (ServerLevel) p.level();
+                savedDayTime = level.getDayTime();
+                Path mf = FMLPaths.GAMEDIR.get().resolve("dshmc").resolve("motives.json");
+                motiveExisted = Files.exists(mf);
+                try {
+                    motiveBackup = motiveExisted ? Files.readAllBytes(mf) : null;
+                } catch (Throwable t) {
+                    motiveBackup = null;
+                    motiveExisted = false;
+                    Log.warn("[SELFTEST] 备份动机文件失败：" + t);
+                }
+                MotiveStore store = MotiveStore.get();
+                store.load();
+                store.clear();
+                // home 放在 20 格外的同高位置：她不动，anchorDist=20，夜里必须回家
+                store.setHome(p.getBlockX() + 20, p.getBlockY(), p.getBlockZ());
+                level.setDayTime(18000);
+                Log.info("[SELFTEST] motives：home @" + (p.getBlockX() + 20)
+                        + " 夜间，预期 basis=motive / goal=return_home");
+            }
+            case "trace" -> {
+                Path d = FMLPaths.GAMEDIR.get().resolve("dshmc").resolve("trace").resolve("selftest");
+                traceDir = d;
+                Trace.forceForTest(d);
+                Feature f = Snapshot.read(p, 0, Map.of());
+                Trace.decision(p, f, Decide.decide(f));
+                Trace.beat(p, "selftest");
+                com.google.gson.JsonObject ev = new com.google.gson.JsonObject();
+                ev.addProperty("scenario", "trace");
+                Trace.event("selftest", ev);
+                Log.info("[SELFTEST] trace：写入 " + d);
+            }
+            default -> {
+                report(name, false, "reason=unknown-scenario");
+                current = null;
+            }
+        }
+    }
+
+    private static void step(ServerPlayer p, String name) {
+        long now = System.currentTimeMillis();
+        switch (name) {
+            case "pickup" -> {
+                if (phase == 0) {
+                    boolean dug = ServerActions.dig(p, testLog);
+                    Log.info("[SELFTEST] 挖 " + testLog.toShortString() + " dug=" + dug);
+                    phase = 1;
+                    phaseAt = now;
+                    return;
+                }
+                if (phase == 1) {
+                    // 等掉落物出现（≤3s）
+                    var item = Pickup.nearestItem(p, 6);
+                    if (item != null) {
+                        Pickup.get().start(p, item);
+                        phase = 2;
+                        phaseAt = now;
+                        return;
+                    }
+                    if (now - phaseAt > 3000) {
+                        report(name, false, "reason=no-item-entity");
+                        current = null;
+                    }
+                    return;
+                }
+                // phase 2：跑生产用的拾取状态机
+                int r = Pickup.get().tick(p);
+                if (r < 0) {
+                    int after = Pickup.countItem(p, pickupItem);
+                    boolean ok = after > pickupBefore;
+                    report(name, ok, "item=" + pickupItem + " before=" + pickupBefore
+                            + " after=" + after + " fallback=" + Pickup.get().usedFallback()
+                            + " ms=" + (now - scenarioStart));
+                    current = null;
+                } else if (now - phaseAt > 15000) {
+                    report(name, false, "reason=timeout busy=" + Pickup.get().isBusy());
+                    Pickup.get().reset();
+                    current = null;
+                }
+            }
+            case "walk" -> {
+                double moved = Math.hypot(p.getX() - startX, p.getZ() - startZ);
+                if (moved >= 6) {
+                    report(name, true, "moved=" + String.format("%.1f", moved)
+                            + " ms=" + (now - scenarioStart));
+                    current = null;
+                } else if (now - phaseAt > 8000) {
+                    report(name, false, "reason=not-moving moved=" + String.format("%.1f", moved));
+                    ServerActions.stop(p);
+                    current = null;
+                }
+            }
+            case "nofreeze" -> {
+                if (now - phaseAt > 10000) {
+                    boolean ok = maxTickGapMs <= 200;
+                    report(name, ok, "maxGapMs=" + maxTickGapMs + " windowMs=" + (now - phaseAt));
+                    current = null;
+                }
+            }
+            case "respawn" -> {
+                if (!p.isDeadOrDying() && p.getHealth() > 0) {
+                    report(name, true, "hp=" + p.getHealth() + " ms=" + (now - phaseAt));
+                    current = null;
+                } else if (now - phaseAt > 8000) {
+                    report(name, false, "reason=stayed-dead hp=" + p.getHealth());
+                    current = null;
+                }
+            }
+            case "explore" -> {
+                double moved = Math.hypot(p.getX() - startX, p.getZ() - startZ);
+                if (moved >= 5) {
+                    report(name, true, "moved=" + String.format("%.1f", moved)
+                            + " ms=" + (now - phaseAt));
+                    current = null;
+                } else if (now - phaseAt > 12000) {
+                    report(name, false, "reason=not-moving moved=" + String.format("%.1f", moved));
+                    ServerActions.stop(p);
+                    current = null;
+                }
+            }
+            case "motives" -> {
+                if (phase != 0) return;
+                phase = 1;
+                ServerLevel level = (ServerLevel) p.level();
+                Feature f = Snapshot.read(p, 0, Map.of());
+                Motive.Input mi = BrainRunner.buildMotiveInput(p, f);
+
+                // 1) anchor home + 夜间 → 动机层改写为 return_home
+                Decide.Decision dAnchor = Decide.decide(f, Goals.DEFAULT_WEIGHTS, null, 0.15,
+                        Set.of(), mi);
+                boolean anchorOk = "motive".equals(dAnchor.basis())
+                        && "return_home".equals(dAnchor.goal())
+                        && dAnchor.ref() != null && dAnchor.ref().startsWith("anchor:");
+
+                // 2) 法典 forbid → 目标层被否决（换目标或留下 code_veto）
+                MotiveStore store = MotiveStore.get();
+                store.clear();
+                String chosen = Decide.decide(f).goal();
+                store.addCode("forbid", chosen, "always", "selftest 不许做");
+                Feature f2 = Snapshot.read(p, 0, Map.of());
+                Motive.Input mi2 = BrainRunner.buildMotiveInput(p, f2);
+                Decide.Decision dCode = Decide.decide(f2, Goals.DEFAULT_WEIGHTS, null, 0.15,
+                        Set.of(), mi2);
+                boolean codeOk = !chosen.equals(dCode.goal())
+                        || (dCode.reason() != null && dCode.reason().startsWith("code_veto:"));
+
+                // 3) 执念 → pin 它的目标
+                store.clear();
+                store.addObsession("selftest 囤圆石", "gather_stone", "inventory:cobblestone", 999);
+                Feature f3 = Snapshot.read(p, 0, Map.of());
+                Motive.Input mi3 = BrainRunner.buildMotiveInput(p, f3);
+                Decide.Decision dObs = Decide.decide(f3, Goals.DEFAULT_WEIGHTS, null, 0.15,
+                        Set.of(), mi3);
+                boolean obsOk = "motive".equals(dObs.basis()) && "gather_stone".equals(dObs.goal());
+
+                // 4) 持久化：存盘 → 重新加载，执念还在
+                store.save();
+                store.reloadForTest();
+                boolean persistOk = MotiveStore.get().obsessions().size() == 1;
+
+                // 5) 还原世界与动机文件
+                level.setDayTime(savedDayTime);
+                restoreMotives();
+                report(name, anchorOk && codeOk && obsOk && persistOk,
+                        "anchor=" + b2i(anchorOk) + " code=" + b2i(codeOk)
+                                + " obs=" + b2i(obsOk) + " persist=" + b2i(persistOk)
+                                + " anchorGoal=" + dAnchor.goal() + " basis=" + dAnchor.basis());
+                current = null;
+            }
+            case "trace" -> {
+                if (now - phaseAt < 2500) return;
+                Path d = traceDir;
+                Trace.clearForTest();     // 停写 + 排空队列
+                long rows = 0, decisions = 0, beats = 0, events = 0;
+                try (var files = Files.list(d)) {
+                    for (Path fl : files.filter(x -> x.toString().endsWith(".jsonl")).toList()) {
+                        for (String line : Files.readAllLines(fl, StandardCharsets.UTF_8)) {
+                            if (line.isBlank()) continue;
+                            rows++;
+                            if (line.contains("\"k\":\"decision\"")) decisions++;
+                            else if (line.contains("\"k\":\"beat\"")) beats++;
+                            else if (line.contains("\"k\":\"event\"")) events++;
+                        }
+                    }
+                } catch (Throwable t) {
+                    report(name, false, "reason=io msg=" + String.valueOf(t).replace(' ', '_'));
+                    current = null;
+                    traceDir = null;
+                    return;
+                }
+                report(name, rows >= 3 && decisions >= 1 && beats >= 1,
+                        "rows=" + rows + " decisions=" + decisions + " beats=" + beats
+                                + " events=" + events + " dropped=" + Trace.droppedRows());
+                current = null;
+                traceDir = null;
+            }
+            case "flee" -> {
+                double moved = Math.hypot(p.getX() - startX, p.getZ() - startZ);
+                if (moved >= 3) {
+                    report(name, true, "moved=" + String.format("%.1f", moved)
+                            + " ms=" + (now - phaseAt));
+                    discardFleeZombie();
+                    current = null;
+                } else if (now - phaseAt > 5000) {
+                    report(name, false, "reason=not-fleeing moved=" + String.format("%.1f", moved));
+                    ServerActions.stop(p);
+                    discardFleeZombie();
+                    current = null;
+                }
+            }
+            default -> {
+                report(name, false, "reason=unknown-scenario");
+                current = null;
+            }
+        }
+    }
+
+    /* ------------------------------------------------------------------ 帮助 --- */
+
+    /** 在假玩家旁边找一个能放方块、也能站过去的位置 */
+    private static BlockPos findSpotNextTo(ServerPlayer p) {
+        ServerLevel level = (ServerLevel) p.level();
+        BlockPos base = p.blockPosition();
+        BlockPos[] cands = {
+                base.east(), base.west(), base.north(), base.south(),
+                base.east().north(), base.east().south(), base.west().north(), base.west().south(),
+        };
+        for (BlockPos c : cands) {
+            if (level.getBlockState(c).isAir() && level.getBlockState(c.above()).isAir()
+                    && !level.getBlockState(c.below()).isAir()) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    /** 还原动机文件：原来有就写回，原来没有就删掉，然后重新加载 */
+    private static void restoreMotives() {
+        Path mf = FMLPaths.GAMEDIR.get().resolve("dshmc").resolve("motives.json");
+        try {
+            if (motiveExisted && motiveBackup != null) {
+                Files.write(mf, motiveBackup);
+            } else {
+                Files.deleteIfExists(mf);
+            }
+        } catch (Throwable t) {
+            Log.warn("[SELFTEST] 还原动机文件失败：" + t);
+        }
+        try {
+            MotiveStore.get().reloadForTest();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static int b2i(boolean b) {
+        return b ? 1 : 0;
+    }
+
+    private static void report(String name, boolean ok, String detail) {
+        if (ok) pass++;
+        else fail++;
+        Log.info("[SELFTEST] " + name + (ok ? " PASS " : " FAIL ") + detail);
+    }
+
+    private static void discardFleeZombie() {
+        if (fleeZombie == null) return;
+        try {
+            fleeZombie.discard();
+        } catch (Throwable ignored) {
+        }
+        fleeZombie = null;
+    }
+
+    private static void finish() {
+        running = false;
+        current = null;
+        Log.info("[SELFTEST] DONE pass=" + pass + " fail=" + fail);
+    }
+}

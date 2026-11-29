@@ -1,0 +1,713 @@
+package com.dshmc.brain;
+
+import com.dshmc.bridge.DshMcMod;
+import com.dshmc.bridge.Log;
+import com.dshmc.bridge.Trace;
+import com.dshmc.server.FakePlayer;
+import com.dshmc.server.ServerActions;
+import com.google.gson.JsonObject;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.animal.Animal;
+import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.AABB;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * 决策机宿主：挂在服务端 tick 上，定期跑一次 Decide 并执行动作。
+ *
+ * 这是"她不需要 DSH 也能玩"的最后一块 —— 决策全在游戏进程里，
+ * 不经过 HTTP、不依赖任何外部进程。
+ *
+ * 🔴 三条硬规矩：
+ *   1. **异常必须吞掉**：决策机崩了不能让服务端崩。
+ *   2. **失败要退避**：连续失败的目标暂时屏蔽，否则会反复撞同一面墙。
+ *   3. **人工优先**：玩家发 `/dshmc` 指令时让路（manualUntil）。
+ */
+@EventBusSubscriber(modid = DshMcMod.MODID)
+public final class BrainRunner {
+
+    /** 正在退避的目标（连续失败后临时屏蔽） */
+    private static final Map<String, Integer> FAILED = new LinkedHashMap<>();
+    private static final Set<String> BLOCKED = ConcurrentHashMap.newKeySet();
+    private static final Random RNG = new Random();
+
+    private static long nextTickAt = 0;
+    private static long lastProductiveAt = System.currentTimeMillis();
+    /** 上次自动重生的时间（节流） */
+    private static long lastRespawnAt = 0;
+    /** 人工指令之后让路到什么时候 */
+    private static volatile long manualUntil = 0;
+    private static String currentGoal = null;
+    private static Decide.Decision lastDecision = null;
+    private static int actionFailStreak = 0;
+    /** 语料心跳（beat）上一次写的时间 */
+    private static long lastBeatAt = 0;
+    /** 本轮动作失败的原因（语料 result.reason 用；成功时为 null） */
+    private static String lastFailureReason = null;
+
+    /* ---------------------------------------------------- 闲逛（WANDER）--- */
+
+    /**
+     * 闲逛的**粘性目标**。
+     *
+     * 🔴 为什么必须有：旧版每次决策（500ms）都随机一个新目标、再跑一次 A*。
+     *    目标到不了时 A* 最贵（跑满节点上限，实测 570ms），而单人世界里
+     *    服务端 tick 和玩家的客户端在同一个 JVM —— 服务端一卡，玩家的移动
+     *    （服务端权威）就延迟，表现就是「按键要按住一两秒角色才动」。
+     *
+     *    真人闲逛是「走到一个地方」，不是站在原地每秒抽风换目标。
+     *    所以：选定一个目标 → 一直走到到/超时 → 才换下一个。
+     */
+    private static BlockPos wanderGoal = null;
+    private static long wanderUntil = 0;
+    private static int wanderFail = 0;
+    private static long wanderPauseUntil = 0;
+
+    /* ---------------------------------------------------- 捡掉落物 --- */
+
+    // 捡掉落物的状态机在 brain/Pickup.java（自检场景也复用同一份代码）。
+
+    private BrainRunner() {}
+
+    /* ------------------------------------------------------------ 对外 --- */
+
+    /** 人工介入：让决策机停手一段时间（你发指令时用） */
+    public static void yieldToManual(int seconds) {
+        manualUntil = System.currentTimeMillis() + seconds * 1000L;
+    }
+
+    public static Decide.Decision last() {
+        return lastDecision;
+    }
+
+    public static String currentGoal() {
+        return currentGoal;
+    }
+
+    /* ------------------------------------------------------------ tick --- */
+
+    @SubscribeEvent
+    public static void onServerTick(ServerTickEvent.Post e) {
+        try {
+            // 🔴 非 bot 进程完全不跑决策机。
+            if (!com.dshmc.bridge.Config.ACTIVE) return;
+            var cfg = com.dshmc.config.UserConfig.get();
+            if (!cfg.brain.enabled) return;
+            ServerPlayer p = FakePlayer.current();
+            if (p == null || p.isRemoved() || p.level() == null) return;
+
+            long now = System.currentTimeMillis();
+
+            // 🔴 死了必须自己重生：服务端的假玩家不会点"重生"按钮。
+            //    旧版自动重生写在**客户端**执行器里，专用服上没有客户端 →
+            //    她死亡后永久停在 hp=0，而决策机还在跑（critical_hp 每 500ms 触发一次）。
+            //    实测 MCS 上 27 分钟里 185 次 FLEE、人没动。重生不属于"人工优先"，放在最前。
+            if (p.isDeadOrDying()) {
+                if (cfg.behavior.autoRespawn && now - lastRespawnAt > 3000) {
+                    lastRespawnAt = now;
+                    try {
+                        // 服务端假玩家没有"重生"按钮，也**不能**走 PlayerList.respawn：
+                        // 那条路会 new 一个普通 ServerPlayer，我们的 FakePlayer 子类、
+                        // current 引用、tick() 重写全丢。原地复活更稳：
+                        // 血量/饥饿/姿势/死亡计时复位，人还在原来的位置。
+                        p.setHealth(p.getMaxHealth());
+                        p.getFoodData().setFoodLevel(20);
+                        p.getFoodData().setSaturation(5f);
+                        p.deathTime = 0;
+                        p.setPose(net.minecraft.world.entity.Pose.STANDING);
+                        p.clearFire();
+                        p.setDeltaMovement(0, 0, 0);
+                        ServerActions.stop(p);
+                        Pickup.get().reset();
+                        Log.info("[RESPAWN] 角色死亡 → 原地复活 hp=" + p.getHealth());
+                        JsonObject ev = new JsonObject();
+                        ev.addProperty("hp", p.getHealth());
+                        Trace.event("respawn", ev);
+                    } catch (Throwable t) {
+                        Log.warn("[RESPAWN] 复活失败：" + t);
+                    }
+                }
+                return;
+            }
+
+            if (now < manualUntil) return;      // 人工优先
+            if (now < nextTickAt) return;
+            nextTickAt = now + Math.max(100, cfg.brain.tickMs);
+
+            double idleSecs = (now - lastProductiveAt) / 1000.0;
+            long tSnap0 = System.nanoTime();
+            Feature f = Snapshot.read(p, idleSecs, new LinkedHashMap<>(FAILED));
+            long tDec0 = System.nanoTime();
+
+            // 动机层输入：anchor 距离/受威胁、法典、执念（不进效用求和）
+            Motive.Input motive = buildMotiveInput(p, f);
+
+            Decide.Decision d;
+            try {
+                d = Decide.decide(f, Goals.DEFAULT_WEIGHTS, currentGoal, 0.15, BLOCKED, motive);
+            } catch (Throwable t) {
+                Log.warn("决策异常（继续用上一个目标）：" + t);
+                return;
+            }
+            long tDec1 = System.nanoTime();
+            lastDecision = d;
+            currentGoal = d.goal();
+
+            // 语料：决策
+            Trace.decision(p, f, d);
+            // 执念进度（用当前世界状态推进；完成时写事件）
+            updateObsessions(p, motive);
+            if (now - lastBeatAt >= Math.max(1, cfg.debug.traceBeatSec) * 1000L) {
+                lastBeatAt = now;
+                Trace.beat(p, currentGoal);
+            }
+
+            if (cfg.debug.dumpDecisions) {
+                Log.info("决策 " + d.kind() + " rule=" + d.rule() + " goal=" + d.goal()
+                        + (d.action() == null ? "" : " action=" + d.action().type())
+                        + " basis=" + d.basis() + (d.ref() == null ? "" : " ref=" + d.ref()));
+            }
+            if ("idle".equals(d.kind()) || "escalate".equals(d.kind())) { // 没有本地动作可做
+                logSlowTick(tSnap0, tDec0, tDec1, tDec1);
+                return;
+            }
+
+            // 语料：结果要看**世界变化**，不看返回值
+            Map<String, Integer> invBefore = Trace.invCounts(p);
+            BlockPos posBefore = p.blockPosition();
+            double beforeX = p.getX();
+            double beforeZ = p.getZ();
+            long tExec0 = System.nanoTime();
+            boolean ok = execute(p, d.action());
+            long tExec1 = System.nanoTime();
+            logSlowTick(tSnap0, tDec0, tDec1, tExec1);
+            try {
+                JsonObject delta = Trace.posDelta(p, posBefore);
+                JsonObject invDelta = Trace.invDelta(invBefore, Trace.invCounts(p));
+                if (invDelta != null && invDelta.has("inv")) {
+                    if (delta == null) delta = new JsonObject();
+                    delta.add("inv", invDelta.get("inv"));
+                }
+                double moved = Math.hypot(p.getX() - beforeX, p.getZ() - beforeZ);
+                boolean arrived = false;
+                if (d.action() != null && d.action().x() != null && d.action().z() != null) {
+                    arrived = Math.hypot(p.getX() - d.action().x(),
+                            p.getZ() - d.action().z()) <= 3.0;
+                }
+                Trace.result(d.goal(), d.action() == null ? null : d.action().type(),
+                        ok, ok ? null : lastFailureReason,
+                        (tExec1 - tExec0) / 1_000_000, delta, moved, arrived);
+            } catch (Throwable ignored) {
+            }
+            if (ok) {
+                lastProductiveAt = System.currentTimeMillis();
+                actionFailStreak = 0;
+                if (d.goal() != null) FAILED.remove(d.goal());
+            } else {
+                actionFailStreak++;
+                if (d.goal() != null) {
+                    int n = FAILED.merge(d.goal(), 1, Integer::sum);
+                    // 连续失败到上限就退避，避免反复撞同一面墙
+                    if (n >= cfg.brain.failLimit) {
+                        BLOCKED.add(d.goal());
+                        Log.info("目标 " + d.goal() + " 连续失败 " + n + " 次，退避一段");
+                    }
+                }
+            }
+            // 退避会自动解除：一段时间没有新失败就清空
+            if (actionFailStreak == 0 && !BLOCKED.isEmpty() && now % 30000 < 500) {
+                BLOCKED.clear();
+                FAILED.clear();
+            }
+        } catch (Throwable t) {
+            // 🔴 绝不能把服务端带崩
+            Log.warn("决策机异常，本轮跳过：" + t);
+        }
+    }
+
+    /* -------------------------------------------------------- 动作执行 --- */
+
+    /**
+     * 慢的一轮必须留下日志。
+     *
+     * 单人世界里服务端 tick 和玩家客户端同一个 JVM，任何一次几十毫秒的
+     * 同步工作都直接变成玩家的操作延迟 —— 这类问题不能靠"没报错"推断正常。
+     */
+    private static void logSlowTick(long t0, long tDec0, long tDec1, long tEnd) {
+        long total = (tEnd - t0) / 1_000_000;
+        if (total < 15) return;
+        Log.warn("[COST] 本轮 " + total + "ms（快照 " + (tDec0 - t0) / 1_000_000
+                + "ms / 决策 " + (tDec1 - tDec0) / 1_000_000
+                + "ms / 执行 " + (tEnd - tDec1) / 1_000_000 + "ms）");
+    }
+
+    /** @return 有没有真的做成（看世界变化，不看返回值） */
+    private static boolean execute(ServerPlayer p, Action a) {
+        lastFailureReason = null;
+        if (a == null) { Log.info("[EXEC] action=null"); return fail("null-action"); }
+        Log.info("[EXEC] type=" + a.type() + " kind=" + a.kind());
+        ServerLevel level = (ServerLevel) p.level();
+
+        // 🔴 捡掉落物优先于一切：地上那件东西 5 分钟就没了，而目标每 500ms 会变。
+        if (Pickup.get().isBusy()) {
+            int r = Pickup.get().tick(p);
+            if (r >= 0) return r > 0;
+        }
+        switch (a.type()) {
+            case "GATHER": {
+                String kind = a.kind() == null ? "stone" : a.kind();
+                BlockPos target = findBlock(p, level, kind, 12);
+                if (target == null) {
+                    // 🔴 附近没有就**走出去找**，不要原地失败：
+                    //    旧版 return false → 目标屏蔽 → 只剩 WANDER，永远拿不到资源。
+                    Log.info("附近没找到 " + kind + "，尝试走出去找");
+                    boolean ex = exploreFor(p);
+                    return ex ? true : fail("explore-no-path");
+                }
+                double dist = Math.sqrt(target.distToCenterSqr(p.getEyePosition()));
+                // 🔴 4.0 太宽松：3.9 格看着"够得着"，实际 destroyBlock 会因为超出
+                //    服务端交互距离而**静默失败**（返回 false，没有任何日志）。
+                //    实测：她一直在原地"挖"一个 3.9 格外的原木，walking 始终 false。
+                //    收紧到 2.8：够不着就先走过去。
+                if (dist > 2.8) {
+                    // 🔴 不能直接走到方块所在的那一列：AStar.findFeet 扫的是**同一列**，
+                    //    树干那列往上是树冠 —— 它找到的可站立点是**树顶**（实测 dy=10）。
+                    //    正确做法：先找方块**旁边**的站立点，再走过去。
+                    BlockPos stand = standSpotNextTo(level, target);
+                    if (stand == null) return fail("no-stand-spot");
+                    // 🔴 必须把"走没走过去"如实返回。以前无条件 return true，
+                    //    于是"找不到路"也被算成在做 —— 决策机以为一切正常，
+                    //    实际上每 500ms 重规划一次、人一步不动，目标永远不进退避。
+                    boolean went = ServerActions.walkTo(p, stand.getX(), stand.getY(),
+                            stand.getZ(), 128);
+                    return went ? true : fail("no-path");
+                }
+                int before = countOf(p, kind);
+                boolean dug = ServerActions.dig(p, target);
+                // 诊断：挖的结果必须可见。以前失败了什么都不记，
+                // 表现是"决策一直在选 gather_wood 但人不动、背包不变"，无从查起。
+                Log.info("[GATHER] " + kind + " @" + target.toShortString()
+                        + " dist=" + String.format("%.1f", dist)
+                        + " dug=" + dug + " before=" + before
+                        + " after=" + countOf(p, kind));
+                if (!dug) return fail("dig-failed");
+                // 🔴 砍完要去**捡**：destroyBlock 只把物品丢在地上（ItemEntity），
+                //    她站在 2 格外不会自动进背包。实测 dug=true 但 before/after 都是 0，
+                //    于是"砍树"永远不产出木头，整条生产链卡在第一步。
+                if (countOf(p, kind) <= before) {
+                    var drop = Pickup.nearestItem(p, 8);
+                    if (drop != null) {
+                        double dd = Math.sqrt(drop.distanceToSqr(p));
+                        Log.info("[DROP] found @"
+                                + (int) drop.getX() + "," + (int) drop.getY() + "," + (int) drop.getZ()
+                                + " dist=" + String.format("%.1f", dd)
+                                + " item=" + drop.getName().getString());
+                        // 🔴 交给独立的拾取状态机：它下一轮决策仍然优先，直到真正
+                        //     进背包/超时。以前只走一步就把控制权还给"砍下一棵树"。
+                        Pickup.get().start(p, drop);
+                        return true;
+                    }
+                    // 🔴 找不到掉落物时，把附近 8 格内**所有实体**列出来。
+                    //    不然"没有掉落物"和"掉落物叫别的名字/在别的位置"分不清。
+                    dumpNearbyEntities(p, level, 8);
+                    Log.info("[DROP] 附近 8 格内没有掉落物（背包 " + countOf(p, kind) + "）");
+                }
+                return countOf(p, kind) > before ? true : fail("no-drop");
+            }
+            case "ATTACK": {
+                Entity t = nearest(p, level, Monster.class, 6);
+                if (t == null) t = nearest(p, level, net.minecraft.world.entity.Mob.class, 6);
+                if (t == null) return fail("no-target");
+                return ServerActions.attack(p, t) ? true : fail("attack-failed");
+            }
+            case "HUNT": {
+                Entity t = nearest(p, level, Animal.class, 24);
+                if (t == null) return fail("no-animal");
+                if (t.distanceToSqr(p) > 9) {
+                    boolean went = ServerActions.walkTo(p, (int) t.getX(), (int) t.getY(),
+                            (int) t.getZ(), 128);
+                    return went ? true : fail("no-path");
+                }
+                return ServerActions.attack(p, t) ? true : fail("attack-failed");
+            }
+            case "GOTO": {
+                if (a.x() == null || a.z() == null) return fail("bad-target");
+                boolean went = ServerActions.walkTo(p, a.x().intValue(), (int) p.getY(),
+                        a.z().intValue(), 256);
+                return went ? true : fail("no-path");
+            }
+            case "WANDER": {
+                long nowMs = System.currentTimeMillis();
+                // 连续走不动 → 原地站一会儿（比每秒撞一次墙便宜，也更像人）
+                if (nowMs < wanderPauseUntil) return fail("paused");
+                // 🔴 已经有路在走（可能是 return_home / gather 规划的）→ **不要抢**。
+                //    旧版这里会在"闲逛"和"回家"之间每 500ms 抖一次，
+                //    每次抖都把 41 个路点的主线路径换成一条随机小路。
+                if (ServerActions.isWalking()) return true;
+                double ang = RNG.nextDouble() * Math.PI * 2;
+                int dx = (int) (Math.cos(ang) * (10 + RNG.nextInt(12)));
+                int dz = (int) (Math.sin(ang) * (10 + RNG.nextInt(12)));
+                BlockPos target = new BlockPos((int) p.getX() + dx, (int) p.getY(), (int) p.getZ() + dz);
+                boolean ok = ServerActions.walkTo(p, target.getX(), target.getY(), target.getZ(), 64);
+                if (ok) {
+                    wanderGoal = target;
+                    wanderUntil = nowMs + 8000;
+                    wanderFail = 0;
+                } else {
+                    wanderGoal = null;
+                    wanderFail++;
+                    if (wanderFail >= 3) {
+                        wanderFail = 0;
+                        wanderPauseUntil = nowMs + 4000;
+                        Log.info("闲逛连续走不动 → 原地待 4 秒");
+                    }
+                }
+                return ok ? true : fail("no-path");
+            }
+            case "EAT": {
+                return eatSomething(p) ? true : fail("no-food");
+            }
+            case "CRAFT": {
+                // 服务端权威合成（ServerCraft 会遍历所有能产出该物品的配方，
+                // 因为同一个产物可能有多个配方 —— 比如木棍有竹子的版本）。
+                String item = a.item();
+                if (item == null) return fail("no-item");
+                int n = Math.max(1, a.count());
+                int before = countItem(p, item);
+                // 🔴 走**带依赖链**的合成：只有 1 个原木时也能先做木板再做工作台。
+                //    直接 craft() 会报「所有配方都缺材料」然后每 500ms 重试（实测）。
+                int made = com.dshmc.bridge.ServerCraft.craftWithDeps(
+                        level.getServer(), p, item, n);
+                int after = countItem(p, item);
+                // 🔴 成功判据看背包变化，不看返回值 —— craft 返回成功但背包没动
+                //    意味着材料被吃了却没产出（这类 bug 只能靠前后对比抓）。
+                Log.info("[CRAFT] " + item + " x" + n + " made=" + made
+                        + " before=" + before + " after=" + after);
+                if (after > before) {
+                    JsonObject ev = new JsonObject();
+                    ev.addProperty("item", item);
+                    ev.addProperty("count", after - before);
+                    Trace.event("craft", ev);
+                }
+                return after > before ? true : fail("craft-failed");
+            }
+            case "SMELT":
+                Log.info("[SMELT] 服务端熔炼还没接（要开熔炉界面，下一轮做）");
+                return fail("unimplemented-smelt");
+            case "STOP":
+                ServerActions.stop(p);
+                Pickup.get().reset();
+                return true;
+            case "JUMP":
+            case "SURFACE":
+                // 溺水反射：往上抬，直到头出水面
+                return ServerActions.swimUp(p);
+            case "MOVE_AWAY":
+                // 脚下岩浆/火：往最近的安全落点走
+                return ServerActions.escapeDanger(p, a.dist());
+            case "FLEE": {
+                // 🔴 旧版这里只有一行「还没接到」——濒死反射每 500ms 空转，
+                //    人原地不动直到被打死（实测 MCS 上刷了 26 次）。
+                Entity threat = nearest(p, level, Monster.class, 12);
+                if (threat == null) return fail("no-threat");
+                if (threat.distanceToSqr(p) > 100) return true; // 已经够远
+                return ServerActions.fleeFrom(p, threat) ? true : fail("flee-failed");
+            }
+            case "FOLLOW_PLAYER":
+                Log.info("动作 FOLLOW_PLAYER 还没接到服务端决策机");
+                return fail("unimplemented-follow");
+            default:
+                return fail("unimplemented");
+        }
+    }
+
+    /** 记下失败原因并返回 false（语料里 result.reason 要看得到"为什么没做成"） */
+    private static boolean fail(String reason) {
+        lastFailureReason = reason;
+        return false;
+    }
+
+    /** 把附近实体全列出来（诊断"掉落物到底存不存在"） */
+    private static void dumpNearbyEntities(ServerPlayer p, ServerLevel level, double r) {
+        var list = level.getEntities(p, p.getBoundingBox().inflate(r));
+        StringBuilder sb = new StringBuilder("[ENT] 附近 " + list.size() + " 个实体：");
+        int n = 0;
+        for (Entity e : list) {
+            if (n++ >= 12) {
+                sb.append(" …");
+                break;
+            }
+            sb.append(" ").append(BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getPath())
+                    .append("@").append((int) e.getX()).append(",").append((int) e.getY())
+                    .append(",").append((int) e.getZ())
+                    .append("(").append(String.format("%.1f", Math.sqrt(e.distanceToSqr(p)))).append("m)");
+            if (e instanceof net.minecraft.world.entity.item.ItemEntity ie) {
+                sb.append("[").append(ie.getItem().getHoverName().getString()).append("]");
+            }
+        }
+        Log.info(sb.toString());
+    }
+
+    /** 吃背包里任意一样食物 */
+    private static boolean eatSomething(ServerPlayer p) {
+        var inv = p.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack st = inv.getItem(i);
+            if (st.isEmpty() || st.getFoodProperties(null) == null) continue;
+            // 换到手上再吃
+            p.getInventory().selected = i < 9 ? i : p.getInventory().selected;
+            if (i >= 9) {
+                // 主背包里的先换到快捷栏
+                p.getInventory().setItem(p.getInventory().selected, st);
+                inv.setItem(i, ItemStack.EMPTY);
+            }
+            boolean ok = ServerActions.use(p);
+            return ok && p.getFoodData().getFoodLevel() > 0;
+        }
+        return false;
+    }
+
+    /** 闲逛/探索的方向轮换，避免一直撞同一面墙 */
+    private static int exploreDir = 0;
+
+    /* -------------------------------------------------------- 动机层 --- */
+
+    /**
+     * 把世界读成动机层输入（纯计算，供决策与自检共用）。
+     *
+     * @return 没有动机时返回 null（决策层行为与以前完全一致）
+     */
+    public static Motive.Input buildMotiveInput(ServerPlayer p, Feature f) {
+        try {
+            if (!com.dshmc.config.UserConfig.get().brain.motives) return null;
+            MotiveStore store = MotiveStore.get();
+            store.load();
+            List<Motive.Anchor> anchors = store.anchors();
+            List<Motive.Code> codes = store.codes();
+            List<Motive.Obsession> obs = store.obsessions();
+            if (anchors.isEmpty() && codes.isEmpty() && obs.isEmpty()) return null;
+            Motive.Anchor home = store.homeAnchor();
+            double dist = home == null ? 999
+                    : Math.sqrt(Math.pow(p.getX() - home.x(), 2) + Math.pow(p.getZ() - home.z(), 2));
+            boolean threatened = home != null && anchorThreatened(p, home);
+            return new Motive.Input(f.hp(), f.food(), dist, threatened, f.isNight(),
+                    anchors, codes, obs, motiveInv(p, obs), p.getX(), p.getZ());
+        } catch (Throwable t) {
+            Log.warn("[MOTIVE] 读取失败（本轮忽略动机）：" + t);
+            return null;
+        }
+    }
+
+    /** 离 anchor 6 格内有没有敌对目标（决定"要不要去护着"） */
+    private static boolean anchorThreatened(ServerPlayer p, Motive.Anchor home) {
+        ServerLevel level = (ServerLevel) p.level();
+        AABB box = new AABB(home.x() - 6, home.y() - 5, home.z() - 6,
+                home.x() + 7, home.y() + 6, home.z() + 7);
+        for (Entity e : level.getEntities((Entity) null, box)) {
+            if (e instanceof Monster) return true;
+        }
+        return false;
+    }
+
+    /** 执念 metric 里用到的物品计数 */
+    private static Map<String, Integer> motiveInv(ServerPlayer p, List<Motive.Obsession> obs) {
+        Map<String, Integer> inv = new LinkedHashMap<>();
+        for (Motive.Obsession o : obs) {
+            String m = o.metric();
+            if (m != null && m.startsWith("inventory:")) {
+                String item = m.substring("inventory:".length());
+                if (!inv.containsKey(item)) inv.put(item, Pickup.countItem(p, item));
+            }
+        }
+        return inv;
+    }
+
+    /** 推进执念；完成时开会话日志 + trace 事件 */
+    private static void updateObsessions(ServerPlayer p, Motive.Input motive) {
+        if (motive == null || motive.obsessions().isEmpty()) return;
+        try {
+            List<Motive.Obsession> completed = MotiveStore.get()
+                    .updateProgress(motive.inv(), p.getX(), p.getZ());
+            for (Motive.Obsession o : completed) {
+                Log.info("[MOTIVE] 执念完成：" + o.title()
+                        + "（" + o.metric() + " ≥ " + o.target() + "）");
+                JsonObject ev = new JsonObject();
+                ev.addProperty("id", o.id());
+                ev.addProperty("title", o.title());
+                ev.addProperty("goal", o.goal());
+                Trace.event("obsession_done", ev);
+            }
+        } catch (Throwable t) {
+            Log.warn("[MOTIVE] 执念更新失败：" + t);
+        }
+    }
+
+    /**
+     * 附近找不到资源时**走出去找**。
+     *
+     * 🔴 旧版 `findBlock` 半径只有 8×±4，找不到就 `return false` —— 在资源贫瘠的
+     *    出生点（如 MCS 海边）会每 500ms 失败一次，目标被屏蔽后就只剩原地 WANDER，
+     *    永远拿不到木头/石头。真玩家会往远处走一段。
+     *
+     * 走 24 格，四个方向轮着试；正在走就直接返回（别打断）。
+     *
+     * @return 是否成功开始走
+     */
+    public static boolean exploreFor(ServerPlayer p) {
+        if (ServerActions.isWalking()) return true;
+        BlockPos base = p.blockPosition();
+        int[][] dirs = {{1, 0}, {0, 1}, {-1, 0}, {0, -1}};
+        for (int i = 0; i < 4; i++) {
+            int[] d = dirs[exploreDir % 4];
+            exploreDir = (exploreDir + 1) % 4;
+            int tx = base.getX() + d[0] * 24;
+            int tz = base.getZ() + d[1] * 24;
+            if (ServerActions.walkTo(p, tx, base.getY(), tz, 80)) {
+                Log.info("[EXPLORE] 附近没有资源，往 " + tx + "," + tz + " 走");
+                return true;
+            }
+        }
+        Log.info("[EXPLORE] 四个方向都走不通");
+        return false;
+    }
+
+    /** 按 kind 找最近的方块（log / stone / 任意方块名） */
+    private static BlockPos findBlock(ServerPlayer p, ServerLevel level, String kind, int radius) {
+        // 🔴 缓存：原来每次决策（500ms）都扫 25³ = 15625 个方块，
+        //    而单人世界的服务端和玩家的客户端**同一个线程** ——
+        //    等于每秒 3 万次 getBlockState 压在渲染线程上，玩家会明显卡。
+        //    现在同一个目标最多找一次，3 秒内复用；目标被挖掉/变远了才重找。
+        long now = System.currentTimeMillis();
+        if (cachedKind != null && cachedKind.equals(kind) && cachedTarget != null
+                && now - cachedAt < 3000
+                && !ServerActions.idAt(level, cachedTarget).equals("air")) {
+            return cachedTarget;
+        }
+        // 搜索盒从 25³ 降到 17×9×17 = 2601（原半径 12 全方向 → 8 水平 ±4 垂直）
+        int hr = Math.min(radius, 8);
+        int vr = 4;
+        BlockPos base = p.blockPosition();
+        BlockPos best = null;
+        double bestD = Double.MAX_VALUE;
+        for (int dx = -hr; dx <= hr; dx++) {
+            for (int dy = -vr; dy <= vr; dy++) {
+                for (int dz = -hr; dz <= hr; dz++) {
+                    BlockPos q = base.offset(dx, dy, dz);
+                    String id = ServerActions.idAt(level, q);
+                    if (!matches(kind, id)) continue;
+                    if (!isExposed(level, q)) continue;
+                    double d = q.distToCenterSqr(p.position());
+                    if (d < bestD) {
+                        bestD = d;
+                        best = q;
+                    }
+                }
+            }
+        }
+        cachedKind = kind;
+        cachedTarget = best;
+        cachedAt = now;
+        return best;
+    }
+
+    private static String cachedKind = null;
+    private static BlockPos cachedTarget = null;
+    private static long cachedAt = 0;
+
+    /** 方块有没有露在外面：上下左右前后任一格是空气就算 */
+    private static boolean isExposed(ServerLevel level, BlockPos q) {
+        return ServerActions.idAt(level, q.above()).equals("air")
+                || ServerActions.idAt(level, q.below()).equals("air")
+                || ServerActions.idAt(level, q.north()).equals("air")
+                || ServerActions.idAt(level, q.south()).equals("air")
+                || ServerActions.idAt(level, q.east()).equals("air")
+                || ServerActions.idAt(level, q.west()).equals("air");
+    }
+
+    /**
+     * 找方块**旁边**的站立点（脚 + 头是空气，脚下是实心）。
+     *
+     * 为什么需要：AStar.findFeet 只看同一列，树干那列只会给出树顶。
+     * 要挖树，得站到树旁边去。
+     */
+    private static BlockPos standSpotNextTo(ServerLevel level, BlockPos block) {
+        net.minecraft.core.Direction[] dirs = {
+                net.minecraft.core.Direction.NORTH, net.minecraft.core.Direction.SOUTH,
+                net.minecraft.core.Direction.EAST, net.minecraft.core.Direction.WEST};
+        for (net.minecraft.core.Direction d : dirs) {
+            for (int dy = 0; dy >= -1; dy--) {
+                BlockPos s = block.relative(d).above(dy);
+                boolean feetAir = ServerActions.idAt(level, s).equals("air");
+                boolean headAir = ServerActions.idAt(level, s.above()).equals("air");
+                boolean floorSolid = !ServerActions.idAt(level, s.below()).equals("air");
+                if (feetAir && headAir && floorSolid) return s;
+            }
+        }
+        return null;
+    }
+
+    /** 数背包里某个物品有几个（裸名） */
+    private static int countItem(ServerPlayer p, String bareName) {
+        var inv = p.getInventory();
+        int n = 0;
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack st = inv.getItem(i);
+            if (st.isEmpty()) continue;
+            String id = BuiltInRegistries.ITEM.getKey(st.getItem()).getPath();
+            if (id.equals(bareName)) n += st.getCount();
+        }
+        return n;
+    }
+
+    private static boolean matches(String kind, String id) {
+        return switch (kind) {
+            case "log" -> Vocab.isLog(id);
+            case "stone" -> Vocab.isStone(id);
+            default -> id.equals(kind);
+        };
+    }
+
+    private static int countOf(ServerPlayer p, String kind) {
+        var inv = p.getInventory();
+        int n = 0;
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack st = inv.getItem(i);
+            if (st.isEmpty()) continue;
+            String id = BuiltInRegistries.ITEM.getKey(st.getItem()).getPath();
+            if (matches(kind, id) || (kind.equals("log") && id.endsWith("_log"))) n += st.getCount();
+        }
+        return n;
+    }
+
+    private static <T extends Entity> Entity nearest(ServerPlayer p, ServerLevel level, Class<T> type, double r) {
+        AABB box = p.getBoundingBox().inflate(r);
+        Entity best = null;
+        double bestD = Double.MAX_VALUE;
+        for (Entity e : level.getEntities(p, box)) {
+            if (!type.isInstance(e)) continue;
+            double d = e.distanceToSqr(p);
+            if (d < bestD) {
+                bestD = d;
+                best = e;
+            }
+        }
+        return best;
+    }
+}

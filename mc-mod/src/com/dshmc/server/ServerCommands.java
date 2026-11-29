@@ -1,0 +1,275 @@
+package com.dshmc.server;
+
+import com.dshmc.bridge.DshMcMod;
+import com.dshmc.bridge.Log;
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.context.CommandContext;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+
+/**
+ * `/dshmc` 原生指令。
+ *
+ * 为什么用原生指令而不是聊天 `!xxx`：
+ *   · 有 Tab 补全、有参数校验、出错有标准红字
+ *   · 不污染聊天记录、不会被当成聊天发给别的玩家
+ *   · 单人世界的 integrated server 和专用服都能用
+ */
+@EventBusSubscriber(modid = DshMcMod.MODID)
+public final class ServerCommands {
+
+    private ServerCommands() {}
+
+    @SubscribeEvent
+    public static void onRegisterCommands(RegisterCommandsEvent e) {
+        CommandDispatcher<CommandSourceStack> d = e.getDispatcher();
+        d.register(Commands.literal("dshmc")
+                // 🔴 不能只写 hasPermission(2)：
+                //    单人世界默认不开作弊，玩家权限等级是 0，指令会直接看不见，
+                //    报「未知或不完整的命令」—— 看起来像没注册，其实是被藏了。
+                .requires(src -> src.getServer().isSingleplayer() || src.hasPermission(2))
+                .then(Commands.literal("spawn")
+                        .executes(ctx -> spawnHere(ctx.getSource(), "Sakura"))
+                        .then(Commands.argument("name", StringArgumentType.word())
+                                .executes(ctx -> spawnHere(ctx.getSource(),
+                                        StringArgumentType.getString(ctx, "name")))))
+                .then(Commands.literal("despawn")
+                        .executes(ctx -> {
+                            FakePlayer.despawn(ctx.getSource().getServer());
+                            ctx.getSource().sendSuccess(() -> Component.literal("§a假玩家已移除"), false);
+                            return 1;
+                        }))
+                .then(Commands.literal("who")
+                        .executes(ctx -> {
+                            FakePlayer p = FakePlayer.current();
+                            if (p == null || p.isRemoved()) {
+                                ctx.getSource().sendSuccess(() -> Component.literal("§7当前没有假玩家"), false);
+                            } else {
+                                ctx.getSource().sendSuccess(() -> Component.literal(
+                                        "§a" + p.getGameProfile().getName()
+                                                + " §7@" + (int) p.getX() + "," + (int) p.getY() + "," + (int) p.getZ()
+                                                + "  hp=" + p.getHealth()
+                                                + "  剩余路点=" + ServerActions.remaining()), false);
+                            }
+                            return 1;
+                        }))
+                .then(Commands.literal("goto")
+                        .then(Commands.argument("x", IntegerArgumentType.integer())
+                                .then(Commands.argument("y", IntegerArgumentType.integer())
+                                        .then(Commands.argument("z", IntegerArgumentType.integer())
+                                                .executes(ctx -> {
+                                                    FakePlayer p = requirePlayer(ctx.getSource());
+                                                    if (p == null) return 0;
+                                                    int x = IntegerArgumentType.getInteger(ctx, "x");
+                                                    int y = IntegerArgumentType.getInteger(ctx, "y");
+                                                    int z = IntegerArgumentType.getInteger(ctx, "z");
+                                                    boolean ok = ServerActions.walkTo(p, x, y, z, 256);
+                                                    ctx.getSource().sendSuccess(() -> Component.literal(
+                                                            ok ? "§a开始走向 " + x + "," + y + "," + z
+                                                               : "§c找不到路"), false);
+                                                    return ok ? 1 : 0;
+                                                })))))
+                .then(Commands.literal("mine")
+                        .then(Commands.argument("block", StringArgumentType.word())
+                                .executes(ctx -> {
+                                    FakePlayer p = requirePlayer(ctx.getSource());
+                                    if (p == null) return 0;
+                                    String id = StringArgumentType.getString(ctx, "block")
+                                            .replace("minecraft:", "");
+                                    int r = 8;
+                                    double reach = 4.5;
+                                    // 先找伸手能碰到的 —— 玩家真实的挖法是"挖看得见的"
+                                    BlockPos near = ServerActions.findNearestInReach(p, id, r, reach);
+                                    if (near != null) {
+                                        boolean ok = ServerActions.dig(p, near);
+                                        ctx.getSource().sendSuccess(() -> Component.literal(
+                                                ok ? "§a挖掉 " + near.toShortString() : "§c挖不动 " + near.toShortString()), false);
+                                        return ok ? 1 : 0;
+                                    }
+                                    // 够不着：找最近的并走过去
+                                    BlockPos far = ServerActions.findNearest(p, id, r);
+                                    if (far == null) {
+                                        ctx.getSource().sendSuccess(
+                                                () -> Component.literal("§c" + r + " 格内没有 " + id), false);
+                                        return 0;
+                                    }
+                                    double dist = Math.sqrt(far.distToCenterSqr(p.position()));
+                                    boolean planned = ServerActions.walkTo(p, far.getX(), far.getY() + 1, far.getZ(), 256);
+                                    ctx.getSource().sendSuccess(() -> Component.literal(
+                                            planned
+                                                    ? "§e够不着，先走向 " + far.toShortString() + "（" + (int) dist + " 格）"
+                                                    : "§c找不到去 " + far.toShortString() + " 的路"), false);
+                                    return planned ? 1 : 0;
+                                })))
+                .then(Commands.literal("attack")
+                        .executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            var target = ServerActions.findNearestEntity(p,
+                                    net.minecraft.world.entity.monster.Monster.class, 8);
+                            if (target == null) {
+                                ctx.getSource().sendSuccess(() -> Component.literal("§7附近没有怪"), false);
+                                return 0;
+                            }
+                            boolean ok = ServerActions.attack(p, target);
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    ok ? "§a攻击了 " + target.getName().getString() : "§c打不到"), false);
+                            return ok ? 1 : 0;
+                        }))
+                .then(Commands.literal("stop")
+                        .executes(ctx -> {
+                            FakePlayer p = FakePlayer.current();
+                            if (p != null) ServerActions.stop(p);
+                            ctx.getSource().sendSuccess(() -> Component.literal("§a已停下"), false);
+                            return 1;
+                        }))
+                // 动机层（docs/THESIS.md §11）：凭依对象 / 法典 / 执念
+                .then(Commands.literal("motive")
+                        .then(Commands.literal("list")
+                                .executes(ctx -> {
+                                    var store = com.dshmc.brain.MotiveStore.get();
+                                    store.load();
+                                    StringBuilder sb = new StringBuilder("§e动机 ");
+                                    sb.append("anchor=").append(store.anchors().size())
+                                            .append(" code=").append(store.codes().size())
+                                            .append(" obsession=").append(store.obsessions().size());
+                                    for (var a : store.anchors()) {
+                                        sb.append("\n§7anchor ").append(a.kind())
+                                                .append(" @").append(a.x()).append(",").append(a.y())
+                                                .append(",").append(a.z());
+                                    }
+                                    for (var c : store.codes()) {
+                                        sb.append("\n§7code ").append(c.kind()).append(" ")
+                                                .append(c.goal()).append(" when=").append(c.condition());
+                                    }
+                                    for (var o : store.obsessions()) {
+                                        sb.append("\n§7obsession ").append(o.title())
+                                                .append(" goal=").append(o.goal())
+                                                .append(" ").append(o.progress()).append("/")
+                                                .append(o.target()).append(o.done() ? " §a√" : "");
+                                    }
+                                    ctx.getSource().sendSuccess(() -> Component.literal(sb.toString()), false);
+                                    return 1;
+                                }))
+                        .then(Commands.literal("home")
+                                .executes(ctx -> {
+                                    FakePlayer p = requirePlayer(ctx.getSource());
+                                    if (p == null) return 0;
+                                    com.dshmc.brain.MotiveStore.get()
+                                            .setHome(p.getBlockX(), p.getBlockY(), p.getBlockZ());
+                                    ctx.getSource().sendSuccess(() -> Component.literal(
+                                            "§a家的锚点已设 @" + p.getBlockX() + "," + p.getBlockY()
+                                                    + "," + p.getBlockZ()), false);
+                                    return 1;
+                                }))
+                        .then(Commands.literal("clear")
+                                .executes(ctx -> {
+                                    com.dshmc.brain.MotiveStore.get().clear();
+                                    ctx.getSource().sendSuccess(
+                                            () -> Component.literal("§a动机已清空"), false);
+                                    return 1;
+                                }))
+                        .then(Commands.literal("observe")
+                                .then(Commands.argument("title", StringArgumentType.word())
+                                        .then(Commands.argument("goal", StringArgumentType.word())
+                                                .then(Commands.argument("metric", StringArgumentType.word())
+                                                        .then(Commands.argument("target",
+                                                                        IntegerArgumentType.integer(1))
+                                                                .executes(ctx -> {
+                                                                    String title = StringArgumentType.getString(ctx, "title");
+                                                                    String goal = StringArgumentType.getString(ctx, "goal");
+                                                                    String metric = StringArgumentType.getString(ctx, "metric");
+                                                                    int target = IntegerArgumentType.getInteger(ctx, "target");
+                                                                    com.dshmc.brain.MotiveStore.get()
+                                                                            .addObsession(title, goal, metric, target);
+                                                                    ctx.getSource().sendSuccess(() -> Component.literal(
+                                                                            "§a执念：" + title + "（" + goal + " / " + metric
+                                                                                    + " → " + target + "）"), false);
+                                                                    return 1;
+                                                                }))))))
+                        .then(Commands.literal("code")
+                                .then(Commands.argument("kind", StringArgumentType.word())
+                                        .then(Commands.argument("goal", StringArgumentType.word())
+                                                .executes(ctx -> addCode(ctx, "always"))
+                                                .then(Commands.argument("condition",
+                                                                StringArgumentType.word())
+                                                        .executes(ctx -> addCode(ctx,
+                                                                StringArgumentType.getString(ctx, "condition"))))))))
+                // 自检：把"人工挂着看她做"变成一行 PASS/FAIL（docs/TESTING.md）
+                .then(Commands.literal("selftest")
+                        .then(Commands.argument("names", StringArgumentType.greedyString())
+                                .executes(ctx -> {
+                                    String names = StringArgumentType.getString(ctx, "names");
+                                    SelfTest.start(names);
+                                    ctx.getSource().sendSuccess(() -> Component.literal(
+                                            "§a开始自检：" + names + "（结果看日志 [SELFTEST]）"), true);
+                                    return 1;
+                                }))
+                        .executes(ctx -> {
+                            ctx.getSource().sendFailure(Component.literal(
+                                    "用法：/dshmc selftest pickup,walk,astar-budget,nofreeze"));
+                            return 0;
+                        })));
+        Log.info("已注册 /dshmc 指令");
+    }
+
+    /** /dshmc motive code <forbid|require> <goal> [condition] */
+    private static int addCode(CommandContext<CommandSourceStack> ctx, String condition) {
+        String kind = StringArgumentType.getString(ctx, "kind");
+        String goal = StringArgumentType.getString(ctx, "goal");
+        if (!"forbid".equals(kind) && !"require".equals(kind)) {
+            ctx.getSource().sendFailure(Component.literal("kind 只能是 forbid / require"));
+            return 0;
+        }
+        com.dshmc.brain.MotiveStore.get().addCode(kind, goal, condition, "人工设定");
+        ctx.getSource().sendSuccess(() -> Component.literal(
+                "§a法典：" + kind + " " + goal + "（condition=" + condition + "）"), false);
+        return 1;
+    }
+
+    private static FakePlayer requirePlayer(CommandSourceStack src) {        FakePlayer p = FakePlayer.current();
+        if (p == null || p.isRemoved()) {
+            src.sendFailure(Component.literal("没有假玩家，先 /dshmc spawn"));
+            return null;
+        }
+        return p;
+    }
+
+    private static int spawnHere(CommandSourceStack src, String name) {
+        var server = src.getServer();
+        ServerPlayer near = src.getPlayer();
+        ServerLevel level;
+        double x;
+        double y;
+        double z;
+        if (near != null) {
+            level = (ServerLevel) near.level();
+            x = near.getX() + 1.5;
+            y = near.getY();
+            z = near.getZ();
+        } else {
+            level = server.overworld();
+            var shared = level.getSharedSpawnPos();
+            x = shared.getX() + 0.5;
+            y = shared.getY();
+            z = shared.getZ() + 0.5;
+        }
+        FakePlayer p = FakePlayer.spawn(server, name, level, x, y, z);
+        if (p == null) {
+            src.sendFailure(Component.literal("假玩家生成失败，看日志"));
+            return 0;
+        }
+        src.sendSuccess(() -> Component.literal("§a已生成假玩家 " + p.getGameProfile().getName()
+                + " §7@" + (int) x + "," + (int) y + "," + (int) z), true);
+        return 1;
+    }
+}

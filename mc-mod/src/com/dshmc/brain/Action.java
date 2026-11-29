@@ -1,0 +1,92 @@
+package com.dshmc.brain;
+
+import java.util.function.Function;
+
+/**
+ * 动作：决策机算出来的"下一步做什么"。
+ *
+ * 用一个 record 覆盖所有类型（Java 没有 JS 那种动态对象），
+ * 不用到的字段就是 null/0。执行层（BrainRunner）按 type 分派。
+ */
+public record Action(String type, String kind, int count, String item,
+                     Double x, Double z, String reason, double dist) {
+
+    /* --------------------------------------------------------- 工厂 --- */
+
+    public static Action gather(String kind, int count) {
+        return new Action("GATHER", kind, count, null, null, null, null, 0);
+    }
+
+    public static Action craft(String item, int count) {
+        return new Action("CRAFT", null, count, item, null, null, null, 0);
+    }
+
+    public static Action eat() {
+        return new Action("EAT", null, 0, null, null, null, null, 0);
+    }
+
+    public static Action hunt() {
+        return new Action("HUNT", null, 0, null, null, null, null, 0);
+    }
+
+    public static Action attack() {
+        return new Action("ATTACK", null, 0, null, null, null, null, 0);
+    }
+
+    public static Action smelt() {
+        return new Action("SMELT", null, 0, null, null, null, null, 0);
+    }
+
+    public static Action followPlayer() {
+        return new Action("FOLLOW_PLAYER", null, 0, null, null, null, null, 0);
+    }
+
+    public static Action wander() {
+        return new Action("WANDER", null, 0, null, null, null, null, 0);
+    }
+
+    public static Action idle() {
+        return new Action("IDLE", null, 0, null, null, null, null, 0);
+    }
+
+    public static Action gotoPos(double x, double z, String reason) {
+        return new Action("GOTO", null, 0, null, x, z, reason, 0);
+    }
+
+    public static Action escalate(String reason) {
+        return new Action("ESCALATE", null, 0, null, null, null, reason, 0);
+    }
+
+    /** 反射用：停下 */
+    public static Action stop(String reason) {
+        return new Action("STOP", null, 0, null, null, null, reason, 0);
+    }
+
+    /** 反射用：往上跳（溺水） */
+    public static Action jump(String reason) {
+        return new Action("JUMP", null, 0, null, null, null, reason, 0);
+    }
+
+    /** 反射用：离开（岩浆） */
+    public static Action moveAway(double dist, String reason) {
+        return new Action("MOVE_AWAY", null, 0, null, null, null, reason, dist);
+    }
+
+    /** 反射用：逃跑 */
+    public static Action flee(String reason) {
+        return new Action("FLEE", null, 0, null, null, null, reason, 0);
+    }
+
+    /** 反射动作 → 执行层动作（对应 JS 的 REFLEX_TO_ACTION） */
+    public static Action fromReflex(Action reflex) {
+        String reason = reflex.reason();
+        return switch (reflex.type()) {
+            case "STOP" -> idle();          // 停手就是不再动
+            case "JUMP" -> new Action("SURFACE", null, 0, null, null, null, reason, 0);
+            case "MOVE_AWAY" -> moveAway(reflex.dist() > 0 ? reflex.dist() : 8, reason);
+            case "FLEE" -> flee(reason);
+            case "EAT" -> eat();
+            default -> idle();
+        };
+    }
+}

@@ -1,0 +1,49 @@
+# 文档索引
+
+> 这里记录**怎么想、怎么跑、怎么验、为什么这么改**。会话过程与交接见仓库根的 `HANDOFF.md`。
+> 组织方式参照 `E:\工程文件\TiisuMahjong\NET\docs`：主题文档放根，agent 当轮的
+> 设计/排查记录放 `DSH/`，文件名带日期。
+
+## 长期主张（先读这份）
+
+| 文档 | 一句话 |
+| --- | --- |
+| [THESIS.md](THESIS.md) | MC 的本质、为什么目标不该是打龙、HLE 式世界知识为何"必要不充分"、人味定义、沙盒=AGI 实验场的正反两面、三种项目定位 |
+| [KNOWLEDGE.md](KNOWLEDGE.md) | 三类知识（规则 / 世界 / 情境）、来源与存法、L2 叫醒协议、`basis` |
+| [EVAL.md](EVAL.md) | MC-HLE：专家情境题 + 三档盲评，怎么判断"更像人" |
+| [TRACE.md](TRACE.md) | 策略语料 schema v1（decision/result/event/beat，含 `basis`）——先定 schema 再写代码 |
+
+## 工程文档
+
+| 文档 | 一句话 |
+| --- | --- |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | 分层与模块边界：server / client / brain / bridge，各跑在哪一侧 |
+| [TESTING.md](TESTING.md) | 验证矩阵：每个判据由哪条命令证明，失败看哪个日志 |
+| [TESTSERVER.md](TESTSERVER.md) | headless NeoForge 测试服 / MCS 替换：安装源、端口、属性、重置 |
+| [PROTOCOL.md](PROTOCOL.md) | 契约：服务端 HTTP 桥、`SELFTEST` marker、配置键、system property |
+
+## 每轮记录（DSH/）
+
+| 文档 | 一句话 |
+| --- | --- |
+| [DSH/思路_261129.md](DSH/思路_261129.md) | 用户口述：先记录策略再教、HLE 式世界知识、深度思考（不是判据） |
+| [DSH/计划_261129.md](DSH/计划_261129.md) | 本轮计划与用户裁定（范围 / 验证方式 / 目标） |
+| [DSH/测试服搭建_261129.md](DSH/测试服搭建_261129.md) | 测试服安装过程、镜像、坑；MCS 替换实录 |
+| [DSH/输入延迟_261129.md](DSH/输入延迟_261129.md) | 「按键要按住一两秒」的证据链与 A* 预算修复 |
+| [DSH/拾取链_261129.md](DSH/拾取链_261129.md) | 「挖到了但背包是 0」的证据链、根因、修复 |
+| [DSH/合成链_261129.md](DSH/合成链_261129.md) | 只有一个原木时做不出工作台：缺的是合成依赖链 |
+| [DSH/反射动作_261129.md](DSH/反射动作_261129.md) | FLEE/MOVE_AWAY/SURFACE 在服务端没实现 → 濒死时每 500ms 空转 |
+| [DSH/重生_261129.md](DSH/重生_261129.md) | 服务端没有自动重生：hp=0 时决策机还在空转 |
+| [DSH/动机层与trace_261129.md](DSH/动机层与trace_261129.md) | 动机层（anchor/code/obsession）与策略语料落盘 |
+| [DSH/探索_261129.md](DSH/探索_261129.md) | 附近没资源就原地空转；顺带修掉"拾取被旧路径带走" |
+| [DSH/假玩家tick链_261129.md](DSH/假玩家tick链_261129.md) | 假玩家缺 `Player.tick`/`aiStep`：原版拾取/回血全不跑，补 `doTick()` |
+| [DSH/服务端类加载审计_261129.md](DSH/服务端类加载审计_261129.md) | 专用服上哪些类会被加载、client-only 引用怎么处理 |
+
+## 归档（LEGACY，勿参考）
+
+旧"客户端桥 + DSH 插件驱动"时代的文档，已作废，仅留作历史：
+
+| 文档 | 说明 |
+| --- | --- |
+| [_archive/LEGACY-mc-player-README.md](_archive/LEGACY-mc-player-README.md) | 旧 `dsh-plugin-mc-player` 插件说明（已停用） |
+| [_archive/LEGACY-dsh-mc-agent-README.md](_archive/LEGACY-dsh-mc-agent-README.md) | 早期参考架构 |

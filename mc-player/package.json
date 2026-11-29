@@ -1,0 +1,50 @@
+{
+  "name": "dsh-plugin-mc-player",
+  "version": "1.69.0",
+  "private": true,
+  "type": "module",
+  "description": "Give DeepSeek Harness a real Minecraft player: connect to a NeoForge or vanilla world, see the terrain, move, mine, and drive it from a small panel under the composer.",
+  "meta": {
+    "title": "Minecraft 玩家",
+    "description": "让 DSH 里真的有一个 Minecraft 角色：能连局域网/服务器（含 NeoForge），看得见地形、自己走路挖矿；输入框下方还有一个面板，能看状态、地图和背包，也能直接点按钮让它干活。"
+  },
+  "license": "MIT",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "minecraft",
+    "mineflayer",
+    "agent"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "brain.mjs",
+    "client-bridge.mjs",
+    "cordis.patch.yml",
+    "tools",
+    "locale",
+    "icon.svg",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  }
+}

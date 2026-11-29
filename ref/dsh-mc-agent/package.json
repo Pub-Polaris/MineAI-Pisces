@@ -1,0 +1,108 @@
+{
+  "name": "dsh-mc-agent",
+  "version": "0.6.78",
+  "description": "让 DSH 加入 Minecraft 服务器游玩：有自己的游戏角色，能探索、建造、聊天。",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "minecraft",
+    "mineflayer",
+    "agent"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/blueziii/dsh-mc-agent.git"
+  },
+  "homepage": "https://github.com/blueziii/dsh-mc-agent#readme",
+  "bugs": {
+    "url": "https://github.com/blueziii/dsh-mc-agent/issues"
+  },
+  "engines": {
+    "node": ">=22",
+    "dsh": ">=0.2.0-rc.2 <0.3.0"
+  },
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/en.json": "./locale/en.json",
+    "./locale/zh.json": "./locale/zh.json",
+    "./presets/*.patch.yml": "./presets/*.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "presets",
+    "src",
+    "extensions",
+    "tools/fix-mc-deps.mjs",
+    "locale",
+    "README.md",
+    "CHANGELOG.md",
+    "插件说明.md",
+    "开发说明.md",
+    "踩坑档案.md",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "dependencies": {
+    "mineflayer": "^4.37.1",
+    "vec3": "^0.1.7"
+  },
+  "optionalDependencies": {
+    "sharp": "^0.35.3"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-llm": ">=0.2.0-rc.2 <0.3.0",
+    "@deepseek-ai/dsh-tools": ">=0.2.0-rc.2 <0.3.0",
+    "@deepseek-ai/schemastery": "*"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-llm": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-tools": {
+      "optional": true
+    },
+    "@deepseek-ai/schemastery": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@deepseek-ai/dsh-llm": "*",
+    "@deepseek-ai/dsh-tools": "0.0.1-rc.1",
+    "@deepseek-ai/schemastery": "^3.18.2"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": [
+        "./cordis.patch.yml",
+        "./presets/minecraft.patch.yml",
+        "./presets/minecraft-plus.patch.yml"
+      ]
+    },
+    "client": {
+      "platform": "web"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "scripts": {
+    "check": "node tools/check-core.mjs && node selfcheck.mjs",
+    "check:all": "node tools/check-all.mjs",
+    "dev:web": "node tools/dev.mjs web",
+    "dev:desktop": "node tools/dev.mjs desktop",
+    "dev:link": "node tools/dev.mjs link",
+    "dev:status": "node tools/dev.mjs status",
+    "dev:stop": "node tools/dev.mjs stop",
+    "prepublishOnly": "npm run check:all",
+    "postinstall": "node tools/fix-mc-deps.mjs --auto",
+    "fix:deps": "node tools/fix-mc-deps.mjs"
+  }
+}

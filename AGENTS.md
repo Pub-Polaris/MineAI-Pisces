@@ -19,7 +19,7 @@
 ```
 server/FakePlayer     假玩家（ServerPlayer 子类，自己驱动 tick）
 server/ServerActions  走/爬/挖/放/用/打 + 最后两格精走 + 保命动作
-server/SelfTest       /dshmc selftest 场景（23 个）
+server/SelfTest       /dshmc selftest 场景（24 个）
 brain/BrainRunner     每 500ms 决策；AI 死亡复活；无资源时探索
 brain/{Reflex,Goals,Decide,Plan,Pickup}
 brain/{Motive,MotiveStore}  动机层：anchor/code/obsession（不进效用求和，见 docs/THESIS.md §11）
@@ -46,7 +46,7 @@ bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs
 | `node tools/setup-testserver.mjs [--dir ...]` | 装 headless NeoForge 测试服（幂等） |
 | `node tools/testserver.mjs start\|stop\|status\|console\|reset [--dir ...]` | 启停/RCON（PID 文件，绝不批量杀 javaw） |
 | `node tools/e2e.mjs --quick` | L1 安全回归（8 场景，不改世界；默认 testserver） |
-| `node tools/e2e.mjs` | L2 全量（23 场景，会改世界；testserver） |
+| `node tools/e2e.mjs` | L2 全量（24 场景，会改世界；testserver） |
 | `node tools/e2e.mjs --quick --no-restart --yes --dir P:\MCS` | 对运行中的真服发安全集（不重启） |
 | `node tools/world-restore.mjs --list / --restore ...` | 世界快照列表/回滚（L2 前自动快照） |
 | `node tools/test-mcp.mjs [--url ...]` | MCP 冒烟（initialize/tools/list/status/say） |
@@ -63,7 +63,7 @@ node tools/test-brain.mjs      # 决策纯函数
 node tests/run-all.mjs         # 插件侧 6 套（LEGACY 代码的测试，仍作为回归）
 node tools/check-linkage.mjs   # 联动 8 项（版本/配置键/词汇/动作契约/字段/import/SELFTEST/端口）
 node tools/e2e.mjs --quick                         # L1 安全集（不改世界）
-node tools/e2e.mjs                                # L2 全量 23 场景（会改世界，只 testserver）
+node tools/e2e.mjs                                # L2 全量 24 场景（会改世界，只 testserver）
 node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 ```
 
@@ -118,6 +118,9 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 - **陪伴第一课**：`Social.decide` 纯函数（16 格内注意；有执念先做事；久别/初遇走近；否则看一眼）；
   `BrainRunner.socialIfNeeded` 只在她闲着时接管，`rule=social:notice|reunion`、`basis=social`；
   `social` 记忆（`Memory.notePlayerSeen/lastPlayerSeen`）；`/dshmc player` 看最近玩家/上次见面。
+- **陪伴第二课**：`Social.decideTogether`（他动→跟 4 格；他停 ≥8s→蹲旁边陪；挖到矿→拿去给他看）；
+  `rule=social:follow|sit|show`；`shared` 记忆（一起经历）+ `/dshmc player` 显示"最近一起"；
+  蹲姿用 `setShiftKeyDown`，除 SIT_WITH 外的动作都会取消。
 - **睡觉**：夜里 + 无怪 + 有床 → 维护决策 `maintenance:sleep`；假玩家可能不被原版 sleepStatus
   统计，5s 未跳夜就手动推进（日志写明）。
 - **MCP server**：`POST /mcp`（initialize/tools/list/tools/call：status/say/goto/stop/memory/chest_list）；

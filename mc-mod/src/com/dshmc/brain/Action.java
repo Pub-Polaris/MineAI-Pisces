@@ -37,6 +37,21 @@ public record Action(String type, String kind, int count, String item,
         return new Action("SMELT", null, 0, null, null, null, null, 0);
     }
 
+    /** 跟玩家走一段 */
+    public static Action followCasual() {
+        return new Action("FOLLOW_CASUAL", null, 0, null, null, null, null, 0);
+    }
+
+    /** 在玩家旁边坐下/蹲着 */
+    public static Action sitWith() {
+        return new Action("SIT_WITH", null, 0, null, null, null, null, 0);
+    }
+
+    /** 把刚挖到的东西拿给玩家看 */
+    public static Action showItem() {
+        return new Action("SHOW_ITEM", null, 0, null, null, null, null, 0);
+    }
+
     /** 看向玩家（陪伴第一课：注意到人） */
     public static Action lookPlayer() {
         return new Action("LOOK_PLAYER", null, 0, null, null, null, null, 0);

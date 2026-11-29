@@ -33,6 +33,23 @@ public final class SocialTest {
                 Social.decide(8, false, 30, false) == Social.Reaction.NONE,
                 String.valueOf(Social.decide(8, false, 30, false)));
 
+        // 陪伴第二课：一起
+        t("他动+闲着+离得远 -> 跟一段",
+                Social.decideTogether(8, false, true, true, 0, false) == Social.Reaction.FOLLOW,
+                String.valueOf(Social.decideTogether(8, false, true, true, 0, false)));
+        t("他停了 10 秒+离得近 -> 坐下陪",
+                Social.decideTogether(5, false, true, false, 10, false) == Social.Reaction.SIT,
+                String.valueOf(Social.decideTogether(5, false, true, false, 10, false)));
+        t("有想给他看的东西 -> 拿给他看",
+                Social.decideTogether(6, false, true, false, 0, true) == Social.Reaction.SHOW,
+                String.valueOf(Social.decideTogether(6, false, true, false, 0, true)));
+        t("有正事就不跟",
+                Social.decideTogether(8, true, true, true, 0, false) == Social.Reaction.NONE,
+                String.valueOf(Social.decideTogether(8, true, true, true, 0, false)));
+        t("太远不跟",
+                Social.decideTogether(20, false, true, true, 0, false) == Social.Reaction.NONE,
+                String.valueOf(Social.decideTogether(20, false, true, true, 0, false)));
+
         System.out.println("\n  Social: " + pass + " passed / " + fail + " failed");
         if (fail > 0) System.exit(1);
     }

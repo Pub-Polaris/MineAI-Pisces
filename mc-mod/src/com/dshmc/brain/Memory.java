@@ -34,6 +34,7 @@ public final class Memory {
     private static final int MAX_CONTAINERS = 32;
     private static final int MAX_RESOURCES = 64;
     private static final int MAX_SOCIAL = 32;
+    private static final int MAX_SHARED = 32;
 
     private static final Memory INSTANCE = new Memory();
     private static final Object LOCK = new Object();
@@ -46,6 +47,9 @@ public final class Memory {
     private final List<Place> resources = new ArrayList<>();
     /** 和玩家的交互记录（kind=social，name=玩家名） */
     private final List<Place> social = new ArrayList<>();
+    /** 一起经历过的事（"他看见我挖到铁"这种），给陪伴用 */
+    public record Shared(String name, String what, long t) {}
+    private final List<Shared> shared = new ArrayList<>();
     private boolean loaded = false;
 
     private Memory() {}
@@ -87,6 +91,11 @@ public final class Memory {
                 for (JsonElement e : arr(o, "resources")) resources.add(read(e.getAsJsonObject()));
                 social.clear();
                 for (JsonElement e : arr(o, "social")) social.add(read(e.getAsJsonObject()));
+                shared.clear();
+                for (JsonElement e : arr(o, "shared")) {
+                    JsonObject q = e.getAsJsonObject();
+                    shared.add(new Shared(str(q, "name"), str(q, "what"), l(q, "t")));
+                }
                 Log.info("[MEM] 载入 death=" + deaths.size() + " container=" + containers.size()
                         + " resource=" + resources.size());
             } catch (Throwable t) {
@@ -114,6 +123,15 @@ public final class Memory {
                 o.add("containers", write(containers));
                 o.add("resources", write(resources));
                 o.add("social", write(social));
+                JsonArray sh = new JsonArray();
+                for (Shared s : shared) {
+                    JsonObject q = new JsonObject();
+                    q.addProperty("name", s.name());
+                    q.addProperty("what", s.what());
+                    q.addProperty("t", s.t());
+                    sh.add(q);
+                }
+                o.add("shared", sh);
                 Path f = file();
                 Path tmp = f.resolveSibling("memory.json.tmp");
                 Files.writeString(tmp, o.toString(), StandardCharsets.UTF_8);
@@ -273,7 +291,33 @@ public final class Memory {
         synchronized (LOCK) {
             load();
             social.removeIf(q -> name.equals(q.name()));
+            shared.removeIf(q -> name.equals(q.name()));
             save();
+        }
+    }
+
+    /** 记"一起经历"（他看见我挖到东西/一起坐下） */
+    public void noteSharedEvent(String name, String what) {
+        if (name == null || what == null) return;
+        synchronized (LOCK) {
+            load();
+            shared.add(new Shared(name, what, System.currentTimeMillis()));
+            while (shared.size() > MAX_SHARED) shared.remove(0);
+            save();
+        }
+    }
+
+    /** 最近一次和这个玩家"一起经历"的事 */
+    public Shared lastShared(String name) {
+        if (name == null) return null;
+        synchronized (LOCK) {
+            load();
+            Shared best = null;
+            for (Shared s : shared) {
+                if (!name.equals(s.name())) continue;
+                if (best == null || s.t() > best.t()) best = s;
+            }
+            return best;
         }
     }
 
@@ -360,7 +404,8 @@ public final class Memory {
         synchronized (LOCK) {
             load();
             return "death=" + deaths.size() + " container=" + containers.size()
-                    + " resource=" + resources.size() + " social=" + social.size();
+                    + " resource=" + resources.size() + " social=" + social.size()
+                    + " shared=" + shared.size();
         }
     }
 }

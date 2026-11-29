@@ -72,6 +72,14 @@ public final class BrainRunner {
     private static long sleepSince = 0;
     /** 陪伴：注意到玩家的检查节流 */
     private static long nextSocialCheck = 0;
+    /** 刚挖到、想拿给玩家看的东西（bare id），showUntil 后恢复原手 */
+    private static String showItem = null;
+    private static long showUntil = 0;
+    private static int showPrevSlot = -1;
+    /** 玩家移动/静止判定 */
+    private static java.util.UUID lastOtherId = null;
+    private static double lastOtherX = 0, lastOtherZ = 0;
+    private static long playerStillSince = 0;
     /** F1：熔炼失败后的屏蔽时间（避免每 500ms 空跑一次 "没燃料/没原料"） */
     private static long smeltBlockedUntil = 0;
     /** 本轮动作失败的原因（语料 result.reason 用；成功时为 null） */
@@ -208,6 +216,13 @@ public final class BrainRunner {
             Motive.Input motive = buildMotiveInput(p, f);
 
             purgeExpiredBackoffs(now);
+            // 陪伴第二课：展示完把手上的东西换回去
+            if (showUntil > 0 && now > showUntil) {
+                if (showPrevSlot >= 0 && showPrevSlot < 9) p.getInventory().selected = showPrevSlot;
+                showUntil = 0;
+                showItem = null;
+                showPrevSlot = -1;
+            }
             Decide.Decision d;
             Decide.Decision sleepD = sleepIfNeeded(p, now, f);
             Decide.Decision storeD = storeIfNeeded(p, now);
@@ -334,6 +349,8 @@ public final class BrainRunner {
     private static boolean execute(ServerPlayer p, Action a) {
         lastFailureReason = null;
         if (a == null) { Log.info("[EXEC] action=null"); return fail("null-action"); }
+        // 除了"SIT_WITH"，其它动作都要取消蹲姿
+        if (!"SIT_WITH".equals(a.type())) p.setShiftKeyDown(false);
         Log.info("[EXEC] type=" + a.type() + " kind=" + a.kind());
         ServerLevel level = (ServerLevel) p.level();
 
@@ -400,6 +417,9 @@ public final class BrainRunner {
                 if (!dug) return fail("dig-failed");
                 // K3：记住这片有这种资源（以后找同类资源不用瞎逛）
                 Memory.get().noteResource(target, kind);
+                // 陪伴第二课：挖到矿石时留一个"想给他看"的念头
+                String showable = showableOf(kind);
+                if (showable != null) showItem = showable;
                 // 🔴 砍完要去**捡**：destroyBlock 只把物品丢在地上（ItemEntity），
                 //    她站在 2 格外不会自动进背包。实测 dug=true 但 before/after 都是 0，
                 //    于是"砍树"永远不产出木头，整条生产链卡在第一步。
@@ -526,6 +546,42 @@ public final class BrainRunner {
                 if (moved > 0) Memory.get().noteContainer(c, "chest");
                 return moved > 0 ? true : fail("nothing-to-store");
             }
+            case "FOLLOW_CASUAL": {
+                ServerPlayer other = com.dshmc.server.ServerInteract.nearestPlayer(p, 32);
+                if (other == null) return fail("no-player");
+                if (other.distanceToSqr(p) <= 25.0) {
+                    return com.dshmc.server.ServerInteract.facePlayer(p, other) ? true : fail("look-failed");
+                }
+                BlockPos t = other.blockPosition();
+                return ServerActions.walkTo(p, t.getX(), t.getY(), t.getZ(), 128, 30);
+            }
+            case "SIT_WITH": {
+                ServerPlayer other = com.dshmc.server.ServerInteract.nearestPlayer(p, 32);
+                if (other == null) return fail("no-player");
+                ServerActions.stop(p);
+                com.dshmc.server.ServerInteract.facePlayer(p, other);
+                p.setShiftKeyDown(true);   // 蹲下=陪坐（没有"坐"这个动作，别演）
+                return true;
+            }
+            case "SHOW_ITEM": {
+                ServerPlayer other = com.dshmc.server.ServerInteract.nearestPlayer(p, 32);
+                if (other == null) return fail("no-player");
+                if (showItem == null) return fail("nothing-to-show");
+                if (other.distanceToSqr(p) > 144.0) {
+                    BlockPos t = other.blockPosition();
+                    return ServerActions.walkTo(p, t.getX(), t.getY(), t.getZ(), 128, 30);
+                }
+                if (showPrevSlot < 0) showPrevSlot = p.getInventory().selected;
+                boolean held = com.dshmc.server.ServerInteract.holdBlock(p, showItem);
+                com.dshmc.server.ServerInteract.facePlayer(p, other);
+                if (held) {
+                    Memory.get().noteSharedEvent(other.getGameProfile().getName(),
+                            "他看见我挖到 " + showItem);
+                    Log.info("[SHOW] 给 " + other.getGameProfile().getName() + " 看 " + showItem);
+                    showUntil = System.currentTimeMillis() + 2000;
+                }
+                return held ? true : fail("hold-failed");
+            }
             case "LOOK_PLAYER": {
                 ServerPlayer other = com.dshmc.server.ServerInteract.nearestPlayer(p, 32);
                 if (other == null) return fail("no-player");
@@ -638,6 +694,15 @@ public final class BrainRunner {
         double dist = p.position().distanceTo(other.position());
         if (dist > com.dshmc.brain.Social.NOTICE_DIST) return null;
         String name = other.getGameProfile().getName();
+        // 玩家移动/静止判定（1s 一次）
+        boolean samePlayer = lastOtherId != null && lastOtherId.equals(other.getUUID());
+        boolean playerMoving = samePlayer
+                && Math.hypot(other.getX() - lastOtherX, other.getZ() - lastOtherZ) > 0.4;
+        if (playerMoving || !samePlayer) playerStillSince = now;
+        double playerStillSec = (now - playerStillSince) / 1000.0;
+        lastOtherId = other.getUUID();
+        lastOtherX = other.getX();
+        lastOtherZ = other.getZ();
         var last = Memory.get().lastPlayerSeen(name);
         long since = last == null ? -1 : (now - last.t()) / 1000;
         boolean idleGoal = d == null || "idle".equals(d.goal()) || "explore".equals(d.goal())
@@ -651,12 +716,44 @@ public final class BrainRunner {
             Memory.get().notePlayerSeen(name, other.getBlockX(), other.getBlockY(), other.getBlockZ());
             Log.info("[SOCIAL] 看到 " + name + "（" + String.format("%.1f", dist) + " 格）");
         }
+        // 陪伴第二课：跟随/陪坐/分享（都在"闲着"时才做）
+        com.dshmc.brain.Social.Reaction together =
+                com.dshmc.brain.Social.decideTogether(dist, business, idleGoal,
+                        playerMoving, playerStillSec, showItem != null);
+        if (together == com.dshmc.brain.Social.Reaction.SHOW) {
+            return new Decide.Decision("act", "social:show", "companion", null,
+                    Action.showItem(), "给他看 " + showItem, null, false, "social", name);
+        }
+        if (together == com.dshmc.brain.Social.Reaction.SIT) {
+            return new Decide.Decision("act", "social:sit", "companion", null,
+                    Action.sitWith(), "坐他旁边", null, false, "social", name);
+        }
+        if (together == com.dshmc.brain.Social.Reaction.FOLLOW) {
+            return new Decide.Decision("act", "social:follow", "companion", null,
+                    Action.followCasual(), "跟着他", null, false, "social", name);
+        }
         if (r == com.dshmc.brain.Social.Reaction.LOOK || dist <= com.dshmc.brain.Social.NEAR_DIST) {
             return new Decide.Decision("act", "social:notice", "companion", null,
                     Action.lookPlayer(), "看到 " + name, null, false, "social", name);
         }
         return new Decide.Decision("act", "social:reunion", "companion", null,
                 Action.approachPlayer(), "好久不见 " + name, null, false, "social", name);
+    }
+
+    /** 挖到的方块 -> 可以拿给玩家看的物品（只挑有意思的） */
+    private static String showableOf(String blockKind) {
+        if (blockKind == null) return null;
+        return switch (blockKind) {
+            case "iron_ore", "deepslate_iron_ore" -> "raw_iron";
+            case "coal_ore", "deepslate_coal_ore" -> "coal";
+            case "copper_ore", "deepslate_copper_ore" -> "raw_copper";
+            case "gold_ore", "deepslate_gold_ore" -> "raw_gold";
+            case "diamond_ore", "deepslate_diamond_ore" -> "diamond";
+            case "redstone_ore", "deepslate_redstone_ore" -> "redstone";
+            case "lapis_ore", "deepslate_lapis_ore" -> "lapis_lazuli";
+            case "emerald_ore", "deepslate_emerald_ore" -> "emerald";
+            default -> null;
+        };
     }
 
     /**

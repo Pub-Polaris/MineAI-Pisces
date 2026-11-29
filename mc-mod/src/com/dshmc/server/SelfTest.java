@@ -87,6 +87,10 @@ public final class SelfTest {
     private static int smeltBefore = 0;
     /** 假玩家死亡后的复活等待窗口（ms）：避免 respawn 场景把后续场景全部判死 */
     private static long reviveGraceUntil = 0;
+    /** smelt 场景：熔炉丢了时允许重放一次 */
+    private static boolean smeltRetried = false;
+    /** smelt 场景自己的熔炉坐标（不走"最近熔炉"，避免拿到旧场景留下的空炉） */
+    private static BlockPos smeltFurnace = null;
     /** companion 场景：social 记忆是否写入成功 */
     private static boolean companionOk = false;
     /** 方块交互场景：拉杆/门/床/墙（跑完都清掉） */
@@ -505,11 +509,16 @@ public final class SelfTest {
                 if (level.getBlockEntity(spot) instanceof net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity f) {
                     f.setItem(0, new ItemStack(Items.RAW_IRON, 1));
                     f.setItem(1, new ItemStack(Items.COAL, 1));
+                    smeltFurnace = spot;
+                Log.info("[SELFTEST] smelt：熔炉 @ " + spot.toShortString()
+                            + " 装料 raw_iron=" + f.getItem(0).getCount()
+                            + " coal=" + f.getItem(1).getCount());
                 } else {
                     report(name, false, "reason=no-furnace-be");
                     current = null;
                     return;
                 }
+                smeltRetried = false;
                 smeltBefore = Pickup.countItem(p, "iron_ingot");
             }
             case "companion" -> {
@@ -522,6 +531,16 @@ public final class SelfTest {
                 mem.reloadForTest();
                 companionOk = mem.lastPlayerSeen("SelftestPlayer") != null;
                 Log.info("[SELFTEST] companion：social 写入=" + companionOk);
+            }
+            case "together" -> {
+                // 陪伴第二课：一起经历（shared 记忆）+ 跟随/陪坐/分享的纯函数判定
+                var mem = com.dshmc.brain.Memory.get();
+                mem.forgetPlayer("SelftestFriend");
+                mem.noteSharedEvent("SelftestFriend", "一起看了我挖到的 raw_iron");
+                mem.save();
+                mem.reloadForTest();
+                companionOk = mem.lastShared("SelftestFriend") != null;
+                Log.info("[SELFTEST] together：shared 写入=" + companionOk);
             }
             case "use" -> {
                 // 拉杆 + 木门：右键真交互，看 blockstate 变化
@@ -767,17 +786,36 @@ public final class SelfTest {
                 }
             }
             case "smelt" -> {
-                // 熔炉烧好后直接把产物取进背包（不走 Smelt 状态机，避免背包满导致的取物失败）
-                ServerInteract.furnaceTake(p, "iron_ingot", 1);
+                // 熔炉烧好后直接把产物取进背包（按自己的坐标，不走"最近熔炉"扫描）
+                if (smeltFurnace != null) {
+                    ServerInteract.furnaceTakeAt(p, smeltFurnace, "iron_ingot", 1);
+                }
+                // 容错：前置场景可能把熔炉位置占了/掉了 -> 重放一次
+                if (!smeltRetried && ServerInteract.furnaceStatus(p).contains("没有熔炉")) {
+                    smeltRetried = true;
+                    ServerLevel level2 = (ServerLevel) p.level();
+                    BlockPos spot2 = findSpotNextTo(p);
+                    if (spot2 != null) {
+                        level2.setBlockAndUpdate(spot2, Blocks.FURNACE.defaultBlockState());
+                        if (level2.getBlockEntity(spot2)
+                                instanceof net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity f2) {
+                            f2.setItem(0, new ItemStack(Items.RAW_IRON, 1));
+                            f2.setItem(1, new ItemStack(Items.COAL, 1));
+                            Log.info("[SELFTEST] smelt：熔炉丢了，重放 @ " + spot2.toShortString());
+                        }
+                    }
+                }
                 int after = Pickup.countItem(p, "iron_ingot");
                 if (after > smeltBefore) {
                     report(name, true, "iron_ingot " + smeltBefore + "->" + after
                             + " ms=" + (now - phaseAt));
+                    cleanupSmelt(p);
                     current = null;
                 } else if (now - phaseAt > 30000) {
                     report(name, false, "reason=timeout busy=" + com.dshmc.brain.Smelt.get().isBusy()
-                            + " " + ServerInteract.furnaceStatus(p));
+                            + " " + ServerInteract.furnaceStatusAt(p, smeltFurnace));
                     com.dshmc.brain.Smelt.get().reset();
+                    cleanupSmelt(p);
                     current = null;
                 }
             }
@@ -988,6 +1026,24 @@ public final class SelfTest {
                 mem.forgetPlayer("SelftestPlayer");
                 current = null;
             }
+            case "together" -> {
+                if (now - phaseAt < 500) return;
+                var mem = com.dshmc.brain.Memory.get();
+                boolean shared = mem.lastShared("SelftestFriend") != null;
+                boolean follow = com.dshmc.brain.Social.decideTogether(8, false, true, true, 0, false)
+                        == com.dshmc.brain.Social.Reaction.FOLLOW;
+                boolean sit = com.dshmc.brain.Social.decideTogether(5, false, true, false, 10, false)
+                        == com.dshmc.brain.Social.Reaction.SIT;
+                boolean show = com.dshmc.brain.Social.decideTogether(6, false, true, false, 0, true)
+                        == com.dshmc.brain.Social.Reaction.SHOW;
+                boolean busy = com.dshmc.brain.Social.decideTogether(8, true, true, true, 0, false)
+                        == com.dshmc.brain.Social.Reaction.NONE;
+                boolean ok = companionOk && shared && follow && sit && show && busy;
+                report(name, ok, "shared=" + b2i(shared) + " follow=" + b2i(follow)
+                        + " sit=" + b2i(sit) + " show=" + b2i(show) + " busy=" + b2i(busy));
+                mem.forgetPlayer("SelftestFriend");
+                current = null;
+            }
             case "flee" -> {
                 // 3D 位移（跳上台阶也算逃跑）；给 10 秒，树/坑边 5 秒可能刚起步
                 double moved = p.position().distanceTo(new net.minecraft.world.phys.Vec3(
@@ -1055,6 +1111,18 @@ public final class SelfTest {
         }
         bridgeSpot = null;
         bridgeLavaCells = 0;
+    }
+
+    /** 清掉 smelt 场景放的熔炉 */
+    private static void cleanupSmelt(ServerPlayer p) {
+        try {
+            if (smeltFurnace != null) {
+                ((ServerLevel) p.level()).setBlockAndUpdate(smeltFurnace,
+                        Blocks.AIR.defaultBlockState());
+            }
+        } catch (Throwable ignored) {
+        }
+        smeltFurnace = null;
     }
 
     /** 清掉方块交互场景放的东西（拉杆/门/床/墙）并恢复时间 */

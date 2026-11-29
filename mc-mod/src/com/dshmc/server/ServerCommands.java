@@ -275,6 +275,8 @@ public final class ServerCommands {
                             String name = other == null ? "" : other.getGameProfile().getName();
                             var last = name.isBlank() ? null
                                     : com.dshmc.brain.Memory.get().lastPlayerSeen(name);
+                            var share = name.isBlank() ? null
+                                    : com.dshmc.brain.Memory.get().lastShared(name);
                             String msg = other == null
                                     ? "附近没有其他玩家（上次见：" + (last == null ? "无记录"
                                             : name + " " + (System.currentTimeMillis() - last.t()) / 1000 + "s 前") + "）"
@@ -283,7 +285,12 @@ public final class ServerCommands {
                                                     : "（上次见 "
                                                             + (System.currentTimeMillis() - last.t()) / 1000
                                                             + "s 前）");
-                            ctx.getSource().sendSuccess(() -> Component.literal(msg), false);
+                            if (share != null) {
+                                msg += " ｜最近一起： " + share.what()
+                                        + "（" + (System.currentTimeMillis() - share.t()) / 1000 + "s 前）";
+                            }
+                            String out = msg;
+                            ctx.getSource().sendSuccess(() -> Component.literal(out), false);
                             return 1;
                         }))
                 // 方块交互 / 睡觉

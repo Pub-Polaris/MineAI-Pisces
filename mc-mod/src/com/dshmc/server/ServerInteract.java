@@ -635,6 +635,33 @@ public final class ServerInteract {
         return take;
     }
 
+    /** 按坐标取熔炉产物（调试/selftest；不走"最近熔炉"扫描） */
+    public static int furnaceTakeAt(ServerPlayer p, BlockPos pos, String item, int n) {
+        if (p == null || pos == null) return 0;
+        if (!canReach(p, pos)) return 0;
+        BlockEntity be = p.level().getBlockEntity(pos);
+        if (!(be instanceof AbstractFurnaceBlockEntity f)) return 0;
+        ItemStack out = f.getItem(2);
+        if (out.isEmpty()) return 0;
+        if (item != null && !item.isBlank() && !idOf(out).equals(item)) return 0;
+        int take = Math.min(n <= 0 ? out.getCount() : n, out.getCount());
+        ItemStack copy = out.copyWithCount(take);
+        if (!p.getInventory().add(copy)) return 0;
+        out.shrink(take);
+        f.setItem(2, out.isEmpty() ? ItemStack.EMPTY : out);
+        Log.info("[FURNACE] take(at) " + idOf(copy) + " x" + take);
+        return take;
+    }
+
+    /** 按坐标描述熔炉状态 */
+    public static String furnaceStatusAt(ServerPlayer p, BlockPos pos) {
+        if (p == null || pos == null) return "没有熔炉";
+        BlockEntity be = p.level().getBlockEntity(pos);
+        if (!(be instanceof AbstractFurnaceBlockEntity f)) return "没有熔炉";
+        return "输入=" + describe(f.getItem(0)) + " 燃料=" + describe(f.getItem(1))
+                + " 产物=" + describe(f.getItem(2));
+    }
+
     /** 熔炉状态描述（给指令看） */
     public static String furnaceStatus(ServerPlayer p) {
         BlockPos pos = nearestFurnace(p, 8);

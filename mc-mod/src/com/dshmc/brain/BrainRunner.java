@@ -62,6 +62,24 @@ public final class BrainRunner {
     /** 本轮动作失败的原因（语料 result.reason 用；成功时为 null） */
     private static String lastFailureReason = null;
 
+    /**
+     * 上一轮动作的"待结算结果"。
+     *
+     * 🔴 为什么不在执行完立刻写 result：`walkTo` 只是**开始走**，位移发生在之后的 tick 里。
+     *    执行完当场算 delta 永远是 0（实测：moved 全 0、到达率 0%），语义变成"动作被接受了"。
+     *    正确做法：**下一轮决策时**结算上一轮动作的世界变化（位置/背包/到达），这才叫结果。
+     */
+    private static String pendingGoal = null;
+    private static String pendingType = null;
+    private static boolean pendingOk = false;
+    private static String pendingReason = null;
+    private static long pendingExecMs = 0;
+    private static double pendingX = 0;
+    private static double pendingZ = 0;
+    private static Double pendingTargetX = null;
+    private static Double pendingTargetZ = null;
+    private static Map<String, Integer> pendingInv = null;
+
     /* ---------------------------------------------------- 闲逛（WANDER）--- */
 
     /**
@@ -79,6 +97,17 @@ public final class BrainRunner {
     private static long wanderUntil = 0;
     private static int wanderFail = 0;
     private static long wanderPauseUntil = 0;
+
+    /* ---------------------------------------------------- 卡住自救 --- */
+
+    /**
+     * GOTO 连续找不到路时的自救。
+     *
+     * 🔴 实测：夜里 anchor_home 一直选 return_home，但 A* 从她所在的位置找不到去家的路
+     *    （12ms 预算 + 地形），每轮 `no-path` → 整夜"想回家但走不动"。
+     *    连续失败 3 次就先随机走开 8 格（换个出发点），再重试。
+     */
+    private static int gotoFails = 0;
 
     /* ---------------------------------------------------- 捡掉落物 --- */
 
@@ -152,6 +181,8 @@ public final class BrainRunner {
             nextTickAt = now + Math.max(100, cfg.brain.tickMs);
 
             double idleSecs = (now - lastProductiveAt) / 1000.0;
+            // 先结算上一轮动作（位移/背包/到达都在这一瞬间才看得见）
+            flushPendingResult(p);
             long tSnap0 = System.nanoTime();
             Feature f = Snapshot.read(p, idleSecs, new LinkedHashMap<>(FAILED));
             long tDec0 = System.nanoTime();
@@ -189,33 +220,22 @@ public final class BrainRunner {
                 return;
             }
 
-            // 语料：结果要看**世界变化**，不看返回值
+            // 语料：结果在**下一轮决策**时结算（见 flushPendingResult）
             Map<String, Integer> invBefore = Trace.invCounts(p);
-            BlockPos posBefore = p.blockPosition();
-            double beforeX = p.getX();
-            double beforeZ = p.getZ();
             long tExec0 = System.nanoTime();
             boolean ok = execute(p, d.action());
             long tExec1 = System.nanoTime();
             logSlowTick(tSnap0, tDec0, tDec1, tExec1);
-            try {
-                JsonObject delta = Trace.posDelta(p, posBefore);
-                JsonObject invDelta = Trace.invDelta(invBefore, Trace.invCounts(p));
-                if (invDelta != null && invDelta.has("inv")) {
-                    if (delta == null) delta = new JsonObject();
-                    delta.add("inv", invDelta.get("inv"));
-                }
-                double moved = Math.hypot(p.getX() - beforeX, p.getZ() - beforeZ);
-                boolean arrived = false;
-                if (d.action() != null && d.action().x() != null && d.action().z() != null) {
-                    arrived = Math.hypot(p.getX() - d.action().x(),
-                            p.getZ() - d.action().z()) <= 3.0;
-                }
-                Trace.result(d.goal(), d.action() == null ? null : d.action().type(),
-                        ok, ok ? null : lastFailureReason,
-                        (tExec1 - tExec0) / 1_000_000, delta, moved, arrived);
-            } catch (Throwable ignored) {
-            }
+            pendingGoal = d.goal();
+            pendingType = d.action() == null ? null : d.action().type();
+            pendingOk = ok;
+            pendingReason = ok ? null : (lastFailureReason == null ? "unknown" : lastFailureReason);
+            pendingExecMs = (tExec1 - tExec0) / 1_000_000;
+            pendingX = p.getX();
+            pendingZ = p.getZ();
+            pendingTargetX = d.action() == null ? null : d.action().x();
+            pendingTargetZ = d.action() == null ? null : d.action().z();
+            pendingInv = invBefore;
             if (ok) {
                 lastProductiveAt = System.currentTimeMillis();
                 actionFailStreak = 0;
@@ -349,9 +369,24 @@ public final class BrainRunner {
             }
             case "GOTO": {
                 if (a.x() == null || a.z() == null) return fail("bad-target");
+                int dx = a.x().intValue() - p.getBlockX();
+                int dz = a.z().intValue() - p.getBlockZ();
+                // 远目标给更大 A* 预算（12ms 搜不完 30 格 + 地形 → 整夜 no-path）
+                long budget = Math.hypot(dx, dz) > 20 ? 30 : 15;
                 boolean went = ServerActions.walkTo(p, a.x().intValue(), (int) p.getY(),
-                        a.z().intValue(), 256);
-                return went ? true : fail("no-path");
+                        a.z().intValue(), 256, budget);
+                if (went) {
+                    gotoFails = 0;
+                    return true;
+                }
+                gotoFails++;
+                if (gotoFails >= 3) {
+                    gotoFails = 0;
+                    boolean moved = unstuckWalk(p);
+                    Log.info("[UNSTUCK] 连续 3 次走不到目标，先换位置（unstuck=" + moved + "）");
+                    return moved ? true : fail("no-path-unstuck");
+                }
+                return fail("no-path");
             }
             case "WANDER": {
                 long nowMs = System.currentTimeMillis();
@@ -441,6 +476,51 @@ public final class BrainRunner {
     /** 记下失败原因并返回 false（语料里 result.reason 要看得到"为什么没做成"） */
     private static boolean fail(String reason) {
         lastFailureReason = reason;
+        return false;
+    }
+
+    /**
+     * 结算上一轮动作：位移、背包变化、是否到达 —— 这些在动作执行的同一 tick 里看不到，
+     * 要等到下一轮决策（约 500ms 后）才成立。
+     */
+    private static void flushPendingResult(ServerPlayer p) {
+        if (pendingGoal == null) return;
+        String goal = pendingGoal;
+        pendingGoal = null;
+        try {
+            double moved = Math.hypot(p.getX() - pendingX, p.getZ() - pendingZ);
+            boolean arrived = pendingTargetX != null && pendingTargetZ != null
+                    && Math.hypot(p.getX() - pendingTargetX, p.getZ() - pendingTargetZ) <= 3.0;
+            com.google.gson.JsonObject delta = new com.google.gson.JsonObject();
+            com.google.gson.JsonArray pos = new com.google.gson.JsonArray();
+            pos.add((int) Math.round(p.getX() - pendingX));
+            pos.add(0);
+            pos.add((int) Math.round(p.getZ() - pendingZ));
+            delta.add("pos", pos);
+            var invDelta = Trace.invDelta(pendingInv, Trace.invCounts(p));
+            if (invDelta != null && invDelta.has("inv")) delta.add("inv", invDelta.get("inv"));
+            Trace.result(goal, pendingType, pendingOk, pendingReason, pendingExecMs,
+                    delta, moved, arrived);
+        } catch (Throwable ignored) {
+        }
+        pendingInv = null;
+        pendingTargetX = null;
+        pendingTargetZ = null;
+    }
+
+    /**
+     * 卡住时先走开一小段（10 格）。
+     *
+     * 🔴 不能用 exploreFor（24 格）：卡住的位置往往连 10 格都难走，24 格更搜不到，
+     *    于是"自救"也失败、每轮继续 no-path。小目标成功率高，先离开当前位置再说。
+     */
+    private static boolean unstuckWalk(ServerPlayer p) {
+        for (int i = 0; i < 4; i++) {
+            double ang = RNG.nextDouble() * Math.PI * 2;
+            int tx = (int) p.getX() + (int) (Math.cos(ang) * 10);
+            int tz = (int) p.getZ() + (int) (Math.sin(ang) * 10);
+            if (ServerActions.walkTo(p, tx, (int) p.getY(), tz, 96, 20)) return true;
+        }
         return false;
     }
 

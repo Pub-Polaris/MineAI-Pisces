@@ -28,6 +28,7 @@ function arg(name, def = null) {
 
 const dir = String(arg('dir', path.join(ROOT, '.data', 'trace')))
 const limit = Number(arg('limit', 8)) || 8
+const lastMin = Number(arg('last-min', 0)) || 0
 
 function listJsonl(d) {
   if (!fs.existsSync(d)) return []
@@ -58,6 +59,13 @@ for (const f of files) {
       bad++
     }
   }
+}
+
+// 只看最近 N 分钟（多个分片混在一起时，用窗口看当前行为）
+if (lastMin > 0 && rows.length) {
+  const maxT = rows[rows.length - 1].t || 0
+  const from = maxT - lastMin * 60_000
+  for (let i = rows.length - 1; i >= 0; i--) if ((rows[i].t || 0) < from) rows.splice(i, 1)
 }
 
 const byKind = {}

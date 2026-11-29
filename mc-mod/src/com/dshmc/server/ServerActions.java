@@ -231,6 +231,13 @@ public final class ServerActions {
      * @return 规划成功与否（走完要等 tick 推进）
      */
     public static boolean walkTo(ServerPlayer p, int x, int y, int z, int maxNodes) {
+        return walkTo(p, x, y, z, maxNodes, AStar.DEFAULT_BUDGET_MS);
+    }
+
+    /**
+     * 带 A* 预算的 walkTo（远处目标给更大预算，见 AStar.findAirPath 的注释）。
+     */
+    public static boolean walkTo(ServerPlayer p, int x, int y, int z, int maxNodes, long budgetMs) {
         ServerLevel level = (ServerLevel) p.level();
         AStar.Voxels vox = voxels(level);
         BlockPos from = p.blockPosition();
@@ -270,7 +277,7 @@ public final class ServerActions {
             }
             return false;
         }
-        List<BlockPos> found = AStar.findAirPath(vox, from, goal, maxNodes);
+        List<BlockPos> found = AStar.findAirPath(vox, from, goal, maxNodes, budgetMs);
         AStar.Stats st = AStar.lastStats();
         // 慢搜索必须可见：服务端 tick 被谁吃掉，只能靠这条日志查。
         if (st.timedOut || st.ms >= 8) {

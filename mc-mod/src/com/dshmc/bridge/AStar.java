@@ -253,6 +253,18 @@ public final class AStar {
      * 她是执行不了的；规划出来只会让她撞墙。
      */
     public static List<BlockPos> findAirPath(Voxels w, BlockPos from, BlockPos to, int maxDist) {
+        return findAirPath(w, from, to, maxDist, DEFAULT_BUDGET_MS);
+    }
+
+    /**
+     * 带预算的纯空气路径。
+     *
+     * 🔴 用途：回家的路可能 30+ 格、穿树林/上坡，12ms 预算经常搜不完 →
+     *    `no-path` 整夜"想回家但走不动"（实测 MCS 语料 86 次）。远处目标给 25–30ms，
+     *    每 500ms 一次决策、单次 <50ms tick，不会把服务端拖住。
+     */
+    public static List<BlockPos> findAirPath(Voxels w, BlockPos from, BlockPos to, int maxDist,
+                                             long budgetMs) {
         Stats st = LAST.get();
         st.expanded = 0;
         st.timedOut = false;
@@ -261,7 +273,7 @@ public final class AStar {
         if (w == null) return Collections.emptyList();
         if (from.distSqr(to) > (long) maxDist * maxDist) return Collections.emptyList();
         int dist = (int) Math.ceil(Math.sqrt(from.distSqr(to)));
-        long deadline = t0 + DEFAULT_BUDGET_MS * 1_000_000L;
+        long deadline = t0 + Math.max(1, budgetMs) * 1_000_000L;
         int nodes = Math.min(8000, 400 + dist * 150);
         List<BlockPos> out = search(w, from, to, maxDist, false, nodes, deadline);
         st.ms = (System.nanoTime() - t0) / 1_000_000;

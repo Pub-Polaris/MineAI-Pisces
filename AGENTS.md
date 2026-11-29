@@ -94,6 +94,8 @@ node tools/e2e.mjs --dir P:\MCS   # 真机 19 场景（含 smelt/chest/place/sto
   就先铺一块（UP/N/S/W/E 五个依附面），下一 tick 再踩；没材料就放弃这条路。
 - **风险启动门槛**（`Decide.riskGate`）：夜里/hp<8/food<8 时不开始长途采集/探险，
   改成 吃 → 回家（anchor 优先）→ 待着；决策 `rule=risk_gate:<goal>`。
+- **自检给物品别依赖背包空位**：背包可能被真实游玩塞满，`inventory.add()` 会静默失败；
+  smelt 场景改为直接给熔炉方块实体装料（原矿+煤），不再经过背包。
 - **自检场景必须从静止开始**：`SelfTest.begin()` 统一 `stop()+stopApproach()+Pickup.reset()+Smelt.reset()`，
   否则上一场景的路径会把人带走（smelt 曾因此超时）；`findSpotNextTo()` 按环扩到 3 格，
   否则连续场景把脚边放满后报 `no-space`（store 场景踩过）。
@@ -101,6 +103,7 @@ node tools/e2e.mjs --dir P:\MCS   # 真机 19 场景（含 smelt/chest/place/sto
 - **K3 记忆**：`<gameDir>/dshmc/memory.json`（death 16 / container 32 / resource 64）；
   存箱目标 = 先扫 8 格，再查记忆 40 格内容器；死亡/挖到资源/容器交互时写入。
 - **跑**：剩余路点 ≥8 且不跳、血 ≥10、饱食 ≥7、`behavior.sprint` 开 → 步幅 0.22→0.32 并 `setSprinting(true)`。
+  自检看 `sawSprint`，在场景开始时 `resetSprintStats()`；**`walkTo` 不能重置它**（脑每 500ms 重规划会清掉标记）。
 - **自由视线**：走路 = 行进方向 ±6° 扫视；站着 = **固定基准朝向** ±3°（不能每 tick 拿当前朝向当基准，
   偏移会累计 → 看起来一直转圈，实测踩过）；挖/攻击用 `holdLook` 锁 400~600ms。
 - **目标承诺**：`behavior.minCommitMs`（默认 4000）；承诺期内不换目标，rule 前缀 `commit:`。

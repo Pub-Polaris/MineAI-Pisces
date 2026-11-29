@@ -181,6 +181,10 @@ public final class ServerBridge {
     }
 
     private static String callTool(String name, com.google.gson.JsonObject args) throws Exception {
+        // 先校验工具名（在投递前抛，外层 catch 会把它变成 isError=true）
+        if (!java.util.Set.of("status", "say", "goto", "stop", "memory", "chest_list").contains(name)) {
+            throw new IllegalArgumentException("未知工具：" + name);
+        }
         var server = ServerEvents.server();
         if (server == null) throw new IllegalStateException("server not started");
         var future = new java.util.concurrent.CompletableFuture<String>();
@@ -216,11 +220,11 @@ public final class ServerBridge {
                         yield c == null ? "附近没有容器" : String.valueOf(
                                 com.dshmc.server.ServerInteract.listContainer(p, c));
                     }
-                    default -> "未知工具：" + name;
+                    default -> throw new IllegalArgumentException("未知工具：" + name);
                 };
                 future.complete(text);
             } catch (Throwable t) {
-                future.complete("失败：" + t);
+                future.completeExceptionally(t);
             }
         });
         return future.get(8, java.util.concurrent.TimeUnit.SECONDS);

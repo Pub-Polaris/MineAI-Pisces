@@ -141,10 +141,15 @@ public final class ServerActions {
             p.jumpFromGround();
         }
         // 跑：路还长、地面平、血/饱食够才跑（真人也不会一直冲刺）
+        int remaining = path.size() - nodeIdx;
         boolean sprint = com.dshmc.brain.Look.shouldSprint(
                 path.size() - nodeIdx, needUp, p.getHealth(),
                 p.getFoodData().getFoodLevel(),
                 com.dshmc.config.UserConfig.get().behavior.sprint);
+        dbgRemaining = remaining;
+        dbgNeedUp = needUp;
+        dbgFood = p.getFoodData().getFoodLevel();
+        dbgSprint = sprint;
         p.setSprinting(sprint);
         lastSprinting = sprint;
         if (sprint) sawSprint = true;
@@ -292,7 +297,6 @@ public final class ServerActions {
             }
             return false;
         }
-        sawSprint = false;
         // 有不可燃方块才允许"搭桥过岩浆"（A* 会给岩浆节点高代价，能绕就绕）
         boolean bridge = com.dshmc.server.ServerInteract.nonFlammableCount(p) > 0;
         List<BlockPos> found = AStar.findAirPath(vox, from, goal, maxNodes, budgetMs, bridge);
@@ -372,6 +376,19 @@ public final class ServerActions {
     public static boolean lastSprinting = false;
     /** 这条路上是否**曾经**冲刺过（走完就复位，selftest 用） */
     public static boolean sawSprint = false;
+
+    /** 重置"这条路上跑过没"（selftest 场景开始时调用；walkTo 不再重置 —— 脑每 500ms
+     *  重新 walkTo 会把标记清掉，导致 selftest 永远看不到冲刺） */
+    public static void resetSprintStats() {
+        sawSprint = false;
+        lastSprinting = false;
+        dbgRemaining = 0;
+        dbgNeedUp = false;
+        dbgSprint = false;
+    }
+    /* 冲刺判定诊断（selftest 报告用） */
+    public static int dbgRemaining = 0, dbgFood = 0;
+    public static boolean dbgNeedUp = false, dbgSprint = false;
 
     public static float lastPitch() {
         return lookPitch;

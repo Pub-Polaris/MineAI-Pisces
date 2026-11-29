@@ -39,7 +39,7 @@ public final class Look {
     /** 走路时的俯仰（略微看下前方地面，随时间慢变） */
     public static float walkPitch(long tick, float phase) {
         double t = (tick + phase) / 20.0;
-        return (float) (8.0 + Math.sin(t * 0.5) * 5.0);
+        return (float) (8.0 + Math.sin(t * 0.8) * 8.0);
     }
 
     /**

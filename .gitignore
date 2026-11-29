@@ -29,3 +29,6 @@ libs/*.jar
 # DSH / 其它 agent 的私有工作目录（不进公开仓库）
 .dsh-mc-agent/
 .whale-craft/
+
+# 第三方参考代码（Curtain/baritone 等，仅本地参考，不随仓库分发）
+ref/

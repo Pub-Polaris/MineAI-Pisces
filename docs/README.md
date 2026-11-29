@@ -34,6 +34,8 @@
 | [DSH/合成链_261129.md](DSH/合成链_261129.md) | 只有一个原木时做不出工作台：缺的是合成依赖链 |
 | [DSH/反射动作_261129.md](DSH/反射动作_261129.md) | FLEE/MOVE_AWAY/SURFACE 在服务端没实现 → 濒死时每 500ms 空转 |
 | [DSH/重生_261129.md](DSH/重生_261129.md) | 服务端没有自动重生：hp=0 时决策机还在空转 |
+| [DSH/测试分层_261129.md](DSH/测试分层_261129.md) | 三层测试 / 世界快照与回滚 / 状态泄漏修复 |
+| [ALIGNMENT.md](ALIGNMENT.md) | 四根柱子（地基/理解/学习/陪伴）+ HID 映射 + 颗粒度约定 |
 | [DSH/跑与视线_261129.md](DSH/跑与视线_261129.md) | 跑/自由视线 + 转圈根因（yaw 累加）+ 真人采集器 |
 | [eval/score-usage.md](eval/score-usage.md) | 评分器用法（v0–v3 基线） |
 | [DSH/MCP与CI_261129.md](DSH/MCP与CI_261129.md) | MCP server / CI / F1 执行恢复 / A3 目标承诺 |

@@ -9,9 +9,26 @@
 
 **她跑在服务端进程里**（现在有了 headless 专用测试服，不需要客户端窗口），
 **能自己选目标、走、爬台阶、挖方块，并且挖到的东西真的进背包了**。
-验证从"开客户端等几分钟人肉 grep"变成 **`node tools/e2e.mjs` 一条命令**（约 60 秒，10 个场景全 PASS，含在 MCS 里跑；语料/动机也各有一个场景）。
+验证从"开客户端等几分钟人肉 grep"变成 **`node tools/e2e.mjs`**（19 个场景），但**分三层**：
+L0 离线门禁（改完必跑）/ L1 安全集（`--quick`，不改世界）/ L2 全量（会改世界，只在 `.data/testserver`）。
+**日常玩不要跑全量**；真服 e2e 必须 `--yes`，全量前自动快照，回滚用 `node tools/world-restore.mjs`。
 
 ---
+
+## 世界重置与测试分层（2026-11-29）
+
+- **MCS 世界已重置**（用户 18:54 删档）：旧 `motives.json` / `memory.json` 已归档为
+  `P:\MCS\dshmc\*.old-20261129-185410`，新世界从出生点 `-2,70,-3` 开始，她 20 血在线。
+  旧的锚点/记忆坐标不属于新世界，**不要恢复**。
+- **测试三层**（详见 `docs/TESTING.md`）：
+  | 层 | 命令 | 改世界 | 重启 |
+  | --- | --- | --- | --- |
+  | L0 | `test-brain` / `test-astar` / `run-all` / `check-linkage` | 否 | 否 |
+  | L1 | `e2e --quick`（testserver）或 `--quick --no-restart --yes --dir P:\MCS` | 否 | 可选 |
+  | L2 | `e2e`（19 场景，只 testserver；真服要 `--allow-world-changes --yes`） | 是 | 是 |
+- 真服任何 e2e 都要 `--yes`；先看计划：`e2e --dry-run --quick --dir P:\MCS --yes`。
+- 世界快照：`node tools/world-restore.mjs --list` / `--restore <名> --dir P:\MCS --yes`。
+- 四根柱子与颗粒度约定见 `docs/ALIGNMENT.md`；"碎碎念"原始笔记在 `.data/notes/`（本地，不进仓库）。
 
 ## 这个项目是什么
 

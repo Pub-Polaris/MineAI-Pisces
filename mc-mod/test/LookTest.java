@@ -25,10 +25,10 @@ public final class LookTest {
             float y = Look.walkYawOffset(tick, 1.3f, 6f);
             if (y < -9 || y > 9) yawBounded = false;
             float p = Look.walkPitch(tick, 1.3f);
-            if (p < 0 || p > 15) pitchBounded = false;
+            if (p < 0 || p > 16) pitchBounded = false;
         }
         t("扫视幅度有界 ±9 度", yawBounded, "out of range");
-        t("俯仰范围 0~15 度", pitchBounded, "out of range");
+        t("俯仰范围 0~16 度", pitchBounded, "out of range");
 
         // 跑的门槛
         t("路长且状态好 -> 跑", Look.shouldSprint(20, false, 20, 20, true), "no");

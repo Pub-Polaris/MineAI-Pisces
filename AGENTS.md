@@ -45,7 +45,10 @@ bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs
 | `node tools/deploy-mod.mjs [--target P:\MCS]` | 部署（清旧版、断言唯一） |
 | `node tools/setup-testserver.mjs [--dir ...]` | 装 headless NeoForge 测试服（幂等） |
 | `node tools/testserver.mjs start\|stop\|status\|console\|reset [--dir ...]` | 启停/RCON（PID 文件，绝不批量杀 javaw） |
-| `node tools/e2e.mjs [--dir P:\MCS] [--scenario ...] [--keep]` | 一条命令验证（19 场景） |
+| `node tools/e2e.mjs --quick` | L1 安全回归（8 场景，不改世界；默认 testserver） |
+| `node tools/e2e.mjs` | L2 全量（19 场景，会改世界；testserver） |
+| `node tools/e2e.mjs --quick --no-restart --yes --dir P:\MCS` | 对运行中的真服发安全集（不重启） |
+| `node tools/world-restore.mjs --list / --restore ...` | 世界快照列表/回滚（L2 前自动快照） |
 | `node tools/test-mcp.mjs [--url ...]` | MCP 冒烟（initialize/tools/list/status/say） |
 | `node tools/mc-hle-score.mjs --all` | MC-HLE 档位统计（像人率/可行率/0 档） |
 | `node tools/look-stats.mjs` | 统计真人视线采集（`%TEMP%\\dshmc-look.jsonl`） |
@@ -59,7 +62,9 @@ node tools/test-astar.mjs      # A*（含预算回归）
 node tools/test-brain.mjs      # 决策纯函数
 node tests/run-all.mjs         # 插件侧 6 套（LEGACY 代码的测试，仍作为回归）
 node tools/check-linkage.mjs   # 联动 8 项（版本/配置键/词汇/动作契约/字段/import/SELFTEST/端口）
-node tools/e2e.mjs --dir P:\MCS   # 真机 19 场景（含 smelt/chest/place/store/memory/lowhp-eat/bridge/run/freelook/motives/trace）
+node tools/e2e.mjs --quick                         # L1 安全集（不改世界）
+node tools/e2e.mjs                                # L2 全量（会改世界，只 testserver）
+node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 ```
 
 ## 坑（全部实测，按主题）
@@ -109,6 +114,14 @@ node tools/e2e.mjs --dir P:\MCS   # 真机 19 场景（含 smelt/chest/place/sto
 - **目标承诺**：`behavior.minCommitMs`（默认 4000）；承诺期内不换目标，rule 前缀 `commit:`。
 - **MCP server**：`POST /mcp`（initialize/tools/list/tools/call：status/say/goto/stop/memory/chest_list）；
   `goto` 只是给目标，脑仍会按自己目标做事（要接管先 `/dshmc brain off`）。
+- **e2e 分层**：`--quick`=安全集（不改世界）；全量=改世界+重启，只在 `.data/testserver`。
+  真服任何 e2e 都要 `--yes`；全量还要 `--allow-world-changes`；快照在**停服之后**做，回滚用 `world-restore`。
+  快照按 `server.properties` 的 `level-name`（测试服是 `testworld`，不是 `world`）。
+- **测试服必须和平**：mob 会把自检打断（史莱姆打死她 → 13 场景全红）。properties 里
+  `difficulty=peaceful` + e2e 启动后再发一次 `difficulty peaceful` / `gamerule doMobSpawning false`。
+- **删了 motives.json/memory.json 后必须清内存**：`MotiveStore.load()` / `Memory.load()` 里
+  "文件不存在就 return" 会把旧执念/记忆留在内存（真实服上出现"同一目标失败 415 次"就是这个）。
+- **动机覆盖会绕过失败退避**（未修）：`motive:obsession` 每 500ms 重选，`fail()` 退避无效。
 - **A* 预算按距离给**：默认 12ms；远处 GOTO（>20 格）给 30ms、否则 15ms，否则整夜 no-path。
   GOTO 连续失败 3 次要**先走开 10 格再重试**（24 格的大目标在卡住处更搜不到）。
 
@@ -159,7 +172,9 @@ node tools/e2e.mjs --dir P:\MCS   # 真机 19 场景（含 smelt/chest/place/sto
 | `docs/KNOWLEDGE.md` | 三类知识、L2 叫醒协议、`basis` |
 | `docs/EVAL.md` | MC-HLE：专家情境题 + 盲评 |
 | `docs/TRACE.md` | 策略语料 schema（待实现） |
-| `docs/ARCHITECTURE.md` / `TESTING.md` / `TESTSERVER.md` / `PROTOCOL.md` | 架构 / 测试矩阵 / 测试服 / 契约 |
+| `docs/ARCHITECTURE.md` / `TESTING.md` / `TESTSERVER.md` / `PROTOCOL.md` | 架构 / 测试矩阵（三层）/ 测试服 / 契约 |
+| `docs/ALIGNMENT.md` | 四根柱子（地基/理解/学习/陪伴）+ HID 映射 + 颗粒度约定 |
+| `docs/DSH/测试分层_261129.md` | 三层测试/世界快照/状态泄漏修复 |
 | `docs/DSH/*_YYMMDD.md` | 每轮排查与思路记录 |
 | `HANDOFF.md` | 交接 |
 

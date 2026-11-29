@@ -1,0 +1,33 @@
+feat(test): three-tier e2e, world snapshots, and fix state leaks from selftests
+
+Testing tiers (daily play must not run the full suite):
+- L0 offline gates; L1 e2e --quick (walk/astar/nofreeze/trace/run/freelook/
+  motives/memory; no world changes); L2 full 19 scenarios only on .data.
+- New flags: --dry-run, --no-restart (RCON against a running server), --yes
+  (mandatory for any non-.data server), --keep-backups N; real-server full runs
+  also need --allow-world-changes. Refusals exit 2 before touching anything.
+- Snapshot now happens after stop, uses server.properties level-name (the test
+  server world is "testworld", not "world"), keeps meta.json, prunes to N.
+- tools/world-restore.mjs: --list and --restore <name> --dir <dir> --yes
+  (stops server, keeps the old world as <level>.pre-restore-<ts>, copies the
+  snapshot, restarts).
+- Test server is now peaceful (properties + RCON each run): slimes were killing
+  her mid-selftest and turning 13 scenarios red.
+
+State-leak fixes found while validating:
+- MotiveStore.load()/Memory.load() returned early when the JSON file was absent
+  without clearing memory; selftest restore (delete + reload) therefore left an
+  obsession in RAM -> the live server retried gather_stone 415 times. Both now
+  clear their lists when the file is missing.
+- Recorded (not fixed yet): motive overrides bypass fail() backoff, so an
+  obsession keeps re-selecting every 500ms.
+
+Docs: docs/DSH/测试分层_261129.md, docs/TESTING.md rewritten into the three
+tiers, ALIGNMENT.md (four pillars + granularity), docs/DSH/跑与视线 etc.,
+AGENTS/TESTSERVER/HANDOFF and the docs index updated. Local musings note kept
+in .data/notes (not committed).
+
+Verified: L0 all green; L1 testserver 8/8; L1 against running MCS with
+--no-restart 8/8 (server was NOT restarted); L2 testserver 19/19 with a
+snapshot created and world-restore --list showing testworld/6.9MB; safety
+guards exit 2 as intended; MCS redeployed (0.44.0) and Sakura online.

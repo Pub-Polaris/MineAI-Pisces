@@ -85,6 +85,8 @@ public final class SelfTest {
     private static long savedDayTime = 0;
     /** smelt 场景：开烧前背包里的目标物数量 */
     private static int smeltBefore = 0;
+    /** 假玩家死亡后的复活等待窗口（ms）：避免 respawn 场景把后续场景全部判死 */
+    private static long reviveGraceUntil = 0;
     /** bridge 场景：岩浆壕沟与清理 */
     private static BlockPos bridgeSpot = null;
     private static int bridgeLavaCells = 0;
@@ -153,12 +155,22 @@ public final class SelfTest {
 
         ServerPlayer p = FakePlayer.current();
         if (p == null || p.isRemoved()) {
+            long nowMs2 = System.currentTimeMillis();
+            // respawn/打死她的场景之后会有一小段"尸体已移除、BrainRunner 还没复活"的窗口。
+            // 直接判全部失败会把 13 个场景一起打红（实测 L2 就栽在这）；给复活留 8 秒。
+            if (reviveGraceUntil == 0) {
+                reviveGraceUntil = nowMs2 + 8000;
+                Log.info("[SELFTEST] 假玩家暂时不在（等复活，最多 8s）");
+            }
+            if (nowMs2 < reviveGraceUntil) return;
+            reviveGraceUntil = 0;
             // 假玩家没了就整体失败，别卡死
             if (current != null) report(current, false, "reason=no-fake-player");
             while (!QUEUE.isEmpty()) report(QUEUE.poll(), false, "reason=no-fake-player");
             finish();
             return;
         }
+        reviveGraceUntil = 0;
         // 自检期间一直让路
         com.dshmc.brain.BrainRunner.yieldToManual(30);
 

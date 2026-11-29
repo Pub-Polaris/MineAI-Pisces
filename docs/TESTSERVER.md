@@ -88,3 +88,10 @@ Java/容器 + SSH（交互式密码，`skill nas-facts`），这一项留给用�
 - 专用服没有窗口，`tools/stop-client.mjs`（按窗口标题白名单）不会认它。
 - 超平坦世界没有树；`pickup` 场景自己放方块，不依赖地形。
 - `server.properties` 里 `max-tick-time=-1`，否则一次长 tick 会被 watchdog 判死。
+---
+
+## 和平难度（2026-11-29 起）
+
+测试服固定跑 `difficulty=peaceful` + `spawn-monsters=false`：史莱姆等 mob 会把自检打断
+（曾把 L2 的 13 个场景一起打红）。`tools/e2e.mjs` 启动测试服后还会再发一次
+`difficulty peaceful` 与 `gamerule doMobSpawning false`，防止 properties 被重置。

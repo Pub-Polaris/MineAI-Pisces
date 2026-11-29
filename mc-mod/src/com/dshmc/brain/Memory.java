@@ -67,7 +67,12 @@ public final class Memory {
         synchronized (LOCK) {
             if (loaded) return;
             loaded = true;
-            if (!Files.exists(file())) return;
+            if (!Files.exists(file())) {
+                deaths.clear();
+                containers.clear();
+                resources.clear();
+                return;
+            }
             try {
                 JsonObject o = JsonParser.parseString(Files.readString(file(), StandardCharsets.UTF_8))
                         .getAsJsonObject();

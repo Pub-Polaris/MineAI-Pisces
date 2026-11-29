@@ -1,19 +1,32 @@
 /**
- * e2e.mjs — 一条命令跑完"构建 → 部署到测试服 → 重启 → 自检 → 判定"。
+ * e2e.mjs — 一条命令跑完"构建 → 部署 → 重启 → 自检 → 判定"。
  *
- * 替代原来的验证方式：开客户端（~60s 加载）→ 等她自己走到树边（几分钟）→ 人 grep 日志。
- * 现在：headless 专用服 + `/dshmc selftest`，一轮十几秒到一分钟。
+ * 测试分三层（详见 docs/TESTING.md）：
+ *   L0 离线门禁：test-brain / test-astar / run-all / check-linkage（几秒，改完必跑）
+ *   L1 安全回归：--quick（不改世界、不重启可选）← 日常用这个
+ *   L2 全量：会改世界（放箱/岩浆壕沟/挖块/塞物品）← 只在 .data/testserver 跑
  *
  * 用法：
- *   node tools/e2e.mjs                                  # 默认跑全部场景（.data/testserver）
+ *   node tools/e2e.mjs --quick                          # 安全集，默认目标 .data/testserver
+ *   node tools/e2e.mjs --quick --no-restart --yes       # 对运行中的服发 selftest（不重启）
+ *   node tools/e2e.mjs --dry-run --quick --dir P:\MCS   # 只打印计划，不碰服务器
+ *   node tools/e2e.mjs                                  # 全量（会先停服、备份 world、再跑）
  *   node tools/e2e.mjs --scenario pickup,walk           # 只跑指定场景
  *   node tools/e2e.mjs --no-build --keep                # 用现有 jar / 跑完不停服
- *   node tools/e2e.mjs --dir P:\MCS                     # 直接跑在用户的 MCS 服务器里
+ *   node tools/e2e.mjs --dir P:\MCS --quick --yes        # 真服只跑安全集（仍需 --yes）
+ *   node tools/e2e.mjs --dir P:\MCS --allow-world-changes --yes  # 真服全量（自动快照）
+ *
+ * 世界稳定性规则：
+ *   · 默认目标就是 .data/testserver，日常不要指向 P:\MCS；
+ *   · 非 .data 服务器上**任何操作都要 --yes**（防止误停服）；
+ *   · 非 .data 服务器上跑"会改世界"的场景还要 --allow-world-changes；
+ *   · 全量跑之前**先停服、再快照** <dir>/world → .data/world-backups/（保留最近 N 份）；
+ *   · 回滚用 node tools/world-restore.mjs --list / --restore <name> --dir <dir> --yes。
  *
  * 前置：目标服务器必须已经装好 NeoForge（run.bat + win_args.txt）并且开了 RCON。
  * 安装/配置见 docs/TESTSERVER.md。
  *
- * 退出码：0 = 全部 PASS；1 = 有 FAIL / 超时 / 环境失败。
+ * 退出码：0 = 全部 PASS；1 = 有 FAIL / 超时 / 环境失败；2 = 用法/安全检查拒绝。
  */
 
 import { spawnSync } from 'node:child_process'
@@ -26,6 +39,9 @@ const ROOT = path.join(HERE, '..')
 const NODE = process.execPath
 
 const ALL = 'pickup,walk,astar-budget,nofreeze,craft-chain,flee,respawn,explore,motives,trace,smelt,chest,place,store,memory,lowhp-eat,bridge,run,freelook'
+/** 不改世界的场景（只走路/只读文件，或改完会还原）：日常回归用这一组 */
+const QUICK = 'walk,astar-budget,nofreeze,trace,run,freelook,motives,memory'
+const QUICK_SET = new Set(QUICK.split(','))
 
 function arg(name, fallback) {
   const i = process.argv.indexOf('--' + name)
@@ -34,14 +50,72 @@ function arg(name, fallback) {
   return v && !v.startsWith('--') ? v : true
 }
 
-const SCENARIO = String(arg('scenario', ALL))
+const SCENARIO = String(arg('scenario', arg('quick', false) ? QUICK : ALL))
+const ALLOW_WORLD = Boolean(arg('allow-world-changes', false))
 const DIR = path.resolve(String(arg('dir', path.join(ROOT, '.data', 'testserver'))))
 const TIMEOUT_MS = Number(arg('timeout', 180)) * 1000
 const NO_BUILD = Boolean(arg('no-build', false))
 const KEEP = Boolean(arg('keep', false))
+const DRY_RUN = Boolean(arg('dry-run', false))
+const NO_RESTART = Boolean(arg('no-restart', false))
+const YES = Boolean(arg('yes', false))
+const KEEP_BACKUPS = Math.max(1, Number(arg('keep-backups', 5)) || 5)
 const CONSOLE_LOG = path.join(DIR, 'logs', 'console.log')
+const IS_TEST_DIR = DIR.includes(path.sep + '.data' + path.sep)
+const MUTATING = SCENARIO.split(',').filter((s) => s && !QUICK_SET.has(s))
+const MODE = MUTATING.length > 0 ? '全量·会改世界' : '安全集·不改世界'
+
+/* 安全闸 1：非 .data 服务器任何操作都要显式 --yes（防止误停用户的服） */
+if (!IS_TEST_DIR && !YES) {
+  console.error('[e2e] 目标不是 .data 测试服：' + DIR)
+  console.error('      真服操作必须加 --yes（避免误停服）；日常只跑安全集：--quick --yes')
+  console.error('      先看计划不动作：--dry-run --quick --yes')
+  process.exit(2)
+}
+
+/* 安全闸 2：非 .data 服务器上不允许"会改世界"的场景，除非显式 --allow-world-changes */
+if (MUTATING.length > 0 && !IS_TEST_DIR && !ALLOW_WORLD) {
+  console.error('[e2e] 拒绝在真实服务器上跑会改世界的场景：' + MUTATING.join(','))
+  console.error('      只跑安全集：--quick --yes')
+  console.error('      确实要在真服全量：--allow-world-changes --yes（会先停服并自动备份 world/）')
+  process.exit(2)
+}
 
 const log = (...a) => console.log('[e2e]', ...a)
+
+/** 从 server.properties 读 level-name（测试服默认叫 testworld，不是 world！） */
+function levelNames(dir) {
+  let base = 'world'
+  try {
+    const props = fs.readFileSync(path.join(dir, 'server.properties'), 'utf8')
+    for (const line of props.split(/\r?\n/)) {
+      if (line.startsWith('level-name=')) base = line.slice('level-name='.length).trim() || 'world'
+    }
+  } catch { /* 没有 properties 就用 world */ }
+  const names = [base, base + '_nether', base + '_the_end']
+    .filter((n) => fs.existsSync(path.join(dir, n)))
+  return names.length ? names : [base]
+}
+
+/** 全量测试前给世界做快照（level-name 对应的世界目录），保留最近 N 份。调用前必须已停服。 */
+function backupWorld(dir) {
+  const names = levelNames(dir).filter((n) => fs.existsSync(path.join(dir, n)))
+  if (names.length === 0) return null
+  const base = path.join(ROOT, '.data', 'world-backups')
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+  const dest = path.join(base, path.basename(dir) + '-' + stamp)
+  fs.mkdirSync(dest, { recursive: true })
+  for (const n of names) fs.cpSync(path.join(dir, n), path.join(dest, n), { recursive: true })
+  fs.writeFileSync(path.join(dest, 'meta.json'),
+    JSON.stringify({ source: dir, levels: names, at: new Date().toISOString() }, null, 2), 'utf8')
+  const all = fs.readdirSync(base)
+    .filter((n) => n.startsWith(path.basename(dir) + '-'))
+    .sort()
+  for (const old of all.slice(0, Math.max(0, all.length - KEEP_BACKUPS))) {
+    fs.rmSync(path.join(base, old), { recursive: true, force: true })
+  }
+  return dest
+}
 
 function run(script, args, opts = {}) {
   const r = spawnSync(NODE, [path.join(HERE, script), ...args], {
@@ -60,46 +134,16 @@ function saveFailure(tag, text) {
   return dir
 }
 
-function main() {
-  /* 0. 先停服：运行中的 JVM 会持有 mods 里的 jar（Windows/SMB 上删除/覆盖会 EPERM） */
-  log('停止现有服务器（如果开着）…')
-  run('testserver.mjs', ['stop', '--dir', DIR])
-
-  /* 1. 构建 + 部署（只碰 <dir>/mods，不重写服务器配置） */
-  if (!NO_BUILD) {
-    log('构建 mod …')
-    const b = run('build-mod.mjs', ['mc-mod'])
-    if (b.code !== 0) {
-      console.error(b.out)
-      process.exit(1)
-    }
-  }
-  log('部署到 ' + DIR + '\\mods …')
-  const s = run('deploy-mod.mjs', ['--no-build', '--target', DIR])
-  if (s.code !== 0) {
-    console.error(s.out)
-    process.exit(1)
-  }
-
-  /* 2. 启动（确保新 jar 生效） */
-  log('启动服务器 …')
-  const st = run('testserver.mjs', ['start', '--dir', DIR], { timeout: 180000 })
-  if (st.code !== 0) {
-    console.error(st.out)
-    process.exit(1)
-  }
-
-  /* 3. 发自检指令 */
+/** 发 selftest 并等 [SELFTEST] DONE；返回 { text, done } */
+function triggerAndWait() {
   log('触发自检：' + SCENARIO)
   const c = run('testserver.mjs', ['console', '--dir', DIR, `dshmc selftest ${SCENARIO}`])
   if (c.code !== 0) {
     console.error(c.out)
-    run('testserver.mjs', ['stop', '--dir', DIR])
-    process.exit(1)
+    return { text: c.out, done: false, rc: 1 }
   }
 
-  /* 4. 等 [SELFTEST] DONE
-   * 🔴 不能用"触发时的文件长度"当偏移：服务器重启/日志被截断后长度会倒退，
+  /* 🔴 不能用"触发时的文件长度"当偏移：服务器重启/日志被截断后长度会倒退，
    *    切片会从中间开始，只看到最后几行（实测第一次就这么漏了 3 个 PASS）。
    *    改成：从最后一次 "[SELFTEST] 开始" 开始切。 */
   const t0 = Date.now()
@@ -117,32 +161,120 @@ function main() {
     }
     spawnSync('powershell.exe', ['-NoProfile', '-Command', 'Start-Sleep -Milliseconds 1000'], { windowsHide: true })
   }
+  return { text, done, rc: 0 }
+}
 
-  /* 5. 解析 */
+function parse(text) {
   const lines = text.split(/\r?\n/).filter((l) => l.includes('[SELFTEST]'))
   const pass = lines.filter((l) => /\[SELFTEST\] \S+ PASS/.test(l))
   const fail = lines.filter((l) => /\[SELFTEST\] \S+ FAIL/.test(l))
   for (const l of lines) console.log('  ' + l.replace(/^.*\[SELFTEST\]/, '[SELFTEST]'))
+  return { pass, fail }
+}
 
-  if (!done) {
-    const dir = saveFailure('timeout', text)
+function main() {
+  const needsBackup = MUTATING.length > 0 && !NO_RESTART
+
+  if (DRY_RUN) {
+    log('[dry-run] 目标=' + DIR)
+    log('[dry-run] 模式=' + MODE + ' 场景=' + SCENARIO)
+    log('[dry-run] 停服/构建/部署/启动=' + (NO_RESTART ? '否（--no-restart）' : '是'))
+    log('[dry-run] 世界快照=' + (needsBackup ? '是（.data/world-backups/，保留 ' + KEEP_BACKUPS + ' 份）' : '否'))
+    log('[dry-run] 跑完停服=' + (KEEP || NO_RESTART ? '否' : '是'))
+    return 0
+  }
+
+  if (NO_RESTART) {
+    log('模式=' + MODE + ' 目标=' + DIR + '（--no-restart：不重启、直接对运行中的服发 selftest）')
+    const r = triggerAndWait()
+    const { pass, fail } = parse(r.text)
+    if (!r.done) {
+      const dir = saveFailure('timeout', r.text)
+      console.error(`[e2e] ❌ 超时：没等到 [SELFTEST] DONE（${TIMEOUT_MS / 1000}s）。日志：${dir}`)
+      return 1
+    }
+    if (fail.length > 0) {
+      const dir = saveFailure('fail', r.text)
+      console.error(`[e2e] ❌ ${fail.length} 个场景失败。日志：${dir}`)
+      return 1
+    }
+    log(`✅ 全部通过（${pass.length} 个 PASS）`)
+    return 0
+  }
+
+  log('目标=' + DIR)
+  log('模式=' + MODE + ' 场景=' + SCENARIO)
+
+  /* 0. 先停服：运行中的 JVM 会持有 mods 里的 jar（Windows/SMB 上删除/覆盖会 EPERM） */
+  log('停止现有服务器（如果开着）…')
+  run('testserver.mjs', ['stop', '--dir', DIR])
+
+  /* 0b. 停服之后再做快照，避免拷贝到写了一半的世界 */
+  if (needsBackup) {
+    const b = backupWorld(DIR)
+    log(b ? '世界快照：' + path.relative(ROOT, b) : '世界快照：跳过（没有 world/ 目录）')
+  } else {
+    log('安全集：不改世界，无需快照')
+  }
+
+  /* 1. 构建 + 部署（只碰 <dir>/mods，不重写服务器配置） */
+  if (!NO_BUILD) {
+    log('构建 mod …')
+    const b = run('build-mod.mjs', ['mc-mod'])
+    if (b.code !== 0) {
+      console.error(b.out)
+      return 1
+    }
+  }
+  log('部署到 ' + DIR + '\\mods …')
+  const s = run('deploy-mod.mjs', ['--no-build', '--target', DIR])
+  if (s.code !== 0) {
+    console.error(s.out)
+    return 1
+  }
+
+  /* 2. 启动（确保新 jar 生效） */
+  log('启动服务器 …')
+  const st = run('testserver.mjs', ['start', '--dir', DIR], { timeout: 180000 })
+  if (st.code !== 0) {
+    console.error(st.out)
+    return 1
+  }
+
+  /* 2b. 测试服统一和平难度：mob 会把自检打断（史莱姆追着打死，实测 L2 全红）。
+   *     真实服不要改这里（那是生存世界）。 */
+  if (IS_TEST_DIR) {
+    run('testserver.mjs', ['console', '--dir', DIR, 'difficulty peaceful'])
+    run('testserver.mjs', ['console', '--dir', DIR, 'gamerule doMobSpawning false'])
+  }
+
+  /* 3-4. 触发并等待 */
+  const r = triggerAndWait()
+  if (r.rc !== 0) {
+    run('testserver.mjs', ['stop', '--dir', DIR])
+    return 1
+  }
+  const { pass, fail } = parse(r.text)
+
+  if (!r.done) {
+    const dir = saveFailure('timeout', r.text)
     console.error(`[e2e] ❌ 超时：没等到 [SELFTEST] DONE（${TIMEOUT_MS / 1000}s）。日志：${dir}`)
     if (!KEEP) run('testserver.mjs', ['stop', '--dir', DIR])
-    process.exit(1)
+    return 1
   }
   if (!KEEP) run('testserver.mjs', ['stop', '--dir', DIR])
 
   if (fail.length > 0) {
-    const dir = saveFailure('fail', text)
+    const dir = saveFailure('fail', r.text)
     console.error(`[e2e] ❌ ${fail.length} 个场景失败。日志：${dir}`)
-    process.exit(1)
+    return 1
   }
   log(`✅ 全部通过（${pass.length} 个 PASS）`)
-  process.exit(0)
+  return 0
 }
 
 try {
-  main()
+  process.exit(main())
 } catch (e) {
   console.error('[e2e] ❌', e.message || e)
   process.exit(1)

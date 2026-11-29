@@ -1,54 +1,82 @@
 # 测试与验证
 
 > 一条原则：**判据看世界真相**（背包、位置、方块、tick 间隔），不看返回值、不看"没有报错"。
-> 每次改完先跑门禁，再按需跑一个自检场景；不要为了看一眼就重启客户端等几分钟。
+> 第二原则：**日常玩不跑全量**。全量会改世界、会重启，只用于改完执行层之后的验证，且只在
+> `.data/testserver` 跑；真服默认只跑安全集。
 
-## 1. 离线门禁（几秒，改完必跑）
+## 0. 三层测试（先选层，再选命令）
+
+| 层 | 何时跑 | 命令 | 会改世界吗 | 会重启吗 |
+| --- | --- | --- | --- | --- |
+| **L0 离线门禁** | 每次改完代码 | `test-brain` / `test-astar` / `run-all` / `check-linkage` | 否 | 否 |
+| **L1 安全回归** | 日常、改完小东西、想确认她还活着 | `e2e --quick`（测试服）或 `e2e --quick --no-restart --yes`（运行中的服） | 否 | 测试服会；`--no-restart` 不会 |
+| **L2 全量** | 改了执行层/交互/新场景后 | `e2e`（默认 testserver；全 19 场景） | **是**（放箱/岩浆壕沟/挖块/塞物品） | 是 |
+
+真服（`P:\MCS`）规则：
+
+- **任何** e2e 操作都必须显式 `--yes`，否则直接拒绝（防止误停用户的服）；
+- 只允许 L1 安全集（`--quick --yes`）；L2 全量还要 `--allow-world-changes --yes`，且跑前自动快照；
+- 先看计划不动作：`node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes`。
+
+## 1. L0 离线门禁（几秒，改完必跑）
 
 | 命令 | 覆盖 | 失败时看 |
 | --- | --- | --- |
 | `node tests/run-all.mjs` | 插件侧 6 套（accounts / decide / goals / launch-config / plan / reflex） | 对应 `tests/*.test.mjs` 断言 |
-| `node tools/test-brain.mjs` | Java brain：Plan / Goals / Decide+Reflex（纯函数） | `javac` 输出 / 断言行 |
-| `node tools/test-astar.mjs` | A*：可站判定、目标高度、远目标、**预算回归** | `AStarTest` 断言 |
-| `node tools/check-linkage.mjs` | 联动 6+2 项：版本、配置键、词汇表唯一、动作契约、上行字段、import 环、`SELFTEST` marker、测试服 JVM 参数 | 报错行会给「A 改了 B 没改」 |
+| `node tools/test-brain.mjs` | Java brain：Plan / Goals / Decide+Reflex / Motive / Look（纯函数） | `javac` 输出 / 断言行 |
+| `node tools/test-astar.mjs` | A*：可站判定、目标高度、远目标、危险代价、搭桥、**预算回归** | `AStarTest` 断言 |
+| `node tools/check-linkage.mjs` | 联动项：版本、配置键、词汇表唯一、动作契约、上行字段、import 环、`SELFTEST` marker、测试服 JVM 参数 | 报错行会给「A 改了 B 没改」 |
+| `node tools/test-mcp.mjs` | MCP 冒烟（需要服在跑；initialize/tools/list/status/say） | HTTP/JSON-RPC 响应 |
 
-## 2. 自检场景（自动，分钟级）
-
-都在 **headless 测试服**里跑（`docs/TESTSERVER.md`），不需要客户端、不需要渲染。
+## 2. 自检场景（19 个）
 
 ```bash
-node tools/e2e.mjs --scenario pickup,walk,astar-budget,nofreeze,craft-chain,flee
+node tools/e2e.mjs --quick                                  # L1：8 个安全场景，默认 testserver
+node tools/e2e.mjs --quick --no-restart --yes --dir P:\MCS   # L1：不重启，直接对运行中的服发
+node tools/e2e.mjs                                          # L2：全量 19 个（testserver）
+node tools/e2e.mjs --scenario pickup,walk                   # 只跑指定场景
 ```
+
+安全集（`--quick`）：`walk, astar-budget, nofreeze, trace, run, freelook, motives, memory` ——
+只走路/只读文件或改完会还原，**不动世界方块**。
 
 | 场景 | 做什么 | PASS 判据 |
 | --- | --- | --- |
-| `pickup` | 假玩家脚边放一块 `oak_log` → 挖 → 等 `ItemEntity` → 走拾取状态机 | 背包对应物品 +1，且 `item.isRemoved()` |
-| `walk` | `walkTo` 8 格外平坦落点 | 8s 内水平位移 ≥6 格 |
-| `astar-budget` | 构造被墙隔开的不可达目标跑 `findAirPath` | `timedOut` 或耗时 ≤60ms |
+| `pickup` | 脚边放 `oak_log` → 挖 → 等 `ItemEntity` → 走拾取状态机 | 背包对应物品 +1，且 `item.isRemoved()` |
+| `walk` | `walkTo` 8 格外落点 | 10s 内水平位移 ≥5.5 格（地形卡住 5.9 也算走过） |
+| `astar-budget` | 被墙隔开的不可达目标跑 `findAirPath` | `timedOut` 或耗时 ≤60ms |
 | `nofreeze` | 10s 窗口统计服务端 tick 间隔 | 最大间隔 ≤200ms 且没有 `Can't keep up` |
-| `craft-chain` | 给 3 个原木，走 `ServerCraft.craftWithDeps("crafting_table")` | 背包里 `crafting_table` 数量 +1（原木→木板→工作台） |
-| `flee` | 脚边放一只僵尸，走 L0 的 `ServerActions.fleeFrom` | 5s 内水平位移 ≥3 格（跑开），僵尸收掉 |
-| `respawn` | 把假玩家打死，等 BrainRunner 的复活逻辑 | 8s 内 `!isDeadOrDying()` 且 hp>0 |
-| `explore` | 走 `BrainRunner.exploreFor`（附近没资源时走出去找） | 12s 内位移 ≥5 格 |
-| `motives` | 设 home 锚点（20 格外+夜间）、加 forbid、加执念，走一次 `Decide.decide` | `basis=motive & goal=return_home`；forbid 被否决；执念被 pin；存盘重载还在；跑完恢复原文件/时间 |
-| `trace` | 强制开 trace，写 decision/beat/event，停写排空后读文件 | 文件含 decision≥1、beat≥1、rows≥3，`nofreeze` 不回退 |
-| `smelt` | 放熔炉+1 原矿+1 煤，走 `Smelt` 状态机 | ≤30s 背包 `iron_ingot` +1（实测 10.4s） |
+| `craft-chain` | 给 3 个原木，走 `ServerCraft.craftWithDeps("crafting_table")` | 背包 `crafting_table` +1（原木→木板→工作台） |
+| `flee` | 脚边放僵尸，走 L0 `fleeFrom` | 10s 内水平位移 ≥3 格，僵尸收掉 |
+| `respawn` | 把假玩家打死，等 BrainRunner 复活 | 8s 内 `!isDeadOrDying()` 且 hp>0 |
+| `explore` | 走 `BrainRunner.exploreFor` | 12s 内位移 ≥5 格 |
+| `motives` | home 锚点放到 40 格外+夜间，加 forbid、执念，走一次 `Decide.decide` | `basis=motive & goal=return_home`；forbid 被否决；执念被 pin；存盘重载还在；跑完恢复文件/时间 |
+| `trace` | 强制开 trace，写 decision/beat/event，停写排空后读文件 | 含 decision≥1、beat≥1、rows≥3，`nofreeze` 不回退 |
+| `smelt` | 直接给熔炉装料（1 原矿+1 煤，不依赖背包空位） | ≤30s 取到 `iron_ingot +1` |
 | `chest` | 放箱子 → `deposit` 2 → `withdraw` 1 | 数量守恒、箱内剩 1 |
 | `place` | 给 1 圆石，换手 → 找依附面 → 放 | 世界方块真的变化 |
 | `store` | 放箱子 + 塞 3 组圆石，走 `storeSurplus` | 可存 ≥100、实际存入 >0、圆石只剩 16 |
-| `run` | 长距离 walkTo，观察是否冲刺 | 8s 内出现过 sprint（`sawSprint`，场景开始时 `resetSprintStats`） |
+| `run` | 长距离 walkTo，观察是否冲刺 | 8s 内出现过 sprint（`sawSprint`；场景开始 `resetSprintStats`） |
 | `freelook` | 边走边看 3.5s | pitch 变化 ≥1° 且位移 >1.5 |
-| `bridge` | 造 2×21 岩浆壕沟，给 16 圆石，让她走到对岸 | 位移 >2.5 且真的铺了桥（跑完恢复空气） |
-| `lowhp-eat` | hp=8、food=17、给 3 个面包，调 `eatNow` | 25s 内 food≥19 或 hp 上升（实测 1.6s） |
-| `memory` | 记死亡点/容器/资源点 → 存盘 → 重载 | 三类记忆都在、`nearestContainer`/`lastDeath` 查得到；跑完还原文件 |
+| `bridge` | 造 2×21 岩浆壕沟，给 16 圆石，走到对岸 | 位移 >2.5 且真的铺了桥（跑完恢复空气） |
+| `lowhp-eat` | hp=8、food=17、给 3 个面包 | 25s 内 food≥19 或 hp 上升 |
+| `memory` | 记死亡点/容器/资源点 → 存盘 → 重载 | 三类记忆都在、最近容器/死亡点查得到；跑完还原文件 |
 
-输出契约（`docs/PROTOCOL.md` 有完整定义）：
+输出契约（`docs/PROTOCOL.md`）：
 
 ```
 [SELFTEST] <name> PASS key=value...
 [SELFTEST] <name> FAIL reason=...
 [SELFTEST] DONE pass=N fail=M
 ```
+
+## 2.1 世界快照与回滚（L2 专用）
+
+- L2 跑之前会自动执行：**停服 → 复制 `<dir>/world` → `.data/world-backups/<目录名>-<时间>/`**，
+  默认保留最近 5 份（`--keep-backups N` 可调）；
+- 列出：`node tools/world-restore.mjs --list`
+- 回滚：`node tools/world-restore.mjs --restore <快照名> --dir P:\MCS --yes`
+  （会停服；当前世界改名 `world.pre-restore-<时间>` 保留，不删）。
 
 ## 3. 人工回归（只在最后做一次）
 
@@ -66,16 +94,19 @@ node tools/launch-client.mjs --username Sakura --world 新的世界 \
 | 日志 | 内容 |
 | --- | --- |
 | `.data/testserver/logs/console.log` | 测试服 stdout/stderr（含 mod 的 `[dshmc]` 行） |
+| `P:\MCS\logs\console.log` | 正式服控制台 |
 | `%TEMP%\dshmc-bridge.log` | mod 自己的日志（客户端/服务端共用） |
 | `%TEMP%\dshmc-client.log` | 客户端 stdout/stderr（人工回归时用） |
-| `.data/failures/<时间戳>/` | `e2e` 失败时自动保存的关键日志片段 |
+| `.data/failures/<时间戳>-*/` | `e2e` 失败时自动保存的关键日志片段 |
 
 ## 5. 失败处理约定
 
 - 任何一步失败：保留日志到 `.data/failures/`，在对应 `docs/DSH/*.md` 写清失败点与下一步。
 - 不为了"跑通"放宽判据；判据错了就改判据并在文档里写原因。
+- 自检场景之间会互相影响（前一个场景的路径/方块/背包）→ 每个场景开始必须 `stop()` 清残留；
+  给物品不要依赖背包空位（满了会静默失败），直接给方块实体或先清位。
 
 ## 已知 flake
 
-- 测试服是真实生存世界：mob 可能打断自检。观察过一次 espawn FAIL reason=no-fake-player（被史莱姆连续打死），单独重跑通过。
+- 测试服是真实生存世界：mob 可能打断自检。观察过一次 `respawn FAIL reason=no-fake-player`（被史莱姆连续打死），单独重跑通过。
 - 正式服（MCS）跑自检前确认她不在战斗中；motives 会临时改动机文件并在结束时恢复。

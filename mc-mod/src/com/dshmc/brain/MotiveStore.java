@@ -62,7 +62,13 @@ public final class MotiveStore {
             if (loaded) return;
             loaded = true;
             Path f = file();
-            if (!Files.exists(f)) return;
+            if (!Files.exists(f)) {
+                // 文件不在 = 空动机；必须清内存，否则 delete+reload 会把旧执念留在内存里
+                anchors.clear();
+                codes.clear();
+                obsessions.clear();
+                return;
+            }
             try {
                 String text = Files.readString(f, StandardCharsets.UTF_8);
                 JsonObject o = JsonParser.parseString(text).getAsJsonObject();

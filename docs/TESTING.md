@@ -65,3 +65,8 @@ node tools/launch-client.mjs --username Sakura --world 新的世界 \
 
 - 任何一步失败：保留日志到 `.data/failures/`，在对应 `docs/DSH/*.md` 写清失败点与下一步。
 - 不为了"跑通"放宽判据；判据错了就改判据并在文档里写原因。
+
+## 已知 flake
+
+- 测试服是真实生存世界：mob 可能打断自检。观察过一次 espawn FAIL reason=no-fake-player（被史莱姆连续打死），单独重跑通过。
+- 正式服（MCS）跑自检前确认她不在战斗中；motives 会临时改动机文件并在结束时恢复。

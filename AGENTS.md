@@ -84,6 +84,9 @@ node tools/e2e.mjs --dir P:\MCS   # 真机 10 场景（+motives/trace）
   只加字段会出现「配置文件写着 true、代码里永远默认 false」（trace 就这么白跑过一轮）。
 - 语料开关：`config.debug.trace=true`（或 `-Ddshmc.trace=true`），落盘
   `<gameDir>/dshmc/trace/<world>/*.jsonl`；动机落盘 `<gameDir>/dshmc/motives.json`。
+- **自检会抢 Trace 单例**：`Trace.forceForTest()` 把 writer 指向 `trace/selftest`，
+  `clearForTest()` 必须**还原生产目录并重启 writer**；否则在正式服跑一次 e2e，正式语料就永久停写
+  （日志一切正常、只是没有新行 —— 实测抓到过一次）。
 
 ### 热更 / 结构变更
 

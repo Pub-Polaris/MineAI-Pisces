@@ -47,6 +47,9 @@ public final class Trace {
     private static volatile String fileStem = "trace";
     private static volatile MinecraftServer server = null;
     private static volatile Thread writer = null;
+    /** 自检临时接管时的原状态（生产 trace 的目录），跑完要还原 */
+    private static volatile Path savedDir = null;
+    private static volatile boolean savedForced = false;
 
     private Trace() {}
 
@@ -86,19 +89,31 @@ public final class Trace {
         }
     }
 
-    /** 自检用：强制开启并写入指定目录 */
+    /** 自检用：强制开启并写入指定目录（会暂存生产目录，clearForTest 时还原） */
     public static void forceForTest(Path testDir) {
+        savedDir = dir;
+        savedForced = forced;
+        stopWriter(true);
         forced = true;
         disabledByError = false;
         dir = testDir;
         startWriter();
     }
 
-    /** 自检用：关掉并把自己写的目录留着（方便断言） */
+    /**
+     * 自检用：关掉临时目录。
+     *
+     * 🔴 必须**还原生产的 Trace**：自检和正式语料共用这个单例，以前 clearForTest 直接把
+     *    writer 停掉、dir 置空 —— 于是在 MCS 上跑一次 e2e 自检，正式语料就永久停了
+     *    （实测 13:12 之后 trace 再没写过一行，日志却一切正常）。
+     */
     public static void clearForTest() {
         stopWriter(true);
-        forced = false;
-        dir = null;
+        forced = savedForced;
+        dir = savedDir;
+        savedDir = null;
+        savedForced = false;
+        if (enabled() && dir != null) startWriter();
     }
 
     public static long rowsWritten() {

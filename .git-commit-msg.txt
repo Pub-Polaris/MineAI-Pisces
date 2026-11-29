@@ -1,0 +1,24 @@
+feat(interact): complete the interaction surface + HTTP command endpoint
+
+Every interaction now has three entries: decision action, /dshmc command, and
+HTTP POST /dshmc/server/command (executed on the server thread).
+
+server/ServerInteract.java (new):
+- say: broadcast as <Sakura> ... 
+- followNearestPlayer / come: walk to a (named) real player
+- placeFromInventory: hold the block first, scan 5x3x5 for an adjacent face,
+  try up to 12 positions (old version used the empty main hand and every
+  attempt ended air->air)
+- nearestContainer/withdraw/deposit/list: direct slot access, radius 8
+- furnacePut/furnaceTake/status: auto-fuel; smelting is ticked by the BE
+Brain actions: SMELT fills a furnace, PLACE places, FOLLOW_PLAYER follows.
+
+Commands added: say/follow/come/place/craft/eat/chest/furnace/status/trace.
+HTTP: POST /dshmc/server/command with {"cmd":"say hi"} or plain text.
+
+Smoke-tested on MCS via RCON and curl: status/say/trace status/chest list/
+furnace status/craft/place all work
+([PLACE] hand=crafting_table @231,69,89 face=up air -> crafting_table).
+
+Docs: docs/DSH/交互工具_261129.md (surface table, endpoint, pitfalls, limits),
+PROTOCOL/README/HANDOFF/README-index updated.

@@ -33,6 +33,7 @@
 | --- | --- |
 | `GET /dshmc/server/state` | 服务端权威状态快照（玩家位置/血量/饥饿/时间/事件游标） |
 | `GET /dshmc/server/events?since=N` | `seq > N` 的原生事件（chat / blockBreak / damage / join / leave） |
+| `POST /dshmc/server/command` | 触发任意 `/dshmc` 交互：body 为 `{"cmd":"say 你好"}` 或纯文本（见 `docs/DSH/交互工具_261129.md`） |
 
 ## 3. 客户端桥（LEGACY，已停用）
 

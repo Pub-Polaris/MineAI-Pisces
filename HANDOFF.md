@@ -163,6 +163,9 @@ selftest pickup,walk,astar-budget,nofreeze,motives,trace
 motive list | motive home | motive clear
 motive observe <title> <goal> <metric> <target>
 motive code <forbid|require> <goal> [condition]
+say <text> | follow [name] | come | place <block>
+craft <item> [n] | eat | chest list|take|put <item> [n]
+furnace status|put|take [item] | status | trace on|off|status
 ```
 
 ## 关键 system property

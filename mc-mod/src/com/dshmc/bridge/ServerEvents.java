@@ -43,6 +43,11 @@ public final class ServerEvents {
     private static final Deque<JsonObject> events = new ArrayDeque<>();
     private static final AtomicLong seq = new AtomicLong(0);
 
+    /** 服务端实例（桥的指令端点需要往服务端线程投递任务） */
+    public static MinecraftServer server() {
+        return server;
+    }
+
     public static long currentSeq() {
         return seq.get();
     }

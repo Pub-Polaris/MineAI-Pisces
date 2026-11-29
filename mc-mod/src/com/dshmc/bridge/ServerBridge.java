@@ -35,6 +35,7 @@ public final class ServerBridge {
             }));
             http.createContext("/dshmc/server/state", ServerBridge::handleState);
             http.createContext("/dshmc/server/events", ServerBridge::handleEvents);
+            http.createContext("/dshmc/server/command", ServerBridge::handleCommand);
             http.start();
             Log.info("服务端 HTTP 已监听 http://127.0.0.1:" + PORT);
         } catch (Throwable t) {
@@ -84,6 +85,53 @@ public final class ServerBridge {
             send(ex, 200, o.toString());
         } catch (Throwable t) {
             send(ex, 500, "{\"ok\":false,\"error\":\"events failed\"}");
+        }
+    }
+
+    /**
+     * POST /dshmc/server/command  {"cmd":"say 你好"} 或纯文本 "say 你好"
+     *
+     * 把指令投递到**服务端线程**执行（HTTP 线程不碰世界）。这样 DSH/curl 能触发所有
+     * `/dshmc` 交互（say/follow/place/craft/chest/furnace/status/trace/...）。
+     */
+    private static void handleCommand(HttpExchange ex) {
+        try {
+            if (!"POST".equalsIgnoreCase(ex.getRequestMethod())) {
+                send(ex, 405, "{\"ok\":false,\"error\":\"POST only\"}");
+                return;
+            }
+            String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8).trim();
+            String cmd = body;
+            if (body.startsWith("{")) {
+                var o = com.google.gson.JsonParser.parseString(body).getAsJsonObject();
+                cmd = o.has("cmd") && !o.get("cmd").isJsonNull() ? o.get("cmd").getAsString() : "";
+            }
+            if (cmd.isBlank()) {
+                send(ex, 400, "{\"ok\":false,\"error\":\"empty cmd\"}");
+                return;
+            }
+            if (cmd.startsWith("/")) cmd = cmd.substring(1);
+            if (!cmd.startsWith("dshmc ")) cmd = "dshmc " + cmd;
+            var server = ServerEvents.server();
+            if (server == null) {
+                send(ex, 503, "{\"ok\":false,\"error\":\"server not started\"}");
+                return;
+            }
+            final String finalCmd = cmd;
+            server.execute(() -> {
+                try {
+                    var source = server.createCommandSourceStack().withSuppressedOutput();
+                    server.getCommands().getDispatcher().execute(finalCmd, source);
+                } catch (Throwable t) {
+                    Log.warn("[BRIDGE] 指令执行失败 " + finalCmd + "：" + t);
+                }
+            });
+            com.google.gson.JsonObject o = new com.google.gson.JsonObject();
+            o.addProperty("ok", true);
+            o.addProperty("queued", finalCmd);
+            send(ex, 200, o.toString());
+        } catch (Throwable t) {
+            send(ex, 500, "{\"ok\":false,\"error\":\"command failed\"}");
         }
     }
 

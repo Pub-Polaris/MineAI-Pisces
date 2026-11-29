@@ -443,9 +443,17 @@ public final class BrainRunner {
                 }
                 return after > before ? true : fail("craft-failed");
             }
-            case "SMELT":
-                Log.info("[SMELT] 服务端熔炼还没接（要开熔炉界面，下一轮做）");
-                return fail("unimplemented-smelt");
+            case "SMELT": {
+                // 服务端直接操作熔炉方块实体：放输入 + 燃料，烧好后再取产物
+                int put = com.dshmc.server.ServerInteract.furnacePut(p, a.item(),
+                        Math.max(1, a.count()));
+                return put > 0 ? true : fail("furnace-unavailable");
+            }
+            case "PLACE": {
+                if (a.item() == null) return fail("no-item");
+                return com.dshmc.server.ServerInteract.placeFromInventory(p, a.item())
+                        ? true : fail("place-failed");
+            }
             case "STOP":
                 ServerActions.stop(p);
                 Pickup.get().reset();
@@ -466,8 +474,8 @@ public final class BrainRunner {
                 return ServerActions.fleeFrom(p, threat) ? true : fail("flee-failed");
             }
             case "FOLLOW_PLAYER":
-                Log.info("动作 FOLLOW_PLAYER 还没接到服务端决策机");
-                return fail("unimplemented-follow");
+                return com.dshmc.server.ServerInteract.followNearestPlayer(p, null)
+                        ? true : fail("no-player");
             default:
                 return fail("unimplemented");
         }
@@ -543,6 +551,11 @@ public final class BrainRunner {
             }
         }
         Log.info(sb.toString());
+    }
+
+    /** 指令/自检用：吃背包里任意一样食物 */
+    public static boolean eatNow(ServerPlayer p) {
+        return eatSomething(p);
     }
 
     /** 吃背包里任意一样食物 */

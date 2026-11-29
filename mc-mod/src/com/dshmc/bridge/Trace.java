@@ -55,10 +55,9 @@ public final class Trace {
 
     /* ------------------------------------------------------------ 生命周期 --- */
 
-    /** 服务端启动时调用；未开启则什么都不做 */
+    /** 服务端启动时调用；未开启则不启动 writer（但目录先算好，支持运行时开启） */
     public static void init(MinecraftServer s) {
         server = s;
-        if (!enabled()) return;
         if (dir == null) {
             String level = "world";
             try {
@@ -68,8 +67,21 @@ public final class Trace {
             String safe = level.replaceAll("[^A-Za-z0-9_\\-]", "_");
             dir = FMLPaths.GAMEDIR.get().resolve("dshmc").resolve("trace").resolve(safe);
         }
+        if (!enabled()) return;
         startWriter();
         Log.info("[TRACE] 语料落盘 → " + dir);
+    }
+
+    /** 运行时开关（/dshmc trace on|off） */
+    public static void setEnabledRuntime(boolean on) {
+        if (on) {
+            disabledByError = false;
+            if (dir != null) startWriter();
+            Log.info("[TRACE] 运行时开启 → " + dir);
+        } else {
+            stopWriter(true);
+            Log.info("[TRACE] 运行时关闭");
+        }
     }
 
     public static void shutdown() {

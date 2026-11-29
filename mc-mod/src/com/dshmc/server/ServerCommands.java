@@ -132,6 +132,131 @@ public final class ServerCommands {
                             ctx.getSource().sendSuccess(() -> Component.literal("§a已停下"), false);
                             return 1;
                         }))
+                // 交互工具：聊天/跟随/放置/容器/熔炉/合成/吃/状态/语料开关
+                .then(Commands.literal("say")
+                        .then(Commands.argument("text", StringArgumentType.greedyString())
+                                .executes(ctx -> {
+                                    FakePlayer p = requirePlayer(ctx.getSource());
+                                    if (p == null) return 0;
+                                    boolean ok = ServerInteract.say(p,
+                                            StringArgumentType.getString(ctx, "text"));
+                                    return ok ? 1 : 0;
+                                })))
+                .then(Commands.literal("follow")
+                        .executes(ctx -> followCmd(ctx, null))
+                        .then(Commands.argument("name", StringArgumentType.word())
+                                .executes(ctx -> followCmd(ctx,
+                                        StringArgumentType.getString(ctx, "name")))))
+                .then(Commands.literal("come")
+                        .executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            ServerPlayer src = ctx.getSource().getPlayer();
+                            if (src == null) {
+                                ctx.getSource().sendFailure(Component.literal("需要真人玩家执行"));
+                                return 0;
+                            }
+                            boolean ok = ServerActions.walkTo(p, src.getBlockX(), src.getBlockY(),
+                                    src.getBlockZ(), 256, 30);
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    ok ? "§a走向 " + src.getGameProfile().getName() : "§c找不到路"), false);
+                            return ok ? 1 : 0;
+                        }))
+                .then(Commands.literal("place")
+                        .then(Commands.argument("block", StringArgumentType.word())
+                                .executes(ctx -> {
+                                    FakePlayer p = requirePlayer(ctx.getSource());
+                                    if (p == null) return 0;
+                                    String id = StringArgumentType.getString(ctx, "block")
+                                            .replace("minecraft:", "");
+                                    boolean ok = ServerInteract.placeFromInventory(p, id);
+                                    ctx.getSource().sendSuccess(() -> Component.literal(
+                                            ok ? "§a放置了 " + id : "§c放不上去（背包没有/位置不行）"), false);
+                                    return ok ? 1 : 0;
+                                })))
+                .then(Commands.literal("craft")
+                        .then(Commands.argument("item", StringArgumentType.word())
+                                .executes(ctx -> craftCmd(ctx, 1))
+                                .then(Commands.argument("count", IntegerArgumentType.integer(1))
+                                        .executes(ctx -> craftCmd(ctx,
+                                                IntegerArgumentType.getInteger(ctx, "count"))))))
+                .then(Commands.literal("eat")
+                        .executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            boolean ok = com.dshmc.brain.BrainRunner.eatNow(p);
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    ok ? "§a吃了东西" : "§7背包里没有能吃的"), false);
+                            return ok ? 1 : 0;
+                        }))
+                .then(Commands.literal("chest")
+                        .then(Commands.literal("list").executes(ctx -> chestListCmd(ctx)))
+                        .then(Commands.literal("take")
+                                .then(Commands.argument("item", StringArgumentType.word())
+                                        .executes(ctx -> chestCmd(ctx, "take", 1))
+                                        .then(Commands.argument("count", IntegerArgumentType.integer(1))
+                                                .executes(ctx -> chestCmd(ctx, "take",
+                                                        IntegerArgumentType.getInteger(ctx, "count"))))))
+                        .then(Commands.literal("put")
+                                .then(Commands.argument("item", StringArgumentType.word())
+                                        .executes(ctx -> chestCmd(ctx, "put", 1))
+                                        .then(Commands.argument("count", IntegerArgumentType.integer(1))
+                                                .executes(ctx -> chestCmd(ctx, "put",
+                                                        IntegerArgumentType.getInteger(ctx, "count")))))))
+                .then(Commands.literal("furnace")
+                        .then(Commands.literal("status").executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            String s = ServerInteract.furnaceStatus(p);
+                            ctx.getSource().sendSuccess(() -> Component.literal("§e熔炉 " + s), false);
+                            return 1;
+                        }))
+                        .then(Commands.literal("put")
+                                .executes(ctx -> furnaceCmd(ctx, "put", null, 1))
+                                .then(Commands.argument("item", StringArgumentType.word())
+                                        .executes(ctx -> furnaceCmd(ctx, "put",
+                                                StringArgumentType.getString(ctx, "item"), 1))
+                                        .then(Commands.argument("count",
+                                                        IntegerArgumentType.integer(1))
+                                                .executes(ctx -> furnaceCmd(ctx, "put",
+                                                        StringArgumentType.getString(ctx, "item"),
+                                                        IntegerArgumentType.getInteger(ctx, "count"))))))
+                        .then(Commands.literal("take")
+                                .executes(ctx -> furnaceCmd(ctx, "take", null, 1))
+                                .then(Commands.argument("item", StringArgumentType.word())
+                                        .executes(ctx -> furnaceCmd(ctx, "take",
+                                                StringArgumentType.getString(ctx, "item"), 1)))))
+                .then(Commands.literal("status")
+                        .executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            var last = com.dshmc.brain.BrainRunner.last();
+                            var store = com.dshmc.brain.MotiveStore.get();
+                            store.load();
+                            String s = "§e" + p.getGameProfile().getName()
+                                    + " §7@" + (int) p.getX() + "," + (int) p.getY()
+                                    + "," + (int) p.getZ()
+                                    + " hp=" + p.getHealth() + " food=" + p.getFoodData().getFoodLevel()
+                                    + " goal=" + com.dshmc.brain.BrainRunner.currentGoal()
+                                    + (last == null ? "" : " action=" + (last.action() == null ? "-" : last.action().type())
+                                    + " basis=" + last.basis())
+                                    + " §7| motive=" + store.count()
+                                    + " | trace=" + (com.dshmc.bridge.Trace.enabled() ? "on" : "off")
+                                    + " rows=" + com.dshmc.bridge.Trace.rowsWritten();
+                            ctx.getSource().sendSuccess(() -> Component.literal(s), false);
+                            return 1;
+                        }))
+                .then(Commands.literal("trace")
+                        .then(Commands.literal("on").executes(ctx -> traceCmd(ctx, true)))
+                        .then(Commands.literal("off").executes(ctx -> traceCmd(ctx, false)))
+                        .then(Commands.literal("status").executes(ctx -> {
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    "§etrace=" + (com.dshmc.bridge.Trace.enabled() ? "on" : "off")
+                                            + " rows=" + com.dshmc.bridge.Trace.rowsWritten()
+                                            + " dropped=" + com.dshmc.bridge.Trace.droppedRows()
+                                            + " dir=" + com.dshmc.bridge.Trace.currentDir()), false);
+                            return 1;
+                        })))
                 // 动机层（docs/THESIS.md §11）：凭依对象 / 法典 / 执念
                 .then(Commands.literal("motive")
                         .then(Commands.literal("list")
@@ -233,6 +358,85 @@ public final class ServerCommands {
         com.dshmc.brain.MotiveStore.get().addCode(kind, goal, condition, "人工设定");
         ctx.getSource().sendSuccess(() -> Component.literal(
                 "§a法典：" + kind + " " + goal + "（condition=" + condition + "）"), false);
+        return 1;
+    }
+
+    /** /dshmc follow [name] */
+    private static int followCmd(CommandContext<CommandSourceStack> ctx, String name) {
+        FakePlayer p = requirePlayer(ctx.getSource());
+        if (p == null) return 0;
+        boolean ok = ServerInteract.followNearestPlayer(p, name);
+        ctx.getSource().sendSuccess(() -> Component.literal(
+                ok ? "§a开始跟着 " + (name == null ? "最近的玩家" : name) : "§c附近没有玩家 / 找不到路"), false);
+        return ok ? 1 : 0;
+    }
+
+    /** /dshmc craft <item> [count] */
+    private static int craftCmd(CommandContext<CommandSourceStack> ctx, int count) {
+        FakePlayer p = requirePlayer(ctx.getSource());
+        if (p == null) return 0;
+        String item = StringArgumentType.getString(ctx, "item").replace("minecraft:", "");
+        int made = com.dshmc.bridge.ServerCraft.craftWithDeps(
+                ctx.getSource().getServer(), p, item, count);
+        ctx.getSource().sendSuccess(() -> Component.literal(
+                made > 0 ? "§a合成 " + item + " ×" + made : "§c材料不够/没有配方"), false);
+        return made > 0 ? 1 : 0;
+    }
+
+    /** /dshmc chest take|put <item> [count] */
+    private static int chestCmd(CommandContext<CommandSourceStack> ctx, String dir, int count) {
+        FakePlayer p = requirePlayer(ctx.getSource());
+        if (p == null) return 0;
+        String item = StringArgumentType.getString(ctx, "item").replace("minecraft:", "");
+        net.minecraft.core.BlockPos pos = ServerInteract.nearestContainer(p, 8);
+        if (pos == null) {
+            ctx.getSource().sendFailure(Component.literal("8 格内没有容器（箱子/木桶/熔炉）"));
+            return 0;
+        }
+        int n = "take".equals(dir) ? ServerInteract.withdraw(p, pos, item, count)
+                : ServerInteract.deposit(p, pos, item, count);
+        ctx.getSource().sendSuccess(() -> Component.literal(
+                (n > 0 ? "§a" : "§7") + dir + " " + item + " ×" + n + " @" + pos.toShortString()), false);
+        return n > 0 ? 1 : 0;
+    }
+
+    /** /dshmc chest list */
+    private static int chestListCmd(CommandContext<CommandSourceStack> ctx) {
+        FakePlayer p = requirePlayer(ctx.getSource());
+        if (p == null) return 0;
+        net.minecraft.core.BlockPos pos = ServerInteract.nearestContainer(p, 8);
+        if (pos == null) {
+            ctx.getSource().sendFailure(Component.literal("8 格内没有容器"));
+            return 0;
+        }
+        var items = ServerInteract.listContainer(p, pos);
+        ctx.getSource().sendSuccess(() -> Component.literal(
+                "§e" + pos.toShortString() + " §7" + (items.isEmpty() ? "空" : String.join(", ", items))), false);
+        return 1;
+    }
+
+    /** /dshmc furnace put|take [item] [count] */
+    private static int furnaceCmd(CommandContext<CommandSourceStack> ctx, String dir,
+                                  String item, int count) {
+        FakePlayer p = requirePlayer(ctx.getSource());
+        if (p == null) return 0;
+        String id = item == null ? null : item.replace("minecraft:", "");
+        int n = "put".equals(dir) ? ServerInteract.furnacePut(p, id, count)
+                : ServerInteract.furnaceTake(p, id, count);
+        ctx.getSource().sendSuccess(() -> Component.literal(
+                (n > 0 ? "§a" : "§7") + "furnace " + dir + " ×" + n + " | "
+                        + ServerInteract.furnaceStatus(p)), false);
+        return n > 0 ? 1 : 0;
+    }
+
+    /** /dshmc trace on|off */
+    private static int traceCmd(CommandContext<CommandSourceStack> ctx, boolean on) {
+        var cfg = com.dshmc.config.UserConfig.get();
+        cfg.debug.trace = on;
+        cfg.markDirty();
+        com.dshmc.bridge.Trace.setEnabledRuntime(on);
+        ctx.getSource().sendSuccess(() -> Component.literal(
+                "§a语料 " + (on ? "开启" : "关闭") + "（debug.trace=" + on + "）"), false);
         return 1;
     }
 

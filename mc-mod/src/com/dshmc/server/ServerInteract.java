@@ -1,0 +1,423 @@
+package com.dshmc.server;
+
+import com.dshmc.bridge.Log;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntity;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 交互工具：聊天、跟随、放置、容器/熔炉、状态自述。
+ *
+ * 为什么单独一个类：这些是"她与世界/玩家交互"的原语，既给 `/dshmc` 指令用，
+ * 也给决策机的动作层用（FOLLOW_PLAYER / PLACE / SMELT）。放在 ServerActions 会让那个文件
+ * 继续膨胀，而且它们大多**不是逐 tick 的动作**、更像一次性交互。
+ */
+public final class ServerInteract {
+
+    /** 常见燃料（优先煤/炭，其次木制品） */
+    private static final String[] FUELS = {"coal", "charcoal", "oak_log", "birch_log",
+            "spruce_log", "oak_planks", "birch_planks", "stick"};
+
+    private ServerInteract() {}
+
+    /* ------------------------------------------------------------ 聊天 --- */
+
+    /** 以她的名义说一句话（服务端广播成聊天，足够人类可读） */
+    public static boolean say(ServerPlayer p, String text) {
+        if (p == null || text == null || text.isBlank()) return false;
+        try {
+            String name = p.getGameProfile().getName();
+            p.getServer().getPlayerList()
+                    .broadcastSystemMessage(Component.literal("<" + name + "> " + text), false);
+            Log.info("[SAY] " + text);
+            return true;
+        } catch (Throwable t) {
+            Log.warn("[SAY] 失败：" + t);
+            return false;
+        }
+    }
+
+    /* ------------------------------------------------------------ 跟随 --- */
+
+    /** 走向最近的真人玩家（排除自己）。没有玩家就返回 false。 */
+    public static boolean followNearestPlayer(ServerPlayer p, String preferredName) {
+        if (p == null) return false;
+        ServerPlayer target = null;
+        double best = 1e9;
+        for (ServerPlayer other : p.getServer().getPlayerList().getPlayers()) {
+            if (other == p || other.isRemoved()) continue;
+            if (preferredName != null && !preferredName.isBlank()
+                    && !preferredName.equalsIgnoreCase(other.getGameProfile().getName())) {
+                continue;
+            }
+            double d = other.distanceToSqr(p);
+            if (d < best) {
+                best = d;
+                target = other;
+            }
+        }
+        if (target == null) return false;
+        if (best < 4) return true;   // 已经够近
+        return ServerActions.walkTo(p, target.getBlockX(), target.getBlockY(),
+                target.getBlockZ(), 256, 30);
+    }
+
+    /* ------------------------------------------------------------ 放置 --- */
+
+    /**
+     * 把背包里指定方块放到她面前。
+     *
+     * @return 真的放上去了才 true（看方块变化，不看 gameMode 返回）
+     */
+    public static boolean placeFromInventory(ServerPlayer p, String bareBlock) {
+        if (p == null || bareBlock == null) return false;
+        ServerLevel level = (ServerLevel) p.level();
+        int slot = findItemSlot(p, bareBlock);
+        if (slot < 0) {
+            Log.info("[PLACE] 背包里没有 " + bareBlock);
+            return false;
+        }
+        // 🔴 必须先把方块换到主手：place() 用的是 getMainHandItem()。
+        //    以前直接调 place()，手上是空的 → useItemOn 返回 true 但什么都没放（air -> air）。
+        if (!holdItem(p, slot)) {
+            Log.info("[PLACE] 换不到手上：" + bareBlock);
+            return false;
+        }
+        Direction facing = p.getDirection();
+        BlockPos feet = p.blockPosition();
+        String hand = idOf(p.getMainHandItem());
+        int tried = 0;
+        // 在她周围 5×3×5 里找"空气 + 有依附面"的位置；先试面前的，再试其他
+        List<BlockPos> candidates = new ArrayList<>();
+        for (int dy = 0; dy <= 2; dy++) {
+            for (int dx = -2; dx <= 2; dx++) {
+                for (int dz = -2; dz <= 2; dz++) {
+                    BlockPos t = feet.offset(dx, dy, dz);
+                    if (t.equals(feet)) continue;
+                    if (!level.getBlockState(t).isAir()) continue;
+                    candidates.add(t);
+                }
+            }
+        }
+        // 面前的优先（dx,dz 与视线一致、距离近的优先）
+        candidates.sort((a, b) -> Double.compare(
+                a.distToCenterSqr(p.position()) + aheadPenalty(a, feet, facing),
+                b.distToCenterSqr(p.position()) + aheadPenalty(b, feet, facing)));
+        for (BlockPos t : candidates) {
+            if (tried >= 12) break;
+            for (Direction face : Direction.values()) {
+                BlockPos against = t.relative(face.getOpposite());
+                if (level.getBlockState(against).isAir()) continue;
+                if (tried++ >= 12) break;
+                String before = ServerActions.idAt(level, t);
+                boolean ok = ServerActions.place(p, t, face);
+                String after = ServerActions.idAt(level, t);
+                if (!before.equals(after)) {
+                    Log.info("[PLACE] " + bareBlock + " hand=" + hand + " @ " + t.toShortString()
+                            + " face=" + face + " ok=" + ok + " " + before + " -> " + after);
+                    return true;
+                }
+            }
+        }
+        Log.info("[PLACE] 周围没有能放的位置（" + bareBlock + "，试了 " + tried + " 次）");
+        return false;
+    }
+
+    /** 面前的位置优先（惩罚在背后/远处的候选） */
+    private static double aheadPenalty(BlockPos t, BlockPos feet, Direction facing) {
+        BlockPos delta = t.subtract(feet);
+        int dot = delta.getX() * facing.getStepX() + delta.getZ() * facing.getStepZ();
+        return dot >= 0 ? 0 : 2.0;
+    }
+
+    /* ---------------------------------------------------------- 容器 --- */
+
+    /** 最近的容器方块（箱子/熔炉/木桶…） */
+    public static BlockPos nearestContainer(ServerPlayer p, int radius) {
+        ServerLevel level = (ServerLevel) p.level();
+        BlockPos base = p.blockPosition();
+        BlockPos best = null;
+        double bd = 1e9;
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dy = -2; dy <= 2; dy++) {
+                for (int dz = -radius; dz <= radius; dz++) {
+                    BlockPos q = base.offset(dx, dy, dz);
+                    BlockEntity be = level.getBlockEntity(q);
+                    if (!(be instanceof Container)) continue;
+                    double d = q.distToCenterSqr(p.position());
+                    if (d < bd) {
+                        bd = d;
+                        best = q;
+                    }
+                }
+            }
+        }
+        return best;
+    }
+
+    /** 从容器里取 item 到背包 */
+    public static int withdraw(ServerPlayer p, BlockPos pos, String item, int want) {
+        Container c = containerAt(p, pos);
+        if (c == null) return 0;
+        int moved = 0;
+        for (int i = 0; i < c.getContainerSize() && moved < want; i++) {
+            ItemStack st = c.getItem(i);
+            if (st.isEmpty()) continue;
+            String id = BuiltInRegistries.ITEM.getKey(st.getItem()).getPath();
+            if (!id.equals(item)) continue;
+            int take = Math.min(want - moved, st.getCount());
+            ItemStack copy = st.copyWithCount(take);
+            if (!p.getInventory().add(copy)) break;
+            st.shrink(take);
+            c.setItem(i, st.isEmpty() ? ItemStack.EMPTY : st);
+            moved += take;
+        }
+        Log.info("[CHEST] 取出 " + item + " x" + moved + " @ " + pos.toShortString());
+        return moved;
+    }
+
+    /** 把背包里的 item 放进容器 */
+    public static int deposit(ServerPlayer p, BlockPos pos, String item, int want) {
+        Container c = containerAt(p, pos);
+        if (c == null) return 0;
+        int moved = 0;
+        var inv = p.getInventory();
+        for (int i = 0; i < inv.getContainerSize() && moved < want; i++) {
+            ItemStack st = inv.getItem(i);
+            if (st.isEmpty()) continue;
+            String id = BuiltInRegistries.ITEM.getKey(st.getItem()).getPath();
+            if (!id.equals(item)) continue;
+            int put = Math.min(want - moved, st.getCount());
+            ItemStack copy = st.copyWithCount(put);
+            int left = put;
+            for (int s = 0; s < c.getContainerSize() && left > 0; s++) {
+                ItemStack slot = c.getItem(s);
+                if (slot.isEmpty()) {
+                    c.setItem(s, copy.copyWithCount(left));
+                    left = 0;
+                } else if (ItemStack.isSameItemSameComponents(slot, copy)) {
+                    int room = Math.min(left, slot.getMaxStackSize() - slot.getCount());
+                    if (room > 0) {
+                        slot.grow(room);
+                        left -= room;
+                        c.setItem(s, slot);
+                    }
+                }
+            }
+            int done = put - left;
+            st.shrink(done);
+            if (st.isEmpty()) inv.setItem(i, ItemStack.EMPTY);
+            moved += done;
+        }
+        Log.info("[CHEST] 存入 " + item + " x" + moved + " @ " + pos.toShortString());
+        return moved;
+    }
+
+    /** 容器内容摘要（指令 debug 用） */
+    public static List<String> listContainer(ServerPlayer p, BlockPos pos) {
+        List<String> out = new ArrayList<>();
+        Container c = containerAt(p, pos);
+        if (c == null) return out;
+        for (int i = 0; i < c.getContainerSize(); i++) {
+            ItemStack st = c.getItem(i);
+            if (st.isEmpty()) continue;
+            out.add(i + ":" + BuiltInRegistries.ITEM.getKey(st.getItem()).getPath()
+                    + " x" + st.getCount());
+        }
+        return out;
+    }
+
+    private static Container containerAt(ServerPlayer p, BlockPos pos) {
+        if (p == null || pos == null) return null;
+        BlockEntity be = p.level().getBlockEntity(pos);
+        return be instanceof Container c ? c : null;
+    }
+
+    /* ---------------------------------------------------------- 熔炉 --- */
+
+    /**
+     * 给最近的熔炉加料：能烧的放进输入槽、燃料放进燃料槽。
+     *
+     * @return 实际放进去的数量之和（0 = 没加成）
+     */
+    public static int furnacePut(ServerPlayer p, String item, int n) {
+        BlockPos pos = nearestFurnace(p, 8);
+        if (pos == null) {
+            Log.info("[FURNACE] 附近没有熔炉");
+            return 0;
+        }
+        BlockEntity be = p.level().getBlockEntity(pos);
+        if (!(be instanceof AbstractFurnaceBlockEntity furnace)) return 0;
+        ServerLevel level = (ServerLevel) p.level();
+        int moved = 0;
+
+        // 输入槽：只放真的能烧的
+        ItemStack input = furnace.getItem(0);
+        String want = item;
+        if (want == null || want.isBlank()) {
+            // 没指定就找背包里第一个可烧的
+            want = firstSmeltable(p, level);
+            if (want == null) {
+                Log.info("[FURNACE] 背包里没有可烧的东西");
+                return 0;
+            }
+        }
+        if (input.isEmpty() || idOf(input).equals(want)) {
+            moved += moveInto(p, furnace, 0, want, n);
+        }
+
+        // 燃料槽：没燃料就补
+        if (furnace.getItem(1).isEmpty()) {
+            for (String fuel : FUELS) {
+                if (moveInto(p, furnace, 1, fuel, 1) > 0) break;
+            }
+        }
+        Log.info("[FURNACE] put " + want + " x" + moved + " @ " + pos.toShortString()
+                + " input=" + idOf(furnace.getItem(0)) + " fuel=" + idOf(furnace.getItem(1)));
+        return moved;
+    }
+
+    /** 从最近的熔炉产物槽取走（只取指定物品） */
+    public static int furnaceTake(ServerPlayer p, String item, int n) {
+        BlockPos pos = nearestFurnace(p, 8);
+        if (pos == null) return 0;
+        BlockEntity be = p.level().getBlockEntity(pos);
+        if (!(be instanceof AbstractFurnaceBlockEntity f)) return 0;
+        ItemStack out = f.getItem(2);
+        if (out.isEmpty()) return 0;
+        if (item != null && !item.isBlank() && !idOf(out).equals(item)) return 0;
+        int take = Math.min(n <= 0 ? out.getCount() : n, out.getCount());
+        ItemStack copy = out.copyWithCount(take);
+        if (!p.getInventory().add(copy)) return 0;
+        out.shrink(take);
+        f.setItem(2, out.isEmpty() ? ItemStack.EMPTY : out);
+        Log.info("[FURNACE] take " + idOf(copy) + " x" + take);
+        return take;
+    }
+
+    /** 熔炉状态描述（给指令看） */
+    public static String furnaceStatus(ServerPlayer p) {
+        BlockPos pos = nearestFurnace(p, 8);
+        if (pos == null) return "附近没有熔炉";
+        BlockEntity be = p.level().getBlockEntity(pos);
+        if (!(be instanceof AbstractFurnaceBlockEntity f)) return "不是熔炉";
+        return "输入=" + describe(f.getItem(0)) + " 燃料=" + describe(f.getItem(1))
+                + " 产物=" + describe(f.getItem(2));
+    }
+
+    private static BlockPos nearestFurnace(ServerPlayer p, int radius) {
+        ServerLevel level = (ServerLevel) p.level();
+        BlockPos base = p.blockPosition();
+        BlockPos best = null;
+        double bd = 1e9;
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dy = -3; dy <= 3; dy++) {
+                for (int dz = -radius; dz <= radius; dz++) {
+                    BlockPos q = base.offset(dx, dy, dz);
+                    if (!(level.getBlockEntity(q) instanceof AbstractFurnaceBlockEntity)) continue;
+                    double d = q.distToCenterSqr(p.position());
+                    if (d < bd) {
+                        bd = d;
+                        best = q;
+                    }
+                }
+            }
+        }
+        return best;
+    }
+
+    /** 把背包里的 item 移到容器指定槽 */
+    private static int moveInto(ServerPlayer p, Container c, int slot, String item, int n) {
+        ItemStack dest = c.getItem(slot);
+        if (!dest.isEmpty() && !idOf(dest).equals(item)) return 0;
+        int room = dest.isEmpty() ? 64 : dest.getMaxStackSize() - dest.getCount();
+        if (room <= 0) return 0;
+        int want = Math.min(n <= 0 ? 1 : n, room);
+        var inv = p.getInventory();
+        int moved = 0;
+        for (int i = 0; i < inv.getContainerSize() && moved < want; i++) {
+            ItemStack st = inv.getItem(i);
+            if (st.isEmpty() || !idOf(st).equals(item)) continue;
+            int take = Math.min(want - moved, st.getCount());
+            if (dest.isEmpty()) {
+                c.setItem(slot, st.copyWithCount(take));
+                dest = c.getItem(slot);
+            } else {
+                dest.grow(take);
+                c.setItem(slot, dest);
+            }
+            st.shrink(take);
+            if (st.isEmpty()) inv.setItem(i, ItemStack.EMPTY);
+            moved += take;
+        }
+        return moved;
+    }
+
+    private static String firstSmeltable(ServerPlayer p, ServerLevel level) {
+        var inv = p.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack st = inv.getItem(i);
+            if (st.isEmpty()) continue;
+            if (level.getRecipeManager()
+                    .getRecipeFor(RecipeType.SMELTING, new net.minecraft.world.item.crafting.SingleRecipeInput(st), level)
+                    .isPresent()) {
+                return idOf(st);
+            }
+        }
+        return null;
+    }
+
+    private static int findItemSlot(ServerPlayer p, String bareId) {
+        var inv = p.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack st = inv.getItem(i);
+            if (!st.isEmpty() && idOf(st).equals(bareId)) return i;
+        }
+        return -1;
+    }
+
+    /** 把背包 slot 的物品换到主手，返回是否成功 */
+    private static boolean holdItem(ServerPlayer p, int slot) {
+        var inv = p.getInventory();
+        int hotbar = inv.selected;
+        if (slot >= 0 && slot < 9) {
+            inv.selected = slot;
+            return true;
+        }
+        ItemStack target = inv.getItem(slot);
+        if (target.isEmpty()) return false;
+        // 找快捷栏空位，没有就换
+        for (int h = 0; h < 9; h++) {
+            if (inv.getItem(h).isEmpty()) {
+                inv.setItem(h, target.copy());
+                inv.setItem(slot, ItemStack.EMPTY);
+                inv.selected = h;
+                return true;
+            }
+        }
+        ItemStack old = inv.getItem(hotbar);
+        inv.setItem(hotbar, target.copy());
+        inv.setItem(slot, old);
+        inv.selected = hotbar;
+        return true;
+    }
+
+    private static String idOf(ItemStack st) {
+        return st.isEmpty() ? "empty" : BuiltInRegistries.ITEM.getKey(st.getItem()).getPath();
+    }
+
+    private static String describe(ItemStack st) {
+        return st.isEmpty() ? "-" : idOf(st) + " x" + st.getCount();
+    }
+}

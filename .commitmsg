@@ -1,0 +1,13 @@
+feat(tools): MC-HLE scorer (delegated to the eval-scorer teammate)
+
+tools/mc-hle-score.mjs (new, self-contained, no deps): per-file statistics
+(count, human-likeness tier-2 rate, feasibility >=1 rate, zero-tier count,
+skipped/unscored), lists every 1/0 entry, --all version comparison,
+--json for CI and --fail-on-zero.
+
+docs/eval/score-usage.md documents usage and the actual outputs; docs/EVAL.md
+now points at the script with the v0-v3 baseline (v0 20%, v1 60%, v2 44.4%,
+v3 71.4%); AGENTS tools table and the docs index updated.
+
+Verified by running: v1 60% (6/10), v2 44.4% (4/9), v3 71.4% (5/7), --all
+scans v0-v3, --fail-on-zero exits 1 only for v0.

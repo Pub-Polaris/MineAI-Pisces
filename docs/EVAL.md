@@ -110,3 +110,24 @@ HLE 的价值在方法论：**专家出题、held-out、可验证、跨域**。
 
 HLE 问"你知道多少"；MC-HLE 问"**你在该用的时候用对了吗**"。
 前者考记忆与推理，后者考时机、落地与动机——后者才是"像人"的部分。
+---
+
+## 批量评分
+
+`docs/eval/mc-hle-v*.jsonl` 的档位统计用脚本，不手算：
+
+```bash
+node tools/mc-hle-score.mjs --file docs/eval/mc-hle-v3.jsonl   # 单版本：像人率/可行率/0 档清单
+node tools/mc-hle-score.mjs --all                              # 所有版本对比表
+node tools/mc-hle-score.mjs --all --json                       # 机器可读（CI）
+node tools/mc-hle-score.mjs --file ... --fail-on-zero          # 有 0 档则退出码 1
+```
+
+用法与样例见 `docs/eval/score-usage.md`。当前基线：
+
+| 版本 | 题数 | 像人率 | 可行率 | 0 档 |
+| --- | --- | --- | --- | --- |
+| v0 | 5 | 20.0% | 60.0% | 2 |
+| v1 | 10 | 60.0% | 100.0% | 0 |
+| v2 | 9 | 44.4% | 100.0% | 0 |
+| v3 | 7 | 71.4% | 100.0% | 0 |

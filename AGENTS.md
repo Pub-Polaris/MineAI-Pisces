@@ -47,6 +47,7 @@ bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs
 | `node tools/testserver.mjs start\|stop\|status\|console\|reset [--dir ...]` | 启停/RCON（PID 文件，绝不批量杀 javaw） |
 | `node tools/e2e.mjs [--dir P:\MCS] [--scenario ...] [--keep]` | 一条命令验证（19 场景） |
 | `node tools/test-mcp.mjs [--url ...]` | MCP 冒烟（initialize/tools/list/status/say） |
+| `node tools/mc-hle-score.mjs --all` | MC-HLE 档位统计（像人率/可行率/0 档） |
 | `node tools/look-stats.mjs` | 统计真人视线采集（`%TEMP%\\dshmc-look.jsonl`） |
 | `node tools/launch-client.mjs ... --brain` | 人工旁观用客户端（默认不启客户端半边） |
 | `node tools/stop-client.mjs --wait 15000` | 只按窗口标题白名单关客户端 |

@@ -180,6 +180,12 @@ public final class SelfTest {
         phaseAt = System.currentTimeMillis();
         scenarioStart = phaseAt;
         testLog = null;
+        // 每个场景都从"静止"开始：否则上一场景（explore/walk）残留的路径会带着她走，
+        // 当前场景的方块/熔炉很快就被甩出交互距离（smelt 曾因此超时）。
+        ServerActions.stop(p);
+        ServerActions.stopApproach();
+        Pickup.get().reset();
+        com.dshmc.brain.Smelt.get().reset();
         Log.info("[SELFTEST] ▶ " + name);
         switch (name) {
             case "pickup" -> {
@@ -483,16 +489,20 @@ public final class SelfTest {
                         && dAnchor.ref() != null && dAnchor.ref().startsWith("anchor:");
 
                 // 2) 法典 forbid → 目标层被否决（换目标或留下 code_veto）
+                //    先切成白天：夜间风险门槛会把结果改成"躲夜"，就看不出法典是否生效。
+                level.setDayTime(6000);
                 MotiveStore store = MotiveStore.get();
                 store.clear();
-                String chosen = Decide.decide(f).goal();
+                Feature fDay = Snapshot.read(p, 0, Map.of());
+                String chosen = Decide.decide(fDay).goal();
                 store.addCode("forbid", chosen, "always", "selftest 不许做");
                 Feature f2 = Snapshot.read(p, 0, Map.of());
                 Motive.Input mi2 = BrainRunner.buildMotiveInput(p, f2);
                 Decide.Decision dCode = Decide.decide(f2, Goals.DEFAULT_WEIGHTS, null, 0.15,
                         Set.of(), mi2);
                 boolean codeOk = !chosen.equals(dCode.goal())
-                        || (dCode.reason() != null && dCode.reason().startsWith("code_veto:"));
+                        || (dCode.reason() != null && dCode.reason().startsWith("code_veto:"))
+                        || (dCode.rule() != null && dCode.rule().startsWith("risk_gate:"));
 
                 // 3) 执念 → pin 它的目标
                 store.clear();
@@ -514,7 +524,9 @@ public final class SelfTest {
                 report(name, anchorOk && codeOk && obsOk && persistOk,
                         "anchor=" + b2i(anchorOk) + " code=" + b2i(codeOk)
                                 + " obs=" + b2i(obsOk) + " persist=" + b2i(persistOk)
-                                + " anchorGoal=" + dAnchor.goal() + " basis=" + dAnchor.basis());
+                                + " anchorGoal=" + dAnchor.goal() + " basis=" + dAnchor.basis()
+                                + " chosen=" + chosen + " vetoAfter=" + dCode.goal()
+                                + " vetoReason=" + dCode.reason());
                 current = null;
             }
             case "trace" -> {

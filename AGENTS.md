@@ -81,6 +81,10 @@ node tools/e2e.mjs --dir P:\MCS   # 真机 13 场景（含 smelt/chest/place/mot
   木板要按"原木最富余的木材种类"选，任意 `*_log` 统一归一到抽象 `oak_log`。
 - **容器/熔炉操作要 4.5 格交互距离**：找容器 8 格，但操作超 4.5 格返回 `too-far`。
 - **熔炼是状态机**（`brain/Smelt.java`），由 `FakePlayer.tick()` 每 10 tick 推；脑关掉也能烧完。
+- **风险启动门槛**（`Decide.riskGate`）：夜里/hp<8/food<8 时不开始长途采集/探险，
+  改成 吃 → 回家（anchor 优先）→ 待着；决策 `rule=risk_gate:<goal>`。
+- **自检场景必须从静止开始**：`SelfTest.begin()` 统一 `stop()+stopApproach()+Pickup.reset()+Smelt.reset()`，
+  否则上一场景的路径会把人带走（smelt 曾因此超时）。
 - **A* 预算按距离给**：默认 12ms；远处 GOTO（>20 格）给 30ms、否则 15ms，否则整夜 no-path。
   GOTO 连续失败 3 次要**先走开 10 格再重试**（24 格的大目标在卡住处更搜不到）。
 

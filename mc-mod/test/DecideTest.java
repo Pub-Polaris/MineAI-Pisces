@@ -96,6 +96,39 @@ public final class DecideTest {
                 Decide.goalToAction("survive", farThreat).type()),
                 Decide.goalToAction("survive", farThreat).type());
 
+        // 风险启动门槛（A1）：夜里/虚弱时不该开始长途采集
+        var nightFar = new Feature(70, false, "grass_block", 20, 20, 999,
+                0, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0,
+                true, 5, 999, null, 30, 30, 20, 0, Map.of());
+        var home = new com.dshmc.brain.Motive.Anchor("h1", "home", 100, 64, 100,
+                null, null, 0, 0, 0);
+        var motiveFar = new com.dshmc.brain.Motive.Input(20, 20, 20, false, true,
+                java.util.List.of(home), java.util.List.of(), java.util.List.of(),
+                java.util.Map.of(), 0, 0);
+        var gate1 = com.dshmc.brain.Decide.riskGate(nightFar, "gather_wood", motiveFar);
+        t("夜里离家 20 格 -> 回家而不是砍树", gate1 != null && "GOTO".equals(gate1.type())
+                && gate1.x() != null && gate1.x() == 100.0, String.valueOf(gate1));
+
+        var motiveNear = new com.dshmc.brain.Motive.Input(20, 20, 2, false, true,
+                java.util.List.of(home), java.util.List.of(), java.util.List.of(),
+                java.util.Map.of(), 0, 0);
+        t("夜里在家附近 -> 待着", "IDLE".equals(
+                String.valueOf(com.dshmc.brain.Decide.riskGate(nightFar, "gather_wood", motiveNear).type())),
+                "no");
+
+        var daySafe = new Feature(70, false, "grass_block", 20, 20, 999,
+                0, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0,
+                false, 15, 999, null, 0, 0, 0, 0, Map.of());
+        t("白天满血 -> 不拦采集", com.dshmc.brain.Decide.riskGate(daySafe, "gather_wood", null) == null,
+                "gated");
+
+        var weakWithFood = new Feature(70, false, "grass_block", 6, 20, 999,
+                2, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0,
+                false, 15, 999, null, 0, 0, 0, 0, Map.of());
+        t("低血有食物 -> 先吃", "EAT".equals(
+                String.valueOf(com.dshmc.brain.Decide.riskGate(weakWithFood, "gather_wood", null).type())),
+                "no");
+
         // 反射动作映射：JUMP -> SURFACE
         t("反射 JUMP 映射成 SURFACE",
                 "SURFACE".equals(Action.fromReflex(Action.jump("drowning")).type()),

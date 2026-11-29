@@ -28,6 +28,44 @@ public final class Decide {
 
     private Decide() {}
 
+    /** 需要"出门跑一段"的高风险目标：夜里/虚弱时不该开始 */
+    private static final Set<String> RISKY_GOALS = Set.of(
+            "gather_wood", "gather_stone", "mine_iron", "dig_deeper", "hunt");
+
+    /**
+     * 风险启动门槛。
+     *
+     * v1 语料里最典型的"不像人"：夜里 20/20、空背包，照样出门砍树。
+     * 规则：夜里 / hp<8 / food<8 时**不开始**长途任务，改成 吃 → 回家 → 待着。
+     *
+     * @return null = 放行；否则返回替代动作
+     */
+    public static Action riskGate(Feature w, String goal, Motive.Input motive) {
+        if (w == null || goal == null || !RISKY_GOALS.contains(goal)) return null;
+        boolean night = w.isNight();
+        boolean weak = w.hp() < 8;
+        boolean hungry = w.food() < 8;
+        if (!night && !weak && !hungry) return null;
+
+        // 饿/虚弱且身上有吃的 → 先吃
+        if ((weak || hungry) && w.foodItems() > 0) return Action.eat();
+
+        // 有 anchor 就用 anchor 当"家"；否则退回世界出生点
+        if (motive != null) {
+            for (Motive.Anchor a : motive.anchors()) {
+                if (!"home".equals(a.kind())) continue;
+                if (motive.anchorDist() > 8) {
+                    return Action.gotoPos(a.x(), a.z(), "risk_home");
+                }
+                return Action.idle();
+            }
+        }
+        if (w.baseDist() > 8) {
+            return Action.gotoPos(w.baseX(), w.baseZ(), "risk_home");
+        }
+        return Action.idle();
+    }
+
     /**
      * 目标 → 动作。
      *
@@ -173,6 +211,18 @@ public final class Decide {
             b2.add(veto);
             picked = Goals.chooseGoal(w.toGoalsFeat(), weights, currentGoal, hysteresis, b2);
             note = "code_veto:" + veto;
+        }
+
+        // 3c) 风险启动门槛：夜里 / 低血 / 饿的时候，不要开始长途采集与探险
+        Action risk = riskGate(w, picked.goal(), motive);
+        if (risk != null) {
+            String gateRule = "risk_gate:" + picked.goal();
+            if ("IDLE".equals(risk.type())) {
+                return new Decision("idle", gateRule, "shelter", null, null,
+                        "夜里/虚弱，先躲着", picked.scores(), picked.switched(), "rule", null);
+            }
+            return new Decision("act", gateRule, picked.goal(), null, risk,
+                    "risk_gate", picked.scores(), picked.switched(), "rule", null);
         }
 
         Action action = goalToAction(picked.goal(), w);

@@ -1,0 +1,18 @@
+feat(decide): risk gate -- do not start long trips at night or while weak (A1)
+
+v1 corpus showed the cheapest non-human behaviour: at night with 20/20 HP and an
+empty inventory she still walked out to chop wood. Decide.riskGate now blocks
+gather_wood/gather_stone/mine_iron/dig_deeper/hunt when it is night, hp<8 or
+food<8, and substitutes: eat (if food), go home (anchor home first, then world
+spawn, if >8 blocks), or stand still (idle) when already home. The decision
+rule becomes risk_gate:<goal>, so trace can count it.
+
+Unit tests: night far -> GOTO to the anchor; night at home -> IDLE; daytime ->
+pass; weak with food -> EAT (Decide/Reflex 19/0).
+Live on MCS after `time set night`: rule=risk_gate:gather_stone action=GOTO
+repeatedly (walking home instead of mining). e2e --dir P:\MCS: 13/13 after the
+selftest hermeticity fix (each scenario now stops residual paths, which was
+making smelt time out; the motives test switches to daytime before the code
+forbid check, since the risk gate would otherwise mask the veto).
+
+Docs: docs/DSH/风险门槛_261129.md, AGENTS pitfall bullets, README/README index.

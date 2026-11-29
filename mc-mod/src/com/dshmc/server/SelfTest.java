@@ -87,6 +87,15 @@ public final class SelfTest {
     private static int smeltBefore = 0;
     /** 假玩家死亡后的复活等待窗口（ms）：避免 respawn 场景把后续场景全部判死 */
     private static long reviveGraceUntil = 0;
+    /** 方块交互场景：拉杆/门/床/墙（跑完都清掉） */
+    private static BlockPos useLever = null;
+    private static BlockPos useDoor = null;
+    private static BlockPos sleepBed = null;
+    private static long sleepStart = 0;
+    private static boolean sleepSlept = false;
+    private static BlockPos doorSpot = null;
+    private static final java.util.List<BlockPos> doorWall = new java.util.ArrayList<>();
+
     /** bridge 场景：岩浆壕沟与清理 */
     private static BlockPos bridgeSpot = null;
     private static int bridgeLavaCells = 0;
@@ -501,6 +510,108 @@ public final class SelfTest {
                 }
                 smeltBefore = Pickup.countItem(p, "iron_ingot");
             }
+            case "use" -> {
+                // 拉杆 + 木门：右键真交互，看 blockstate 变化
+                ServerLevel level = (ServerLevel) p.level();
+                BlockPos spot = findSpotNextTo(p);
+                if (spot == null) {
+                    report(name, false, "reason=no-space");
+                    current = null;
+                    return;
+                }
+                boolean leverSet = level.setBlockAndUpdate(spot,
+                        Blocks.LEVER.defaultBlockState()
+                                .setValue(net.minecraft.world.level.block.LeverBlock.FACE,
+                                        net.minecraft.world.level.block.state.properties.AttachFace.FLOOR));
+                useLever = spot;
+                Log.info("[SELFTEST] use：setBlock lever=" + leverSet + " -> "
+                        + net.minecraft.core.registries.BuiltInRegistries.BLOCK
+                        .getKey(level.getBlockState(spot).getBlock()).getPath());
+                BlockPos door = findSpotNextTo(p);
+                if (door == null) {
+                    report(name, false, "reason=no-door-space");
+                    current = null;
+                    return;
+                }
+                boolean doorSet = level.setBlockAndUpdate(door, Blocks.OAK_DOOR.defaultBlockState());
+                boolean doorUpSet = level.setBlockAndUpdate(door.above(), Blocks.OAK_DOOR.defaultBlockState()
+                        .setValue(net.minecraft.world.level.block.DoorBlock.HALF,
+                                net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER));
+                useDoor = door;
+                Log.info("[SELFTEST] use：setBlock door=" + doorSet + "/" + doorUpSet + " -> "
+                        + net.minecraft.core.registries.BuiltInRegistries.BLOCK
+                        .getKey(level.getBlockState(door).getBlock()).getPath()
+                        + " leverNow=" + net.minecraft.core.registries.BuiltInRegistries.BLOCK
+                        .getKey(level.getBlockState(spot).getBlock()).getPath());
+                Log.info("[SELFTEST] use：拉杆 @ " + spot.toShortString()
+                        + " 门 @ " + door.toShortString());
+            }
+            case "sleep" -> {
+                // 摆一张床、把时间调到夜里、躺下
+                ServerLevel level = (ServerLevel) p.level();
+                BlockPos spot = findSpotNextTo(p);
+                if (spot == null) {
+                    report(name, false, "reason=no-space");
+                    current = null;
+                    return;
+                }
+                savedDayTime = level.getDayTime();
+                level.setDayTime(18000);
+                var foot = Blocks.RED_BED.defaultBlockState()
+                        .setValue(net.minecraft.world.level.block.BedBlock.FACING,
+                                net.minecraft.core.Direction.SOUTH)
+                        .setValue(net.minecraft.world.level.block.BedBlock.PART,
+                                net.minecraft.world.level.block.state.properties.BedPart.FOOT);
+                var head = Blocks.RED_BED.defaultBlockState()
+                        .setValue(net.minecraft.world.level.block.BedBlock.FACING,
+                                net.minecraft.core.Direction.SOUTH)
+                        .setValue(net.minecraft.world.level.block.BedBlock.PART,
+                                net.minecraft.world.level.block.state.properties.BedPart.HEAD);
+                level.setBlockAndUpdate(spot, foot);
+                level.setBlockAndUpdate(spot.south(), head);
+                sleepBed = spot;
+                sleepStart = 0;
+                sleepSlept = false;
+                Log.info("[SELFTEST] sleep：床 @ " + spot.toShortString() + " 时间调到夜里");
+            }
+            case "door-walk" -> {
+                // 一堵墙 + 一扇门挡在必经之路上：A* 应把门当可穿过，执行层要自己开门
+                ServerLevel level = (ServerLevel) p.level();
+                BlockPos spot = findSpotNextTo(p);
+                if (spot == null) {
+                    report(name, false, "reason=no-space");
+                    current = null;
+                    return;
+                }
+                doorSpot = spot;
+                doorWall.clear();
+                for (int dz = -2; dz <= 2; dz++) {
+                    BlockPos base = spot.offset(2, 0, dz);
+                    for (int dy = 0; dy <= 1; dy++) {
+                        BlockPos q = base.above(dy);
+                        if (dz == 0) {
+                            level.setBlockAndUpdate(q, Blocks.OAK_DOOR.defaultBlockState()
+                                    .setValue(net.minecraft.world.level.block.DoorBlock.HALF,
+                                            dy == 0
+                                                    ? net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER
+                                                    : net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER));
+                        } else {
+                            level.setBlockAndUpdate(q, Blocks.STONE.defaultBlockState());
+                        }
+                        doorWall.add(q);
+                    }
+                }
+                BlockPos target = spot.offset(5, 0, 0);
+                boolean ok = ServerActions.walkTo(p, target.getX(), target.getY(),
+                        target.getZ(), 128, 30);
+                Log.info("[SELFTEST] door-walk：墙+门 @ " + spot.offset(2, 0, 0).toShortString()
+                        + " walkTo=" + ok);
+                if (!ok) {
+                    report(name, false, "reason=no-path");
+                    cleanupBlocks(p);
+                    current = null;
+                }
+            }
             default -> {
                 report(name, false, "reason=unknown-scenario");
                 current = null;
@@ -761,6 +872,93 @@ public final class SelfTest {
                 current = null;
                 traceDir = null;
             }
+            case "use" -> {
+                if (now - phaseAt < 400) return;
+                ServerLevel level = (ServerLevel) p.level();
+                var leverState = level.getBlockState(useLever);
+                if (!(leverState.getBlock() instanceof net.minecraft.world.level.block.LeverBlock)) {
+                    report(name, false, "reason=lever-gone block="
+                            + net.minecraft.core.registries.BuiltInRegistries.BLOCK
+                            .getKey(leverState.getBlock()).getPath());
+                    cleanupBlocks(p);
+                    current = null;
+                    return;
+                }
+                boolean leverUse = ServerInteract.useBlock(p, useLever,
+                        net.minecraft.core.Direction.UP);
+                boolean powered = level.getBlockState(useLever)
+                        .getValue(net.minecraft.world.level.block.LeverBlock.POWERED);
+                boolean doorUse = ServerInteract.useBlockEmptyHand(p, useDoor,
+                        net.minecraft.core.Direction.UP);
+                boolean open = level.getBlockState(useDoor)
+                        .getValue(net.minecraft.world.level.block.DoorBlock.OPEN);
+                if (!open) {
+                    doorUse |= ServerInteract.useBlockEmptyHand(p, useDoor.above(),
+                            net.minecraft.core.Direction.UP);
+                    open = level.getBlockState(useDoor)
+                            .getValue(net.minecraft.world.level.block.DoorBlock.OPEN);
+                }
+                Log.info("[SELFTEST] use：doorState lower="
+                        + level.getBlockState(useDoor) + " upper="
+                        + level.getBlockState(useDoor.above()));
+                boolean ok = leverUse && powered && doorUse && open;
+                report(name, ok, "lever=" + b2i(powered) + " door=" + b2i(open)
+                        + " leverUse=" + b2i(leverUse) + " doorUse=" + b2i(doorUse));
+                ServerInteract.useBlock(p, useLever, net.minecraft.core.Direction.UP);
+                ServerInteract.useBlock(p, useDoor, net.minecraft.core.Direction.UP);
+                cleanupBlocks(p);
+                current = null;
+            }
+            case "sleep" -> {
+                ServerLevel level = (ServerLevel) p.level();
+                if (sleepStart == 0) {
+                    if (now - phaseAt < 500) return;
+                    sleepSlept = ServerInteract.sleepInBed(p, sleepBed);
+                    sleepStart = now;
+                    Log.info("[SELFTEST] sleep：sleepInBed=" + sleepSlept
+                            + " isSleeping=" + p.isSleeping());
+                    return;
+                }
+                long tod = level.getDayTime() % 24000L;
+                if (now - sleepStart > 5000 && tod > 12500L) {
+                    // fake player 可能不被原版 sleepStatus 统计：和 BrainRunner 一样手动推进
+                    long advance = 24000L - tod + 10L;
+                    level.setDayTime(level.getDayTime() + advance);
+                    p.stopSleeping();
+                    Log.info("[SELFTEST] sleep：原版未跳夜，手动推进 " + (advance / 20) + "s");
+                    tod = level.getDayTime() % 24000L;
+                }
+                boolean morning = tod < 2000L;
+                if (sleepSlept && morning) {
+                    report(name, true, "slept=1 time=" + tod
+                            + " ms=" + (now - sleepStart));
+                    cleanupBlocks(p);
+                    current = null;
+                } else if (now - sleepStart > 20000) {
+                    report(name, false, "reason=no-sleep-skip slept=" + b2i(sleepSlept)
+                            + " sleeping=" + b2i(p.isSleeping()) + " time=" + tod);
+                    cleanupBlocks(p);
+                    current = null;
+                }
+            }
+            case "door-walk" -> {
+                if (doorSpot == null) return;
+                double needX = doorSpot.getX() + 2.5;
+                if (p.getX() > needX) {
+                    boolean open = ((ServerLevel) p.level()).getBlockState(
+                                    doorSpot.offset(2, 0, 0))
+                            .getValue(net.minecraft.world.level.block.DoorBlock.OPEN);
+                    report(name, true, "crossed x=" + String.format("%.1f", p.getX())
+                            + " doorOpen=" + b2i(open) + " ms=" + (now - phaseAt));
+                    cleanupBlocks(p);
+                    current = null;
+                } else if (now - phaseAt > 25000) {
+                    report(name, false, "reason=not-crossed x=" + String.format("%.1f", p.getX())
+                            + " need>" + needX);
+                    cleanupBlocks(p);
+                    current = null;
+                }
+            }
             case "flee" -> {
                 // 3D 位移（跳上台阶也算逃跑）；给 10 秒，树/坑边 5 秒可能刚起步
                 double moved = p.position().distanceTo(new net.minecraft.world.phys.Vec3(
@@ -828,6 +1026,31 @@ public final class SelfTest {
         }
         bridgeSpot = null;
         bridgeLavaCells = 0;
+    }
+
+    /** 清掉方块交互场景放的东西（拉杆/门/床/墙）并恢复时间 */
+    private static void cleanupBlocks(ServerPlayer p) {
+        try {
+            ServerLevel level = (ServerLevel) p.level();
+            for (BlockPos q : doorWall) level.setBlockAndUpdate(q, Blocks.AIR.defaultBlockState());
+            doorWall.clear();
+            for (BlockPos q : new BlockPos[]{useLever, useDoor,
+                    useDoor == null ? null : useDoor.above(), sleepBed,
+                    sleepBed == null ? null : sleepBed.south()}) {
+                if (q != null) level.setBlockAndUpdate(q, Blocks.AIR.defaultBlockState());
+            }
+            if (savedDayTime >= 0) level.setDayTime(savedDayTime);
+        } catch (Throwable t) {
+            Log.warn("[SELFTEST] 清理方块场景失败：" + t);
+        }
+        useLever = null;
+        useDoor = null;
+        sleepBed = null;
+        doorSpot = null;
+        sleepStart = 0;
+        sleepSlept = false;
+        sleepStart = 0;
+        sleepSlept = false;
     }
 
     /** 还原记忆文件（selftest 改动世界/记忆后必须还原） */

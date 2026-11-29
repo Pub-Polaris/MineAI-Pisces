@@ -113,6 +113,8 @@ public final class ServerActions {
         }
 
         BlockPos node = path.get(nodeIdx);
+        // 下一步头/脚是关着的门/栅栏门：先右键打开（A* 已把门当可穿过）
+        if (openDoorOnPath(p, node)) return;
         // 下一步脚下是岩浆：先铺一块不可燃方块（搭桥），这轮不走
         if (bridgeIfNeeded(p, node)) return;
         double tx = node.getX() + 0.5;
@@ -337,6 +339,8 @@ public final class ServerActions {
             p.zza = 0f;
             p.xxa = 0f;
             p.setSprinting(false);
+            lastDoor = null;
+            lastDoorAt = 0;
         }
     }
 
@@ -359,6 +363,11 @@ public final class ServerActions {
      *    实测：她停在离物品 2.0 格处，`[PICKUP]` 空等 8 秒超时。
      */
     private static Vec3 approachTarget = null;
+
+    /* ---------------------------------------------------------- 门/方块交互 --- */
+    /** 刚开过的门（防同一 tick 反复开关） */
+    private static BlockPos lastDoor = null;
+    private static long lastDoorAt = 0;
 
     /* ------------------------------------------------------------ 视线 --- */
 
@@ -486,6 +495,47 @@ public final class ServerActions {
     public static void stopApproach() {
         approachTarget = null;
         approachStuck = 0;
+    }
+
+    /**
+     * 路径下一步是门/栅栏门：右键打开（1.5 秒内不重复开，防止开-关-开）。
+     *
+     * @return true = 本轮被开门占用，调用方先别走
+     */
+    private static boolean openDoorOnPath(ServerPlayer p, BlockPos node) {
+        ServerLevel level = (ServerLevel) p.level();
+        long now = System.currentTimeMillis();
+        for (BlockPos q : new BlockPos[]{node, node.above()}) {
+            String id = idAt(level, q);
+            if (!id.endsWith("_door") && !id.endsWith("_fence_gate")) continue;
+            var st = level.getBlockState(q);
+            boolean open;
+            if (st.getBlock() instanceof net.minecraft.world.level.block.DoorBlock) {
+                open = st.getValue(net.minecraft.world.level.block.DoorBlock.OPEN);
+            } else if (st.getBlock() instanceof net.minecraft.world.level.block.FenceGateBlock) {
+                open = st.getValue(net.minecraft.world.level.block.FenceGateBlock.OPEN);
+            } else {
+                open = false;
+            }
+            if (open) continue;   // 已经开着就继续走，别反复右键
+            if (lastDoor != null && lastDoorAt > 0
+                    && Math.abs(lastDoor.getX() - q.getX()) <= 1
+                    && Math.abs(lastDoor.getY() - q.getY()) <= 1
+                    && Math.abs(lastDoor.getZ() - q.getZ()) <= 1
+                    && now - lastDoorAt < 1500) {
+                continue;
+            }
+            if (!com.dshmc.server.ServerInteract.canReach(p, q)) continue;
+            boolean ok = com.dshmc.server.ServerInteract.useBlock(p, q,
+                    net.minecraft.core.Direction.UP);
+            lastDoor = q;
+            lastDoorAt = now;
+            if (ok) {
+                Log.info("[DOOR] 打开 " + id + " @ " + q.toShortString());
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -645,8 +695,15 @@ public final class ServerActions {
 
     /** 这一格能不能站（脚 + 头是空气，脚下有实心） */
     private static boolean canStandAt(ServerLevel level, BlockPos feet) {
-        if (!"air".equals(idAt(level, feet)) || !"air".equals(idAt(level, feet.above()))) return false;
+        if (!passableForBody(idAt(level, feet)) || !passableForBody(idAt(level, feet.above()))) {
+            return false;
+        }
         return !"air".equals(idAt(level, feet.below()));
+    }
+
+    /** 身体能穿过的：空气、可打开的门/栅栏门 */
+    private static boolean passableForBody(String id) {
+        return "air".equals(id) || id.endsWith("_door") || id.endsWith("_fence_gate");
     }
 
     /* ------------------------------ 挖 / 放 / 用 / 打 ------------------------------ */

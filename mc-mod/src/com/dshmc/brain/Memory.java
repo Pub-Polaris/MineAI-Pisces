@@ -228,6 +228,30 @@ public final class Memory {
         }
     }
 
+    /** 记一张床（复用 container 列表，kind=bed） */
+    public void noteBed(BlockPos pos) {
+        noteContainer(pos, "bed");
+    }
+
+    /** 最近的床（记忆里，64 格内） */
+    public BlockPos nearestBed(ServerPlayer p, double maxDist) {
+        if (p == null) return null;
+        synchronized (LOCK) {
+            load();
+            Place best = null;
+            double bd = maxDist * maxDist;
+            for (Place q : containers) {
+                if (!"bed".equals(q.name())) continue;
+                double d = Math.pow(q.x() - p.getX(), 2) + Math.pow(q.z() - p.getZ(), 2);
+                if (d <= bd) {
+                    bd = d;
+                    best = q;
+                }
+            }
+            return best == null ? null : new BlockPos(best.x(), best.y(), best.z());
+        }
+    }
+
     /** 最近一处某类资源点（用于"记得哪片有树/石头"） */
     public BlockPos nearestResource(ServerPlayer p, String kind, double maxDist) {
         if (p == null) return null;

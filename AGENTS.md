@@ -19,7 +19,7 @@
 ```
 server/FakePlayer     假玩家（ServerPlayer 子类，自己驱动 tick）
 server/ServerActions  走/爬/挖/放/用/打 + 最后两格精走 + 保命动作
-server/SelfTest       /dshmc selftest 场景（19 个）
+server/SelfTest       /dshmc selftest 场景（22 个）
 brain/BrainRunner     每 500ms 决策；AI 死亡复活；无资源时探索
 brain/{Reflex,Goals,Decide,Plan,Pickup}
 brain/{Motive,MotiveStore}  动机层：anchor/code/obsession（不进效用求和，见 docs/THESIS.md §11）
@@ -46,7 +46,7 @@ bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs
 | `node tools/setup-testserver.mjs [--dir ...]` | 装 headless NeoForge 测试服（幂等） |
 | `node tools/testserver.mjs start\|stop\|status\|console\|reset [--dir ...]` | 启停/RCON（PID 文件，绝不批量杀 javaw） |
 | `node tools/e2e.mjs --quick` | L1 安全回归（8 场景，不改世界；默认 testserver） |
-| `node tools/e2e.mjs` | L2 全量（19 场景，会改世界；testserver） |
+| `node tools/e2e.mjs` | L2 全量（22 场景，会改世界；testserver） |
 | `node tools/e2e.mjs --quick --no-restart --yes --dir P:\MCS` | 对运行中的真服发安全集（不重启） |
 | `node tools/world-restore.mjs --list / --restore ...` | 世界快照列表/回滚（L2 前自动快照） |
 | `node tools/test-mcp.mjs [--url ...]` | MCP 冒烟（initialize/tools/list/status/say） |
@@ -63,7 +63,7 @@ node tools/test-brain.mjs      # 决策纯函数
 node tests/run-all.mjs         # 插件侧 6 套（LEGACY 代码的测试，仍作为回归）
 node tools/check-linkage.mjs   # 联动 8 项（版本/配置键/词汇/动作契约/字段/import/SELFTEST/端口）
 node tools/e2e.mjs --quick                         # L1 安全集（不改世界）
-node tools/e2e.mjs                                # L2 全量（会改世界，只 testserver）
+node tools/e2e.mjs                                # L2 全量 22 场景（会改世界，只 testserver）
 node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 ```
 
@@ -112,6 +112,11 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 - **自由视线**：走路 = 行进方向 ±6° 扫视；站着 = **固定基准朝向** ±3°（不能每 tick 拿当前朝向当基准，
   偏移会累计 → 看起来一直转圈，实测踩过）；挖/攻击用 `holdLook` 锁 400~600ms。
 - **目标承诺**：`behavior.minCommitMs`（默认 4000）；承诺期内不换目标，rule 前缀 `commit:`。
+- **方块交互**：`ServerInteract.useBlock / useBlockEmptyHand`（通用右键）、`interactablesNearby`；
+  `/dshmc use <x y z> | sleep | interact`。门在 A* 里可穿过，执行层 `openDoorOnPath()` 自己开
+  （按列 1.5s 节流），`canStandAt` 允许门格。
+- **睡觉**：夜里 + 无怪 + 有床 → 维护决策 `maintenance:sleep`；假玩家可能不被原版 sleepStatus
+  统计，5s 未跳夜就手动推进（日志写明）。
 - **MCP server**：`POST /mcp`（initialize/tools/list/tools/call：status/say/goto/stop/memory/chest_list）；
   `goto` 只是给目标，脑仍会按自己目标做事（要接管先 `/dshmc brain off`）。
 - **e2e 分层**：`--quick`=安全集（不改世界）；全量=改世界+重启，只在 `.data/testserver`。
@@ -121,6 +126,7 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
   `difficulty=peaceful` + e2e 启动后再发一次 `difficulty peaceful` / `gamerule doMobSpawning false`。
 - **删了 motives.json/memory.json 后必须清内存**：`MotiveStore.load()` / `Memory.load()` 里
   "文件不存在就 return" 会把旧执念/记忆留在内存（真实服上出现"同一目标失败 415 次"就是这个）。
+- **拉杆要贴地放**（`FACE=FLOOR`）：默认 wall 拉杆挨着空气，旁边放门会把它弹掉（selftest 曾踩）。
 - **动机也要吃失败退避**：`Decide` 动机层检查 `blocked`（否则执念每 500ms 重选、失败 415 次）；
   `BrainRunner` 的退避按目标到期解除、时长 10s→20s→40s→80s→封顶 120s（`BLOCKED_UNTIL`）。
 - **A* 预算按距离给**：默认 12ms；远处 GOTO（>20 格）给 30ms、否则 15ms，否则整夜 no-path。

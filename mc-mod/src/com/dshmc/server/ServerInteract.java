@@ -9,7 +9,31 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.AbstractFurnaceBlock;
+import net.minecraft.world.level.block.AnvilBlock;
+import net.minecraft.world.level.block.BarrelBlock;
+import net.minecraft.world.level.block.BasePressurePlateBlock;
+import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.BellBlock;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.BrewingStandBlock;
+import net.minecraft.world.level.block.ButtonBlock;
+import net.minecraft.world.level.block.CampfireBlock;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.ComposterBlock;
+import net.minecraft.world.level.block.CraftingTableBlock;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.EnchantingTableBlock;
+import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.LeverBlock;
+import net.minecraft.world.level.block.NoteBlock;
+import net.minecraft.world.level.block.TrapDoorBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -328,6 +352,133 @@ public final class ServerInteract {
     public static boolean holdBlock(ServerPlayer p, String bareId) {
         int slot = findItemSlot(p, bareId);
         return slot >= 0 && holdItem(p, slot);
+    }
+
+    /* ------------------------------------------------------ 方块交互 --- */
+
+    /** 空手右键就有用的方块（门/拉杆/按钮/床/工作台/箱子…），按 Block 类型判断 */
+    public static boolean isInteractable(BlockState st) {
+        if (st == null) return false;
+        Block b = st.getBlock();
+        return b instanceof DoorBlock || b instanceof TrapDoorBlock
+                || b instanceof FenceGateBlock || b instanceof ButtonBlock
+                || b instanceof LeverBlock || b instanceof BedBlock
+                || b instanceof CraftingTableBlock || b instanceof AbstractFurnaceBlock
+                || b instanceof ChestBlock || b instanceof BarrelBlock
+                || b instanceof NoteBlock || b instanceof BellBlock
+                || b instanceof ComposterBlock || b instanceof BasePressurePlateBlock
+                || b instanceof CampfireBlock || b instanceof AnvilBlock
+                || b instanceof EnchantingTableBlock || b instanceof BrewingStandBlock;
+    }
+
+    /**
+     * 对某个方块做一次"右键交互"（先用手上的物品，再空手重试）。
+     *
+     * 覆盖：门/活板门/栅栏门开关、按钮/拉杆、床、工作台、箱子/熔炉（会真的 openMenu）、
+     * 音符盒、钟、堆肥桶、营火、铁砧、附魔台等 —— 只要原版 useItemOn 有动作就算成功。
+     *
+     * @return 原版真的"消费了这次交互"（看返回，不看方块有没有变）
+     */
+    public static boolean useBlock(ServerPlayer p, BlockPos pos, Direction face) {
+        if (p == null || pos == null) return false;
+        if (!canReach(p, pos)) {
+            Log.info("[USE] 太远 " + pos.toShortString());
+            return false;
+        }
+        try {
+            ServerLevel level = (ServerLevel) p.level();
+            Direction f = face == null ? Direction.UP : face;
+            Vec3 hit = Vec3.atCenterOf(pos).add(
+                    f.getStepX() * 0.5, f.getStepY() * 0.5, f.getStepZ() * 0.5);
+            BlockHitResult bhr = new BlockHitResult(hit, f, pos, false);
+            InteractionResult r = p.gameMode.useItemOn(p, level, p.getMainHandItem(),
+                    InteractionHand.MAIN_HAND, bhr);
+            if (!r.consumesAction()) {
+                r = p.gameMode.useItemOn(p, level, ItemStack.EMPTY,
+                        InteractionHand.MAIN_HAND, bhr);
+            }
+            Log.info("[USE] " + idAt(p.level(), pos) + " @ " + pos.toShortString()
+                    + " face=" + f + " -> " + r);
+            return r.consumesAction();
+        } catch (Throwable t) {
+            Log.warn("[USE] 交互失败 " + pos + "：" + t);
+            return false;
+        }
+    }
+
+    /** 空手右键（门/拉杆/按钮/床这类不需要手上物品的方块） */
+    public static boolean useBlockEmptyHand(ServerPlayer p, BlockPos pos, Direction face) {
+        if (p == null || pos == null) return false;
+        if (!canReach(p, pos)) return false;
+        try {
+            ServerLevel level = (ServerLevel) p.level();
+            Direction f = face == null ? Direction.UP : face;
+            Vec3 hit = Vec3.atCenterOf(pos).add(
+                    f.getStepX() * 0.5, f.getStepY() * 0.5, f.getStepZ() * 0.5);
+            BlockHitResult bhr = new BlockHitResult(hit, f, pos, false);
+            InteractionResult r = p.gameMode.useItemOn(p, level, ItemStack.EMPTY,
+                    InteractionHand.MAIN_HAND, bhr);
+            Log.info("[USE] (空手) " + idAt(p.level(), pos) + " @ " + pos.toShortString()
+                    + " -> " + r);
+            return r.consumesAction();
+        } catch (Throwable t) {
+            Log.warn("[USE] 空手交互失败 " + pos + "：" + t);
+            return false;
+        }
+    }
+
+    /** 附近可交互方块（给指令/调试/决策用），按距离排序 */
+    public static List<BlockPos> interactablesNearby(ServerPlayer p, int radius) {
+        List<BlockPos> out = new ArrayList<>();
+        if (p == null) return out;
+        ServerLevel level = (ServerLevel) p.level();
+        BlockPos base = p.blockPosition();
+        for (BlockPos q : BlockPos.betweenClosed(base.offset(-radius, -3, -radius),
+                base.offset(radius, 3, radius))) {
+            if (isInteractable(level.getBlockState(q))) out.add(q.immutable());
+        }
+        out.sort(java.util.Comparator.comparingDouble(q -> q.distToCenterSqr(p.position())));
+        return out;
+    }
+
+    /** 半径内最近的床（睡觉用） */
+    public static BlockPos nearestBed(ServerPlayer p, int radius) {
+        if (p == null) return null;
+        ServerLevel level = (ServerLevel) p.level();
+        BlockPos base = p.blockPosition();
+        BlockPos best = null;
+        double bd = Double.MAX_VALUE;
+        for (BlockPos q : BlockPos.betweenClosed(base.offset(-radius, -3, -radius),
+                base.offset(radius, 3, radius))) {
+            if (!(level.getBlockState(q).getBlock() instanceof BedBlock)) continue;
+            double d = q.distToCenterSqr(p.position());
+            if (d < bd) {
+                bd = d;
+                best = q.immutable();
+            }
+        }
+        return best;
+    }
+
+    /** 躺下睡觉（原版会处理"夜里睡、monster nearby 则拒绝"等规则） */
+    public static boolean sleepInBed(ServerPlayer p, BlockPos bedPos) {
+        if (p == null || bedPos == null) return false;
+        if (!canReach(p, bedPos)) return false;
+        try {
+            if (!(p.level().getBlockState(bedPos).getBlock() instanceof BedBlock)) return false;
+            if (p.isSleeping()) return true;
+            p.startSleeping(bedPos);
+            boolean ok = p.isSleeping();
+            Log.info("[SLEEP] startSleeping " + bedPos.toShortString() + " -> " + ok);
+            return ok;
+        } catch (Throwable t) {
+            Log.warn("[SLEEP] 睡觉失败：" + t);
+            return false;
+        }
+    }
+
+    private static String idAt(net.minecraft.world.level.Level level, BlockPos pos) {
+        return BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock()).getPath();
     }
 
     /** 背包空槽数（"快满了"的判断用） */

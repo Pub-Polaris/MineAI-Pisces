@@ -266,6 +266,29 @@ public final class ServerCommands {
                                             + " dir=" + com.dshmc.bridge.Trace.currentDir()), false);
                             return 1;
                         })))
+                // 方块交互 / 睡觉
+                .then(Commands.literal("use")
+                        .then(Commands.argument("x", IntegerArgumentType.integer())
+                                .then(Commands.argument("y", IntegerArgumentType.integer())
+                                        .then(Commands.argument("z", IntegerArgumentType.integer())
+                                                .executes(ctx -> {
+                                                    FakePlayer p = requirePlayer(ctx.getSource());
+                                                    if (p == null) return 0;
+                                                    BlockPos pos = new BlockPos(
+                                                            IntegerArgumentType.getInteger(ctx, "x"),
+                                                            IntegerArgumentType.getInteger(ctx, "y"),
+                                                            IntegerArgumentType.getInteger(ctx, "z"));
+                                                    boolean ok = ServerInteract.useBlock(p, pos,
+                                                            net.minecraft.core.Direction.UP);
+                                                    ctx.getSource().sendSuccess(() -> Component.literal(
+                                                            (ok ? "§a已交互 " : "§c交互失败/太远 ")
+                                                                    + pos.toShortString()), false);
+                                                    return ok ? 1 : 0;
+                                                })))))
+                .then(Commands.literal("sleep")
+                        .executes(ServerCommands::sleepCmd))
+                .then(Commands.literal("interact")
+                        .executes(ServerCommands::interactCmd))
                 // K3 记忆（家/死亡点/容器/资源点）
                 .then(Commands.literal("memory")
                         .executes(ctx -> {
@@ -411,6 +434,44 @@ public final class ServerCommands {
     }
 
     /** /dshmc chest take|put <item> [count] */
+    /** /dshmc sleep：找最近的床躺下 */
+    private static int sleepCmd(CommandContext<CommandSourceStack> ctx) {
+        FakePlayer p = requirePlayer(ctx.getSource());
+        if (p == null) return 0;
+        var bed = com.dshmc.brain.Memory.get().nearestBed(p, 64);
+        if (bed == null) bed = ServerInteract.nearestBed(p, 24);
+        if (bed == null) {
+            ctx.getSource().sendSuccess(() -> Component.literal("§c附近没有床"), false);
+            return 0;
+        }
+        BlockPos b = bed;
+        boolean ok = ServerInteract.sleepInBed(p, b);
+        ctx.getSource().sendSuccess(() -> Component.literal(ok
+                ? "§a躺下了 @ " + b.toShortString()
+                : "§c现在不能睡（白天/有怪/太远）"), false);
+        return ok ? 1 : 0;
+    }
+
+    /** /dshmc interact：列出附近可交互方块 */
+    private static int interactCmd(CommandContext<CommandSourceStack> ctx) {
+        FakePlayer p = requirePlayer(ctx.getSource());
+        if (p == null) return 0;
+        var list = ServerInteract.interactablesNearby(p, 12);
+        if (list.isEmpty()) {
+            ctx.getSource().sendSuccess(() -> Component.literal("§7附近没有可交互方块"), false);
+            return 1;
+        }
+        StringBuilder sb = new StringBuilder("§e附近可交互（" + list.size() + "）：");
+        for (int i = 0; i < Math.min(10, list.size()); i++) {
+            BlockPos q = list.get(i);
+            sb.append(" ").append(net.minecraft.core.registries.BuiltInRegistries.BLOCK
+                    .getKey(p.level().getBlockState(q).getBlock()).getPath())
+                    .append("@").append(q.toShortString());
+        }
+        ctx.getSource().sendSuccess(() -> Component.literal(sb.toString()), false);
+        return 1;
+    }
+
     private static int chestCmd(CommandContext<CommandSourceStack> ctx, String dir, int count) {
         FakePlayer p = requirePlayer(ctx.getSource());
         if (p == null) return 0;

@@ -37,6 +37,11 @@ public record Action(String type, String kind, int count, String item,
         return new Action("SMELT", null, 0, null, null, null, null, 0);
     }
 
+    /** 睡觉（夜里找床躺下） */
+    public static Action sleep() {
+        return new Action("SLEEP", null, 0, null, null, null, null, 0);
+    }
+
     /** 存箱（把多余资源放进最近容器） */
     public static Action store() {
         return new Action("STORE", null, 0, null, null, null, null, 0);

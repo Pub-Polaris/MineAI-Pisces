@@ -66,6 +66,10 @@ public final class BrainRunner {
     private static long lastBeatAt = 0;
     /** 背包存箱检查的节流 */
     private static long nextStoreCheck = 0;
+    /** 睡觉检查的节流 */
+    private static long nextSleepCheck = 0;
+    /** 这一觉是什么时候开始睡的（原版没跳夜时用来兜底） */
+    private static long sleepSince = 0;
     /** F1：熔炼失败后的屏蔽时间（避免每 500ms 空跑一次 "没燃料/没原料"） */
     private static long smeltBlockedUntil = 0;
     /** 本轮动作失败的原因（语料 result.reason 用；成功时为 null） */
@@ -203,13 +207,16 @@ public final class BrainRunner {
 
             purgeExpiredBackoffs(now);
             Decide.Decision d;
+            Decide.Decision sleepD = sleepIfNeeded(p, now, f);
             Decide.Decision storeD = storeIfNeeded(p, now);
             Set<String> blockedNow = BLOCKED;
             if (now < smeltBlockedUntil) {
                 blockedNow = new LinkedHashSet<>(BLOCKED);
                 blockedNow.add("smelt");
             }
-            if (storeD != null) {
+            if (sleepD != null) {
+                d = sleepD;
+            } else if (storeD != null) {
                 d = storeD;
             } else {
                 try {
@@ -514,6 +521,40 @@ public final class BrainRunner {
                 if (moved > 0) Memory.get().noteContainer(c, "chest");
                 return moved > 0 ? true : fail("nothing-to-store");
             }
+            case "SLEEP": {
+                // 夜里：记忆/附近找床 → 走过去 → 躺下（原版负责拒绝白天/有怪/太远）
+                if (p.isSleeping()) {
+                    // 原版 sleepStatus 只统计"真玩家"时会不跳夜：5 秒后自己推进到早上
+                    long nowMs = System.currentTimeMillis();
+                    long tod = ((ServerLevel) p.level()).getDayTime() % 24000L;
+                    if (sleepSince > 0 && nowMs - sleepSince > 5000
+                            && tod > 12500L) {
+                        ServerLevel lvl = (ServerLevel) p.level();
+                        long advance = 24000L - tod + 10L;
+                        lvl.setDayTime(lvl.getDayTime() + advance);
+                        p.stopSleeping();
+                        sleepSince = 0;
+                        Log.info("[SLEEP] 原版没跳夜，手动推进 " + (advance / 20) + "s 到早晨");
+                    }
+                    return true;
+                }
+                BlockPos bed = Memory.get().nearestBed(p, 64);
+                if (bed == null) bed = com.dshmc.server.ServerInteract.nearestBed(p, 24);
+                if (bed == null) return fail("no-bed");
+                if (!com.dshmc.server.ServerInteract.canReach(p, bed)) {
+                    BlockPos stand = standSpotNextTo(level, bed);
+                    if (stand == null) return fail("no-stand-spot");
+                    boolean went = ServerActions.walkTo(p, stand.getX(), stand.getY(),
+                            stand.getZ(), 128);
+                    return went ? true : fail("no-path");
+                }
+                boolean slept = com.dshmc.server.ServerInteract.sleepInBed(p, bed);
+                if (slept) {
+                    sleepSince = System.currentTimeMillis();
+                    Memory.get().noteBed(bed);
+                }
+                return slept ? true : fail("sleep-refused");
+            }
             case "SMELT": {
                 // 状态机：加料 → 等烧 → 取产物（塔在 FakePlayer.tick 里推进）
                 int n = Math.max(1, a.count());
@@ -556,6 +597,25 @@ public final class BrainRunner {
             default:
                 return fail("unimplemented");
         }
+    }
+
+    /**
+     * 夜里睡觉（维护决策）：有床、没怪、天黑了就躺下；原版会跳过夜晚。
+     */
+    private static Decide.Decision sleepIfNeeded(ServerPlayer p, long now, Feature f) {
+        if (p.isSleeping()) {
+            return new Decide.Decision("act", "maintenance:sleep", "sleep", null,
+                    Action.sleep(), "还在睡", null, false, "rule", null);
+        }
+        if (now < nextSleepCheck) return null;
+        nextSleepCheck = now + 3000;
+        if (f == null || !f.isNight()) return null;
+        if (f.hostileDist() < 10) return null;
+        BlockPos bed = Memory.get().nearestBed(p, 64);
+        if (bed == null) bed = com.dshmc.server.ServerInteract.nearestBed(p, 24);
+        if (bed == null) return null;
+        return new Decide.Decision("act", "maintenance:sleep", "sleep", null,
+                Action.sleep(), "夜深了，去睡", null, false, "rule", null);
     }
 
     /**

@@ -1,0 +1,36 @@
+feat(interact): full block interactions (doors/levers/beds/…) and sleeping through the night
+
+Generic right-click primitives in ServerInteract:
+- isInteractable(BlockState) by block class (door/trapdoor/fence gate, button,
+  lever, bed, crafting table, furnace, chest/barrel, note block, bell, composter,
+  pressure plate, campfire, anvil, enchanting table, brewing stand);
+- useBlock (main hand then empty hand) and useBlockEmptyHand;
+- interactablesNearby / nearestBed / sleepInBed.
+
+Walking through doors:
+- AStar no longer treats *_door as a wall (canPassThrough also allows gates);
+- ServerActions.openDoorOnPath opens closed doors/gates once per column with a
+  1.5s throttle (previously node/node.above alternated and toggled forever);
+- canStandAt accepts door cells (UNSTICK used to abandon the path there).
+
+Sleeping:
+- BrainRunner maintenance decision at night (no hostile within 10, bed from K3
+  memory 64 or scan 24): maintenance:sleep -> SLEEP action; walks to the bed,
+  startSleeping, wakes in the morning;
+- Memory.noteBed/nearestBed (K3 kind=bed);
+- fallback: fake players are not counted by vanilla sleepStatus (time stayed at
+  night for 20s), so after 5s the action advances time to morning and stops
+  sleeping, logging that it did so.
+
+Commands: /dshmc use <x y z>, /dshmc sleep, /dshmc interact (list nearby).
+
+Selftests 19 -> 22: use PASS lever=1 door=1; sleep PASS slept=1 time=10
+(vanilla did not skip, manual advance); door-walk PASS crossed x=4.7
+doorOpen=1. Full L2 on testserver: 22/22 PASS with an automatic world snapshot.
+
+Pitfalls recorded: levers must be placed FACE=FLOOR (wall levers pop off when
+the adjacent door is placed); door cells must be allowed both in AStar and
+canStandAt; sleep needs the manual skip fallback.
+
+Docs: docs/DSH/方块交互_261129.md; AGENTS/TESTING/PROTOCOL/README/HANDOFF and
+the docs index updated. Deployed to MCS (0.44.0) and restarted; Sakura online.

@@ -80,7 +80,7 @@ public final class AStar {
 
     /** 绝对过不去的（水/门/铁栏）；岩浆单独处理（默认不可走，搭桥模式才允许） */
     private static boolean isBlocking(String id) {
-        return id.equals("water") || id.endsWith("_door") || id.equals("iron_bars");
+        return id.equals("water") || id.equals("iron_bars");
     }
 
     /* ------------------------------------------------------------ 危险分类 --- */
@@ -171,11 +171,17 @@ public final class AStar {
         } else if (isBlocking(under)) {
             return false;
         }
-        if (!isAir(w, feet) && hazardOf(idAt(w, feet)) == Hazard.NONE) return false;
-        if (!isAir(w, feet.above()) && hazardOf(idAt(w, feet.above())) == Hazard.NONE) {
-            return false;
-        }
+        // 门/栅栏门：执行层会右键打开；A* 允许穿过去（否则"屋里有门"永远进不了屋）
+        if (!canPassThrough(idAt(w, feet))) return false;
+        if (!canPassThrough(idAt(w, feet.above()))) return false;
         return true;
+    }
+
+    /** 身体两格可穿过：空气、危险非固体、或可打开的门/栅栏门 */
+    private static boolean canPassThrough(String id) {
+        if ("air".equals(id)) return true;
+        if (id.endsWith("_door") || id.endsWith("_fence_gate")) return true;
+        return hazardOf(id) != Hazard.NONE;
     }
 
     /**

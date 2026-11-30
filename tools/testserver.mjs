@@ -189,6 +189,21 @@ async function waitReady(timeoutMs = 180000) {
   throw new Error('等待服务器就绪超时（' + Math.round(timeoutMs / 1000) + 's）')
 }
 
+/** 端口是否有进程在听（不依赖服务器是否就绪） */
+function portAlive(port) {
+  return new Promise((resolve) => {
+    const s = net.connect({ host: '127.0.0.1', port }, () => {
+      s.destroy()
+      resolve(true)
+    })
+    s.setTimeout(600, () => {
+      s.destroy()
+      resolve(false)
+    })
+    s.on('error', () => resolve(false))
+  })
+}
+
 /** 端口上是否有活着的服务器（用户手动开的服没有 PID 文件/文件过期） */
 async function rconAlive() {
   try {
@@ -207,6 +222,12 @@ async function start() {
   // 🔴 PID 文件不可信（用户手动开的服没有它）：先看端口是否已经有服务器
   if (await rconAlive()) {
     log('端口上已有服务器在跑（不是本工具启动的），先手动停掉再 start')
+    try { fs.rmSync(PID_FILE) } catch {}
+    return
+  }
+  // 🔴 游戏端口被别的进程占了（最常见：客户端开了 LAN 世界）：硬起会 BindException + crash report
+  if (await portAlive(gamePort())) {
+    log('游戏端口 ' + gamePort() + ' 已被占用（可能是客户端 LAN 世界），先关掉占用者再 start')
     try { fs.rmSync(PID_FILE) } catch {}
     return
   }
@@ -280,6 +301,11 @@ async function status() {
   } else if (running) {
     rconOk = true // 没开 RCON 的服务器只报告进程状态
     list = 'no-rcon'
+  }
+  if (!running && await portAlive(gamePort())) {
+    log('stopped（但端口 ' + gamePort() + ' 被占用，可能是客户端 LAN 世界）')
+    process.exitCode = 1
+    return
   }
   log(running ? 'running' : 'stopped', '| PID',
     external ? '(外部启动)' : (pid || '-'),

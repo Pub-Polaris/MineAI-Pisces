@@ -610,6 +610,16 @@ public final class SelfTest {
                     current = null;
                 }
             }
+            case "talk" -> {
+                // 陪伴第三课：双协议解析 + 冷却/去重（注入 transport，不联网、不改世界）
+                var s = com.dshmc.bridge.Say.get();
+                s.resetForTest();
+                s.setTestEnabled(true);
+                s.setTestCooldown(0);
+                s.setTestStyle(com.dshmc.brain.LLMProtocol.Style.COMPLETIONS);
+                s.setTestTransport(b -> "{\"choices\":[{\"message\":{\"content\":\"天黑了，早点回来\"}}]}");
+                Log.info("[SELFTEST] talk：准备完毕");
+            }
             case "use" -> {
                 // 拉杆 + 木门：右键真交互，看 blockstate 变化
                 ServerLevel level = (ServerLevel) p.level();
@@ -1179,6 +1189,27 @@ public final class SelfTest {
                         + " harvest=" + Farmer.get().statsHarvest()
                         + " wheat=" + farmWheatBefore + "->" + wheatAfter);
                 cleanupFarm(p);
+                current = null;
+            }
+            case "talk" -> {
+                if (now - phaseAt < 400) return;
+                var s = com.dshmc.bridge.Say.get();
+                String l1 = s.trySpeakForTest(p, "SelftestPlayer", "夜里，玩家在旁边。");
+                String l2 = s.trySpeakForTest(p, "SelftestPlayer", "夜里，玩家在旁边。");
+                s.setTestCooldown(60);
+                String l3 = s.trySpeakForTest(p, "SelftestPlayer", "再说一句");
+                // 换 Responses 协议 + 清状态
+                s.resetForTest();
+                s.setTestEnabled(true);
+                s.setTestCooldown(0);
+                s.setTestStyle(com.dshmc.brain.LLMProtocol.Style.RESPONSES);
+                s.setTestTransport(b -> "{\"output_text\":\"在呢\"}");
+                String l4 = s.trySpeakForTest(p, "SelftestPlayer", "白天。");
+                boolean ok = l1 != null && "天黑了，早点回来".equals(l1) && l1.length() <= 28
+                        && l2 == null && l3 == null && "在呢".equals(l4);
+                report(name, ok, "l1=" + l1 + " dup=" + b2i(l2 == null)
+                        + " cool=" + b2i(l3 == null) + " resp=" + l4);
+                s.resetForTest();
                 current = null;
             }
             case "flee" -> {

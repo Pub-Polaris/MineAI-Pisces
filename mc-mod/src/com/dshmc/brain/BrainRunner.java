@@ -787,23 +787,33 @@ public final class BrainRunner {
                 com.dshmc.brain.Social.decideTogether(dist, business, idleGoal,
                         playerMoving, playerStillSec, showItem != null);
         if (together == com.dshmc.brain.Social.Reaction.SHOW) {
-            return new Decide.Decision("act", "social:show", "companion", null,
-                    Action.showItem(), "给他看 " + showItem, null, false, "social", name);
+            return socialSay(p, name, new Decide.Decision("act", "social:show", "companion", null,
+                    Action.showItem(), "给他看 " + showItem, null, false, "social", name));
         }
         if (together == com.dshmc.brain.Social.Reaction.SIT) {
-            return new Decide.Decision("act", "social:sit", "companion", null,
-                    Action.sitWith(), "坐他旁边", null, false, "social", name);
+            return socialSay(p, name, new Decide.Decision("act", "social:sit", "companion", null,
+                    Action.sitWith(), "坐他旁边", null, false, "social", name));
         }
         if (together == com.dshmc.brain.Social.Reaction.FOLLOW) {
-            return new Decide.Decision("act", "social:follow", "companion", null,
-                    Action.followCasual(), "跟着他", null, false, "social", name);
+            return socialSay(p, name, new Decide.Decision("act", "social:follow", "companion", null,
+                    Action.followCasual(), "跟着他", null, false, "social", name));
         }
         if (r == com.dshmc.brain.Social.Reaction.LOOK || dist <= com.dshmc.brain.Social.NEAR_DIST) {
-            return new Decide.Decision("act", "social:notice", "companion", null,
-                    Action.lookPlayer(), "看到 " + name, null, false, "social", name);
+            return socialSay(p, name, new Decide.Decision("act", "social:notice", "companion", null,
+                    Action.lookPlayer(), "看到 " + name, null, false, "social", name));
         }
-        return new Decide.Decision("act", "social:reunion", "companion", null,
-                Action.approachPlayer(), "好久不见 " + name, null, false, "social", name);
+        return socialSay(p, name, new Decide.Decision("act", "social:reunion", "companion", null,
+                Action.approachPlayer(), "好久不见 " + name, null, false, "social", name));
+    }
+
+    /** 陪伴决策返回前顺带"说一句"（异步、不阻塞；Say 内部有冷却/开关） */
+    private static Decide.Decision socialSay(ServerPlayer p, String name, Decide.Decision d) {
+        try {
+            com.dshmc.bridge.Say.get().maybeSpeak(p, name,
+                    com.dshmc.bridge.Say.contextOf(p, name, d));
+        } catch (Throwable ignored) {
+        }
+        return d;
     }
 
     /** 这个"资源种类"是否需要镐才能掉落 */

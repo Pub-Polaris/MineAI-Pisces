@@ -266,6 +266,48 @@ public final class ServerCommands {
                                             + " dir=" + com.dshmc.bridge.Trace.currentDir()), false);
                             return 1;
                         })))
+                // 陪伴第三课：说话（供应商 + 双协议）
+                .then(Commands.literal("talk")
+                        .executes(ctx -> {
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    com.dshmc.bridge.Say.get().status()), false);
+                            return 1;
+                        })
+                        .then(Commands.literal("status").executes(ctx -> {
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    com.dshmc.bridge.Say.get().status()), false);
+                            return 1;
+                        }))
+                        .then(Commands.literal("reload").executes(ctx -> {
+                            com.dshmc.bridge.Say.get().reload();
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    "已重读 llm.json：" + com.dshmc.bridge.Say.get().status()), false);
+                            return 1;
+                        }))
+                        .then(Commands.literal("on").executes(ctx -> {
+                            com.dshmc.bridge.Say.get().setEnabled(true);
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    "说话：开（运行时，不写文件）"), false);
+                            return 1;
+                        }))
+                        .then(Commands.literal("off").executes(ctx -> {
+                            com.dshmc.bridge.Say.get().setEnabled(false);
+                            ctx.getSource().sendSuccess(() -> Component.literal("说话：关"), false);
+                            return 1;
+                        }))
+                        .then(Commands.literal("test").executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            String name = p.getGameProfile().getName();
+                            ServerPlayer other = ServerInteract.nearestPlayer(p, 32);
+                            if (other != null) name = other.getGameProfile().getName();
+                            String line = com.dshmc.bridge.Say.get()
+                                    .trySpeakNow(p, name, "现在（测试）");
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    line == null ? "（没有说出话，看 /dshmc talk status）"
+                                            : "说了：" + line), false);
+                            return line == null ? 0 : 1;
+                        })))
                 // 陪伴：最近玩家/上次见面
                 .then(Commands.literal("player")
                         .executes(ctx -> {

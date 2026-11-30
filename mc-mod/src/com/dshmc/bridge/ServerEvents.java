@@ -137,6 +137,10 @@ public final class ServerEvents {
     public static void onServerStopping(ServerStoppingEvent e) {
         ServerBridge.stop();
         try {
+            Say.get().shutdown();
+        } catch (Throwable ignored) {
+        }
+        try {
             com.dshmc.brain.MotiveStore.get().save();
         } catch (Throwable ignored) {
         }

@@ -19,7 +19,7 @@
 ```
 server/FakePlayer     假玩家（ServerPlayer 子类，自己驱动 tick）
 server/ServerActions  走/爬/挖/放/用/打 + 最后两格精走 + 保命动作
-server/SelfTest       /dshmc selftest 场景（26 个）
+server/SelfTest       /dshmc selftest 场景（27 个）
 brain/BrainRunner     每 500ms 决策；AI 死亡复活；无资源时探索
 brain/{Reflex,Goals,Decide,Plan,Pickup}
 brain/{Motive,MotiveStore}  动机层：anchor/code/obsession（不进效用求和，见 docs/THESIS.md §11）
@@ -46,7 +46,7 @@ bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs
 | `node tools/setup-testserver.mjs [--dir ...]` | 装 headless NeoForge 测试服（幂等） |
 | `node tools/testserver.mjs start\|stop\|status\|console\|reset [--dir ...]` | 启停/RCON（PID 文件，绝不批量杀 javaw） |
 | `node tools/e2e.mjs --quick` | L1 安全回归（8 场景，不改世界；默认 testserver） |
-| `node tools/e2e.mjs` | L2 全量（26 场景，会改世界；testserver） |
+| `node tools/e2e.mjs` | L2 全量（27 场景，会改世界；testserver） |
 | `node tools/e2e.mjs --quick --no-restart --yes --dir P:\MCS` | 对运行中的真服发安全集（不重启） |
 | `node tools/world-restore.mjs --list / --restore ...` | 世界快照列表/回滚（L2 前自动快照） |
 | `node tools/test-mcp.mjs [--url ...]` | MCP 冒烟（initialize/tools/list/status/say） |
@@ -63,7 +63,7 @@ node tools/test-brain.mjs      # 决策纯函数
 node tests/run-all.mjs         # 插件侧 6 套（LEGACY 代码的测试，仍作为回归）
 node tools/check-linkage.mjs   # 联动 8 项（版本/配置键/词汇/动作契约/字段/import/SELFTEST/端口）
 node tools/e2e.mjs --quick                         # L1 安全集（不改世界）
-node tools/e2e.mjs                                # L2 全量 26 场景（会改世界，只 testserver）
+node tools/e2e.mjs                                # L2 全量 27 场景（会改世界，只 testserver）
 node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 ```
 
@@ -140,6 +140,12 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 - **拉杆要贴地放**（`FACE=FLOOR`）：默认 wall 拉杆挨着空气，旁边放门会把它弹掉（selftest 曾踩）。
 - **动机也要吃失败退避**：`Decide` 动机层检查 `blocked`（否则执念每 500ms 重选、失败 415 次）；
   `BrainRunner` 的退避按目标到期解除、时长 10s→20s→40s→80s→封顶 120s（`BLOCKED_UNTIL`）。
+- **说话（陪伴第三课）**：`bridge/Say` + `brain/LLMProviders` + `brain/LLMProtocol`；供应商预设
+  （deepseek/aliyun/siliconflow/doubao/zhipu/minimax/kimi/gemini/grok/openrouter/player2/
+  openai/**unsloth**/custom），双协议（completions / responses，`protocol=auto` 用预设默认）。
+  配置 `<gameDir>/dshmc/llm.json`（**不进仓库**；key 可用 `DSHMC_LLM_KEY`），异步线程、
+  冷却 90s/每分钟 2 句/最近 5 句去重；`/dshmc talk status|reload|on|off|test`。
+  **key 永不进日志**（状态只显示 set/unset）。
 - **WANDER v2**：每段 15~35 格、70% 保持方向（±30°）、到点站 2~5 秒；拒绝 <5 格目标。
   `findFeet` **先向下找地面再向上**（旧顺序会把闲逛目标定到树冠，no-path 到死）。
   暂停期间算成功，不算失败。

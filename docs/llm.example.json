@@ -1,0 +1,13 @@
+{
+  "enabled": false,
+  "provider": "deepseek",
+  "model": "deepseek-v4-flash",
+  "apiKey": "",
+  "protocol": "auto",
+  "baseUrl": "",
+  "timeoutMs": 8000,
+  "cooldownSec": 90,
+  "maxChars": 28,
+  "maxPerMinute": 2,
+  "extraHeaders": {}
+}

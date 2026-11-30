@@ -140,6 +140,17 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 - **拉杆要贴地放**（`FACE=FLOOR`）：默认 wall 拉杆挨着空气，旁边放门会把它弹掉（selftest 曾踩）。
 - **动机也要吃失败退避**：`Decide` 动机层检查 `blocked`（否则执念每 500ms 重选、失败 415 次）；
   `BrainRunner` 的退避按目标到期解除、时长 10s→20s→40s→80s→封顶 120s（`BLOCKED_UNTIL`）。
+- **WANDER v2**：每段 15~35 格、70% 保持方向（±30°）、到点站 2~5 秒；拒绝 <5 格目标。
+  `findFeet` **先向下找地面再向上**（旧顺序会把闲逛目标定到树冠，no-path 到死）。
+  暂停期间算成功，不算失败。
+- **ATTACK 要验证**：>3.2 格先走近、`hasLineOfSight` 否则 `no-los`、打完血没掉 `attack-no-effect`。
+- **石/矿必须先拿镐**：`destroyBlock` 没镐不掉落 → `no-pickaxe` 直接失败。
+- **自检清理必须恢复地面**：house/farm 清理只清地上一片，脚下两层恢复石头/泥土；
+  否则地上留 6 格坑，她掉进去 A* 上不来，后续场景全 no-path。
+- **测试服要 flat**：`.data/testserver/server.properties` 必须有
+  `level-type=minecraft\\:flat` + 生成层配置；删 `testworld` 重建后仍生效。
+- **外部启动的服 PID 不可信**：`testserver.mjs` 先用 RCON 探端口；外部服显示"（外部启动）"，
+  `start` 不会重复起服。
 - **A* 预算按距离给**：默认 12ms；远处 GOTO（>20 格）给 30ms、否则 15ms，否则整夜 no-path。
   GOTO 连续失败 3 次要**先走开 10 格再重试**（24 格的大目标在卡住处更搜不到）。
 

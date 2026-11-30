@@ -189,9 +189,25 @@ async function waitReady(timeoutMs = 180000) {
   throw new Error('等待服务器就绪超时（' + Math.round(timeoutMs / 1000) + 's）')
 }
 
+/** 端口上是否有活着的服务器（用户手动开的服没有 PID 文件/文件过期） */
+async function rconAlive() {
+  try {
+    await rcon('list', 2000)
+    return true
+  } catch {
+    return false
+  }
+}
+
 async function start() {
   if (alive(readPid())) {
     log('已在运行，PID', readPid())
+    return
+  }
+  // 🔴 PID 文件不可信（用户手动开的服没有它）：先看端口是否已经有服务器
+  if (await rconAlive()) {
+    log('端口上已有服务器在跑（不是本工具启动的），先手动停掉再 start')
+    try { fs.rmSync(PID_FILE) } catch {}
     return
   }
   if (!fs.existsSync(path.join(DIR, 'eula.txt'))) {
@@ -247,7 +263,13 @@ async function stop() {
 
 async function status() {
   const pid = readPid()
-  const running = alive(pid)
+  let running = alive(pid)
+  let external = false
+  if (!running && (await rconAlive())) {
+    running = true
+    external = true
+    try { fs.rmSync(PID_FILE) } catch {}
+  }
   let rconOk = false
   let list = ''
   if (running && rconEnabled()) {
@@ -259,7 +281,10 @@ async function status() {
     rconOk = true // 没开 RCON 的服务器只报告进程状态
     list = 'no-rcon'
   }
-  log(running ? 'running' : 'stopped', '| PID', pid || '-', '| game', gamePort(), '| rcon', rconEnabled() ? rconPort() : 'off', rconOk ? '| ' + list : '')
+  log(running ? 'running' : 'stopped', '| PID',
+    external ? '(外部启动)' : (pid || '-'),
+    '| game', gamePort(), '| rcon', rconEnabled() ? rconPort() : 'off',
+    rconOk ? '| ' + list : '')
   process.exitCode = running ? 0 : 1
 }
 

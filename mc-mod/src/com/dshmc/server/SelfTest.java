@@ -1273,7 +1273,13 @@ public final class SelfTest {
             if (farmBase != null) {
                 for (int dx = -1; dx <= 1; dx++) {
                     for (int dz = -1; dz <= 1; dz++) {
-                        for (int dy = -2; dy <= 3; dy++) {
+                        // 🔴 不能把脚下清空：之前清 -2 层，等于在地上挖 6 格坑 ——
+                        //    她掉进去以后 A* 上不来（没有垫方块能力），后续场景全 no-path。
+                        level.setBlockAndUpdate(farmBase.offset(dx, -2, dz),
+                                Blocks.STONE.defaultBlockState());
+                        level.setBlockAndUpdate(farmBase.offset(dx, -1, dz),
+                                Blocks.DIRT.defaultBlockState());
+                        for (int dy = 0; dy <= 3; dy++) {
                             level.setBlockAndUpdate(farmBase.offset(dx, dy, dz),
                                     Blocks.AIR.defaultBlockState());
                         }
@@ -1295,6 +1301,10 @@ public final class SelfTest {
             if (houseCorner != null) {
                 for (int dx = -1; dx <= 5; dx++) {
                     for (int dz = -1; dz <= 5; dz++) {
+                        level.setBlockAndUpdate(houseCorner.offset(dx, -2, dz),
+                                Blocks.STONE.defaultBlockState());
+                        level.setBlockAndUpdate(houseCorner.offset(dx, -1, dz),
+                                Blocks.DIRT.defaultBlockState());
                         for (int dy = 0; dy <= 4; dy++) {
                             level.setBlockAndUpdate(houseCorner.offset(dx, dy, dz),
                                     Blocks.AIR.defaultBlockState());

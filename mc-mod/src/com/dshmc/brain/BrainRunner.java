@@ -76,6 +76,10 @@ public final class BrainRunner {
     private static String showItem = null;
     private static long showUntil = 0;
     private static int showPrevSlot = -1;
+    /** 散步：上一段方向（NaN=还没选过） / 休息到什么时候 / 当前这一段的目标 */
+    private static double wanderHeading = Double.NaN;
+    private static long wanderRestUntil = 0;
+    private static BlockPos wanderLegTarget = null;
     /** 玩家移动/静止判定 */
     private static java.util.UUID lastOtherId = null;
     private static double lastOtherX = 0, lastOtherZ = 0;
@@ -406,6 +410,12 @@ public final class BrainRunner {
                             stand.getZ(), 128);
                     return went ? true : fail("no-path");
                 }
+                // 🔴 石头/矿没有镐不掉落（挖了等于白挖）：有镐就先换到手上，没镐直接失败
+                if (needsPickaxe(kind)) {
+                    String pick = firstPickaxe(p);
+                    if (pick == null) return fail("no-pickaxe");
+                    com.dshmc.server.ServerInteract.holdBlock(p, pick);
+                }
                 int before = countOf(p, kind);
                 boolean dug = ServerActions.dig(p, target);
                 // 诊断：挖的结果必须可见。以前失败了什么都不记，
@@ -447,7 +457,23 @@ public final class BrainRunner {
                 Entity t = nearest(p, level, Monster.class, 6);
                 if (t == null) t = nearest(p, level, net.minecraft.world.entity.Mob.class, 6);
                 if (t == null) return fail("no-target");
-                return ServerActions.attack(p, t) ? true : fail("attack-failed");
+                // 🔴 以前隔着墙/在 5 格外也"空挥"：attack() 返回 true，语料里 survive 刷了 6 万次。
+                //    先看视线与距离：够不着就走近，没视线就换目标。
+                if (t.distanceToSqr(p) > 10.24) {           // >3.2 格
+                    boolean went = ServerActions.walkTo(p, (int) t.getX(), (int) t.getY(),
+                            (int) t.getZ(), 64);
+                    return went ? true : fail("no-path");
+                }
+                if (!p.hasLineOfSight(t)) return fail("no-los");
+                float hpBefore = t instanceof net.minecraft.world.entity.LivingEntity le
+                        ? le.getHealth() : -1;
+                boolean hit = ServerActions.attack(p, t);
+                if (!hit) return fail("attack-failed");
+                if (hpBefore > 0 && t instanceof net.minecraft.world.entity.LivingEntity le2
+                        && le2.getHealth() >= hpBefore) {
+                    return fail("attack-no-effect");   // 打了不掉血：不可击杀/无敌
+                }
+                return true;
             }
             case "HUNT": {
                 Entity t = nearest(p, level, Animal.class, 24);
@@ -482,23 +508,63 @@ public final class BrainRunner {
             }
             case "WANDER": {
                 long nowMs = System.currentTimeMillis();
-                // 连续走不动 → 原地站一会儿（比每秒撞一次墙便宜，也更像人）
-                if (nowMs < wanderPauseUntil) return fail("paused");
-                // 🔴 已经有路在走（可能是 return_home / gather 规划的）→ **不要抢**。
-                //    旧版这里会在"闲逛"和"回家"之间每 500ms 抖一次，
-                //    每次抖都把 41 个路点的主线路径换成一条随机小路。
+                if (nowMs < wanderPauseUntil) return true;
+                if (nowMs < wanderRestUntil) return true;   // 到了目的地，站一会儿看看四周
+                // 已经有别的路在走（回家/采集）→ 不要抢
                 if (ServerActions.isWalking()) return true;
-                double ang = RNG.nextDouble() * Math.PI * 2;
-                int dx = (int) (Math.cos(ang) * (10 + RNG.nextInt(12)));
-                int dz = (int) (Math.sin(ang) * (10 + RNG.nextInt(12)));
-                BlockPos target = new BlockPos((int) p.getX() + dx, (int) p.getY(), (int) p.getZ() + dz);
-                boolean ok = ServerActions.walkTo(p, target.getX(), target.getY(), target.getZ(), 64);
-                if (ok) {
-                    wanderGoal = target;
-                    wanderUntil = nowMs + 8000;
-                    wanderFail = 0;
+                // 上一段走完了：站 2~5 秒再继续（真人散步不会每 0.5 秒换方向）
+                if (wanderLegTarget != null) {
+                    wanderLegTarget = null;
+                    wanderRestUntil = nowMs + 2000 + RNG.nextInt(3000);
+                    return true;
+                }
+                // 选这一段的方向：70% 顺着上一段（继续往那边走），30% 转向
+                double ang;
+                if (Double.isNaN(wanderHeading)) {
+                    ang = RNG.nextDouble() * Math.PI * 2;
                 } else {
-                    wanderGoal = null;
+                    double turn = RNG.nextDouble() < 0.7
+                            ? (RNG.nextDouble() - 0.5) * (Math.PI / 3)   // ±30°
+                            : (RNG.nextDouble() < 0.5 ? 1 : -1) * (Math.PI * (0.35 + RNG.nextDouble() * 0.3));
+                    ang = wanderHeading + turn;
+                }
+                // 每段 15~35 格：走得到、又看得出"去了个地方"
+                int dist = 15 + RNG.nextInt(21);
+                BlockPos target = null;
+                for (int attempt = 0; attempt < 3 && target == null; attempt++) {
+                    int dx = (int) Math.round(Math.cos(ang) * dist);
+                    int dz = (int) Math.round(Math.sin(ang) * dist);
+                    BlockPos rough = new BlockPos((int) p.getX() + dx, (int) p.getY(),
+                            (int) p.getZ() + dz);
+                    BlockPos feet = com.dshmc.bridge.AStar.findFeet(
+                            (x, y, z) -> ServerActions.idAt(level, new BlockPos(x, y, z)),
+                            rough.getX(), rough.getZ(), p.blockPosition().getY());
+                    if (feet != null && Math.abs(feet.getY() - p.blockPosition().getY()) <= 2
+                            && feet.distSqr(p.blockPosition()) > 25) {
+                        target = feet;
+                    } else {
+                        ang += (RNG.nextDouble() - 0.5) * 1.2;
+                    }
+                }
+                if (target == null) {
+                    wanderFail++;
+                    if (wanderFail >= 3) {
+                        wanderFail = 0;
+                        wanderPauseUntil = nowMs + 3000;
+                    }
+                    return true;
+                }
+                boolean ok = ServerActions.walkTo(p, target.getX(), target.getY(),
+                        target.getZ(), 192, 30);
+                if (ok) {
+                    wanderHeading = ang;
+                    wanderGoal = target;
+                    wanderLegTarget = target;
+                    wanderUntil = nowMs + 20000;
+                    wanderFail = 0;
+                    Log.info("[WANDER] 去 " + target.getX() + "," + target.getZ()
+                            + "（" + dist + " 格，方向 " + Math.round(Math.toDegrees(ang)) + "°）");
+                } else {
                     wanderFail++;
                     if (wanderFail >= 3) {
                         wanderFail = 0;
@@ -738,6 +804,22 @@ public final class BrainRunner {
         }
         return new Decide.Decision("act", "social:reunion", "companion", null,
                 Action.approachPlayer(), "好久不见 " + name, null, false, "social", name);
+    }
+
+    /** 这个"资源种类"是否需要镐才能掉落 */
+    private static boolean needsPickaxe(String kind) {
+        if (kind == null) return false;
+        return kind.equals("stone") || kind.equals("cobblestone") || kind.endsWith("_ore")
+                || kind.equals("deepslate") || kind.equals("coal_ore") || kind.equals("iron_ore");
+    }
+
+    /** 背包里最好的镐（木→石→铁→金→钻石） */
+    private static String firstPickaxe(ServerPlayer p) {
+        for (String id : new String[]{"diamond_pickaxe", "iron_pickaxe", "stone_pickaxe",
+                "wooden_pickaxe", "golden_pickaxe"}) {
+            if (com.dshmc.server.ServerInteract.countItemBare(p, id) > 0) return id;
+        }
+        return null;
     }
 
     /** 挖到的方块 -> 可以拿给玩家看的物品（只挑有意思的） */

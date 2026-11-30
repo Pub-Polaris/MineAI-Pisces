@@ -240,11 +240,14 @@ public final class AStar {
     public static BlockPos findFeet(Voxels w, int x, int z, int fromY) {
         if (w == null) return null;
         for (int d = 0; d <= 16; d++) {
+            // 🔴 先往下找（地面），再往上：旧顺序先扫上方，会在树林里把目标定到树冠
+            //    （实测夜间语料：target y 比她高 7~8 格，A* 直接 0ms no-path，闲逛全失败）
+            if (d > 0) {
+                BlockPos down = new BlockPos(x, fromY - d, z);
+                if (standableStrict(w, down)) return down;
+            }
             BlockPos up = new BlockPos(x, fromY + d, z);
             if (standableStrict(w, up)) return up;
-            if (d == 0) continue;
-            BlockPos down = new BlockPos(x, fromY - d, z);
-            if (standableStrict(w, down)) return down;
         }
         return null;
     }

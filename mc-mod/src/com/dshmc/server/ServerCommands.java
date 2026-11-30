@@ -296,8 +296,20 @@ public final class ServerCommands {
                             return 1;
                         }))
                         .then(Commands.literal("providers").executes(ctx -> {
-                            ctx.getSource().sendSuccess(() -> Component.literal(
-                                    com.dshmc.bridge.Say.get().providersTable()), false);
+                            final CommandSourceStack src = ctx.getSource();
+                            src.sendSuccess(() -> Component.literal(
+                                    "§7正在探测各供应商的模型列表…"), false);
+                            com.dshmc.bridge.Say.get().probeProviders(() -> {
+                                try {
+                                    final String table = com.dshmc.bridge.Say.get().providersTable();
+                                    // 控制台/RCON 也能看到（玩家侧另有聊天消息）
+                                    Log.info("[SAY] 供应商探测结果：\n" + table);
+                                    src.getServer().execute(() -> src.sendSuccess(
+                                            () -> Component.literal(table), false));
+                                } catch (Throwable t) {
+                                    Log.warn("[SAY] 供应商表构建失败：" + t);
+                                }
+                            });
                             return 1;
                         }))
                         .then(Commands.literal("provider")
@@ -317,6 +329,11 @@ public final class ServerCommands {
                                                             + "（/dshmc talk providers 看列表）"), false);
                                             return ok ? 1 : 0;
                                         })))
+                        .then(Commands.literal("models").executes(ctx -> {
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    com.dshmc.bridge.Say.get().modelsTable()), false);
+                            return 1;
+                        }))
                         .then(Commands.literal("model")
                                 .then(Commands.argument("name", StringArgumentType.greedyString())
                                         .executes(ctx -> {

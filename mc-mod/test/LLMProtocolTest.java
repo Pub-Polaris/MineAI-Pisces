@@ -34,6 +34,11 @@ public final class LLMProtocolTest {
         t("坏 JSON 返回 null", LLMProtocol.parseReply(
                 LLMProtocol.Style.COMPLETIONS, "{oops") == null, "");
 
+        t("解析模型列表 data[].id", String.join(",", LLMProtocol.parseModels(
+                "{\"data\":[{\"id\":\"deepseek-v4.1-flash\"},{\"id\":\"deepseek-v4-pro\"}]}"))
+                .equals("deepseek-v4.1-flash,deepseek-v4-pro"), "");
+        t("空模型列表", LLMProtocol.parseModels("{\"data\":[]}").isEmpty(), "");
+
         t("clean 去引号", "天黑了".equals(LLMProtocol.clean("\"天黑了\"", 24)), "");
         t("clean 取第一行", "嗯".equals(LLMProtocol.clean("嗯\n第二行", 24)), "");
         t("clean 截断", LLMProtocol.clean("abcdefghij", 4).length() == 4, "");

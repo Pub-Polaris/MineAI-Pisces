@@ -328,21 +328,21 @@ public final class Say {
                 .append(" · ").append(style().id()).append("）\n");
         for (String id : LLMProviders.ids()) {
             LLMProviders.Preset p = LLMProviders.get(id);
-            sb.append("§a").append(id).append("§7 · ").append(p.defaultStyle().id())
-                    .append(" · ");
-            if (p.models().isEmpty()) {
-                sb.append("（自定义 baseUrl）");
-            } else {
-                int n = Math.min(3, p.models().size());
-                sb.append(String.join(" / ", p.models().subList(0, n)));
-                if (p.models().size() > n) sb.append(" …");
+            boolean ok;
+            synchronized (lock) {
+                Long at = probedAt.get(id);
+                ok = at != null && System.currentTimeMillis() - at < 60_000
+                        && Boolean.TRUE.equals(probed.get(id));
             }
+            sb.append(ok ? "§a" : "§c").append(id).append("§7 · ")
+                    .append(p.defaultStyle().id()).append(" · ").append(p.baseUrl());
             if (!p.extraHeaders().isEmpty()) sb.append(" · headers");
             if (id.equalsIgnoreCase(cfg.provider())) sb.append(" §e←当前");
             sb.append("\n");
         }
-        sb.append("§7/dshmc talk provider <id> 选供应商；/dshmc talk model <名字> 选模型；"
-                + "改完写回 llm.json");
+        sb.append("§7绿=能拉到 /models 在线列表，红=拉不到（检查 key/端点/本地服务）\n");
+        sb.append("§7/dshmc talk provider <id> 选供应商；/dshmc talk models 看在线模型；"
+                + "/dshmc talk model <名字> 选模型");
         return sb.toString();
     }
 
@@ -360,16 +360,139 @@ public final class Say {
         if (!found) return false;
         synchronized (lock) {
             LLMProviders.Preset p = LLMProviders.get(want);
-            String model = cfg.model();
-            if (!p.models().isEmpty() && !p.models().contains(model)) {
-                model = p.models().get(0);
-            }
+            String model = cfg.model();   // 模型名由 /dshmc talk models 现场拉、由玩家选
             cfg = new Config(cfg.enabled(), p.id(), model, cfg.apiKey(), cfg.protocol(),
                     cfg.baseUrl(), cfg.timeoutMs(), cfg.cooldownSec(), cfg.maxChars(),
                     cfg.maxPerMinute(), cfg.extraHeaders());
         }
         persist();
         return true;
+    }
+
+    private List<String> cachedModels = null;
+    private long cachedAt = 0;
+    private String cachedFor = null;
+    /** 供应商能否拉到 /models（绿色=能，红色=不能），60s 缓存 */
+    private final Map<String, Boolean> probed = new LinkedHashMap<>();
+    private final Map<String, Long> probedAt = new LinkedHashMap<>();
+
+    /** 从供应商的 /models 拉模型列表（缓存 60s；失败返回空） */
+    public List<String> fetchModels() {
+        maybeReload();
+        LLMProviders.Preset p = LLMProviders.get(cfg.provider());
+        String base = baseUrl(p);
+        String key = p.id() + "|" + base;
+        long now = System.currentTimeMillis();
+        synchronized (lock) {
+            if (cachedModels != null && key.equals(cachedFor) && now - cachedAt < 60_000) {
+                return cachedModels;
+            }
+        }
+        try {
+            String url = base;
+            while (url.endsWith("/")) url = url.substring(0, url.length() - 1);
+            url = url + "/models";
+            HttpClient client = HttpClient.newBuilder()
+                    .connectTimeout(Duration.ofMillis(5000)).build();
+            HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(url))
+                    .timeout(Duration.ofMillis(5000)).GET();
+            if (!key().isBlank()) b.header("Authorization", "Bearer " + key());
+            for (var e : p.extraHeaders().entrySet()) b.header(e.getKey(), e.getValue());
+            for (var e : cfg.extraHeaders().entrySet()) b.header(e.getKey(), e.getValue());
+            HttpResponse<String> r = client.send(b.build(),
+                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            if (r.statusCode() / 100 != 2) {
+                lastError = "models HTTP " + r.statusCode();
+                return List.of();
+            }
+            List<String> list = LLMProtocol.parseModels(r.body());
+            synchronized (lock) {
+                cachedModels = list;
+                cachedAt = now;
+                cachedFor = key;
+            }
+            return list;
+        } catch (Throwable t) {
+            lastError = "models: " + t.getMessage();
+            return List.of();
+        }
+    }
+
+    /** 模型表格：优先供应商在线列表，失败用预设兜底 */
+    public String modelsTable() {
+        maybeReload();
+        LLMProviders.Preset p = LLMProviders.get(cfg.provider());
+        List<String> live = fetchModels();
+        StringBuilder sb = new StringBuilder();
+        sb.append("§e模型§7（").append(p.id()).append(" · ")
+                .append(style().id()).append("）");
+        if (live.isEmpty()) {
+            // 用户要求：不用任何兜底 —— 拿不到就报错，不显示内置列表
+            sb.append("§c拿不到模型列表§7（")
+                    .append(lastError == null ? "未知原因" : lastError)
+                    .append("）；不提供兜底。检查 key / endpoint / 网络。");
+        } else {
+            sb.append("§7 在线 ").append(live.size()).append(" 个：\n");
+            int n = 0;
+            for (String m : live) {
+                if (n++ >= 40) {
+                    sb.append("§7… 还有 ").append(live.size() - 40).append(" 个\n");
+                    break;
+                }
+                sb.append("§a").append(m).append("\n");
+            }
+            sb.append("§7/dshmc talk model <名字> 选它");
+        }
+        return sb.toString();
+    }
+
+    /** 后台探测每个供应商的 /models（并发、最多等 4s），完成回调；不阻塞服务端 tick */
+    public void probeProviders(Runnable done) {
+        Thread th = new Thread(() -> {
+            try {
+                maybeReload();
+                HttpClient probe = HttpClient.newBuilder()
+                        .connectTimeout(Duration.ofMillis(1200)).build();
+                var pool = java.util.concurrent.Executors.newFixedThreadPool(4, r -> {
+                    Thread x = new Thread(r, "dshmc-models-probe");
+                    x.setDaemon(true);
+                    return x;
+                });
+                java.util.List<java.util.concurrent.Future<?>> fs = new ArrayList<>();
+                for (String id : LLMProviders.ids()) {
+                    fs.add(pool.submit(() -> {
+                        LLMProviders.Preset p = LLMProviders.get(id);
+                        boolean ok = false;
+                        try {
+                            String base = baseUrl(p);
+                            while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
+                            String url = base + "/models";
+                            HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(url))
+                                    .timeout(Duration.ofMillis(1200)).GET();
+                            if (!key().isBlank()) b.header("Authorization", "Bearer " + key());
+                            for (var e : p.extraHeaders().entrySet()) {
+                                b.header(e.getKey(), e.getValue());
+                            }
+                            HttpResponse<String> r = probe.send(b.build(),
+                                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                            ok = r.statusCode() / 100 == 2
+                                    && !LLMProtocol.parseModels(r.body()).isEmpty();
+                        } catch (Throwable ignored) {
+                        }
+                        synchronized (lock) {
+                            probed.put(id, ok);
+                            probedAt.put(id, System.currentTimeMillis());
+                        }
+                    }));
+                }
+                pool.shutdown();
+                pool.awaitTermination(4, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (Throwable ignored) {
+            }
+            if (done != null) done.run();
+        }, "dshmc-models-probe-all");
+        th.setDaemon(true);
+        th.start();
     }
 
     /** 选模型（写回 llm.json） */

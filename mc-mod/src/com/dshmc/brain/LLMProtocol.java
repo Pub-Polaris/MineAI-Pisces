@@ -87,6 +87,25 @@ public final class LLMProtocol {
         return s.isBlank() ? null : s;
     }
 
+    /** 解析 /models 响应里的模型 id 列表（data[].id；也兼容顶层字符串数组） */
+    public static java.util.List<String> parseModels(String json) {
+        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+        if (json == null || json.isBlank()) return new java.util.ArrayList<>(out);
+        int at = 0;
+        while (true) {
+            int i = json.indexOf("\"id\"", at);
+            if (i < 0) break;
+            int j = json.indexOf(':', i + 4);
+            if (j < 0) break;
+            int k = json.indexOf('"', j + 1);
+            if (k < 0) break;
+            String id = readString(json, k);
+            if (id != null && !id.isBlank()) out.add(id);
+            at = k + 1;
+        }
+        return new java.util.ArrayList<>(out);
+    }
+
     /* ---------------------------------------------------------- 轻量 JSON --- */
 
     /** 从 from 之后找 "key" 后的第一个字符串值（跳过 [ { 标点） */

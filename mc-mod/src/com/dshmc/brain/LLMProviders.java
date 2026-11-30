@@ -25,7 +25,7 @@ public final class LLMProviders {
 
     static {
         add("deepseek", "https://api.deepseek.com", LLMProtocol.Style.COMPLETIONS, Map.of(),
-                "deepseek-v4-flash", "deepseek-v4-pro");
+                "deepseek-v4.1-flash", "deepseek-v4-pro");
         add("aliyun", "https://dashscope.aliyuncs.com/compatible-mode/v1",
                 LLMProtocol.Style.COMPLETIONS, Map.of(),
                 "qwen3-max", "qwen3.5-plus", "qwen3.5-flash");
@@ -68,7 +68,8 @@ public final class LLMProviders {
 
     private static void add(String id, String baseUrl, LLMProtocol.Style style,
                             Map<String, String> headers, String... models) {
-        PRESETS.put(id, new Preset(id, baseUrl, style, List.of(models), headers));
+        // 🔴 不使用内置模型列表：模型一律从供应商 /models 现拉（用户要求"不用任何兜底"）
+        PRESETS.put(id, new Preset(id, baseUrl, style, List.of(), headers));
     }
 
     public static Preset get(String id) {

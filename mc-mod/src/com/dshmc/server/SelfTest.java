@@ -622,6 +622,35 @@ public final class SelfTest {
                     current = null;
                 }
             }
+            case "farm-loop" -> {
+                // 农场日常：种一轮 → 收割 → 补种；再看田地记忆是否写入
+                ServerLevel level = (ServerLevel) p.level();
+                farmBase = p.blockPosition();
+                for (int dx = -1; dx <= 1; dx++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        level.setBlockAndUpdate(farmBase.offset(dx, -1, dz),
+                                Blocks.DIRT.defaultBlockState());
+                        level.setBlockAndUpdate(farmBase.offset(dx, -2, dz),
+                                Blocks.STONE.defaultBlockState());
+                        for (int dy = 0; dy <= 3; dy++) {
+                            level.setBlockAndUpdate(farmBase.offset(dx, dy, dz),
+                                    Blocks.AIR.defaultBlockState());
+                        }
+                    }
+                }
+                giveTestItem(p, new ItemStack(Items.WOODEN_HOE, 1));
+                giveTestItem(p, new ItemStack(Items.WHEAT_SEEDS, 16));
+                giveTestItem(p, new ItemStack(Items.BONE_MEAL, 32));
+                giveTestItem(p, new ItemStack(Items.WATER_BUCKET, 1));
+                farmWheatBefore = ServerInteract.countItemBare(p, "wheat");
+                farmStarted = Farmer.get().start(p);
+                Log.info("[SELFTEST] farm-loop：start=" + farmStarted + " "
+                        + Farmer.get().status());
+                if (!farmStarted) {
+                    report(name, false, "reason=start-failed " + Farmer.get().status());
+                    current = null;
+                }
+            }
             case "farm" -> {
                 // 种田：3×3 土台 → 给锄头/种子/骨粉/水桶 → 走 Farmer 状态机
                 ServerLevel level = (ServerLevel) p.level();
@@ -1224,6 +1253,47 @@ public final class SelfTest {
                     current = null;
                 }
             }
+            case "farm-loop" -> {
+                if (farmStarted && Farmer.get().isBusy()) {
+                    if (now - phaseAt > 150000) {
+                        report(name, false, "reason=timeout " + Farmer.get().status());
+                        cleanupFarm(p);
+                        current = null;
+                    }
+                    return;
+                }
+                if (!farmStarted) {
+                    report(name, false, "reason=not-started");
+                    current = null;
+                    return;
+                }
+                ServerLevel level = (ServerLevel) p.level();
+                int farmland = 0;
+                int crops = 0;
+                for (int dx = -1; dx <= 1; dx++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        String soil = ServerActions.idAt(level, farmBase.offset(dx, -1, dz));
+                        if (soil.equals("farmland")) farmland++;
+                        if (level.getBlockState(farmBase.offset(dx, 0, dz)).getBlock()
+                                instanceof net.minecraft.world.level.block.CropBlock) crops++;
+                    }
+                }
+                BlockPos field = com.dshmc.brain.Memory.get().nearestField(p, 16);
+                boolean remembered = field != null
+                        && Math.abs(field.getX() - farmBase.getX()) <= 3
+                        && Math.abs(field.getZ() - farmBase.getZ()) <= 3;
+                int wheatAfter = ServerInteract.countItemBare(p, "wheat");
+                boolean ok = farmland >= 5 && Farmer.get().statsPlant() >= 6
+                        && Farmer.get().statsHarvest() >= 1 && crops >= 4
+                        && remembered;
+                report(name, ok, "farmland=" + farmland + " crops=" + crops
+                        + " harvest=" + Farmer.get().statsHarvest()
+                        + " replant=" + Farmer.get().statsReplant()
+                        + " field=" + b2i(remembered)
+                        + " wheat=" + farmWheatBefore + "->" + wheatAfter);
+                cleanupFarm(p);
+                current = null;
+            }
             case "farm" -> {
                 if (farmStarted && Farmer.get().isBusy()) {
                     if (now - phaseAt > 150000) {
@@ -1416,6 +1486,7 @@ public final class SelfTest {
             Log.warn("[SELFTEST] 清理田地失败：" + t);
         }
         Farmer.get().reset();
+        com.dshmc.brain.Memory.get().clearFields();
         farmStarted = false;
         farmBase = null;
     }

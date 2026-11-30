@@ -35,6 +35,7 @@ public final class Memory {
     private static final int MAX_RESOURCES = 64;
     private static final int MAX_SOCIAL = 32;
     private static final int MAX_SHARED = 32;
+    private static final int MAX_FIELDS = 8;
 
     private static final Memory INSTANCE = new Memory();
     private static final Object LOCK = new Object();
@@ -45,6 +46,8 @@ public final class Memory {
     private final List<Place> deaths = new ArrayList<>();
     private final List<Place> containers = new ArrayList<>();
     private final List<Place> resources = new ArrayList<>();
+    /** 记得的田地中心（kind=field） */
+    private final List<Place> fields = new ArrayList<>();
     /** 和玩家的交互记录（kind=social，name=玩家名） */
     private final List<Place> social = new ArrayList<>();
     /** 一起经历过的事（"他看见我挖到铁"这种），给陪伴用 */
@@ -78,6 +81,7 @@ public final class Memory {
                 deaths.clear();
                 containers.clear();
                 resources.clear();
+                fields.clear();
                 return;
             }
             try {
@@ -86,9 +90,11 @@ public final class Memory {
                 deaths.clear();
                 containers.clear();
                 resources.clear();
+                fields.clear();
                 for (JsonElement e : arr(o, "deaths")) deaths.add(read(e.getAsJsonObject()));
                 for (JsonElement e : arr(o, "containers")) containers.add(read(e.getAsJsonObject()));
                 for (JsonElement e : arr(o, "resources")) resources.add(read(e.getAsJsonObject()));
+                for (JsonElement e : arr(o, "fields")) fields.add(read(e.getAsJsonObject()));
                 social.clear();
                 for (JsonElement e : arr(o, "social")) social.add(read(e.getAsJsonObject()));
                 shared.clear();
@@ -122,6 +128,7 @@ public final class Memory {
                 o.add("deaths", write(deaths));
                 o.add("containers", write(containers));
                 o.add("resources", write(resources));
+                o.add("fields", write(fields));
                 o.add("social", write(social));
                 JsonArray sh = new JsonArray();
                 for (Shared s : shared) {
@@ -198,6 +205,40 @@ public final class Memory {
         if (pos == null) return;
         add(resources, new Place("resource", pos.getX(), pos.getY(), pos.getZ(),
                 System.currentTimeMillis(), kind == null ? "block" : kind), MAX_RESOURCES);
+    }
+
+    /** 记下田地的中心（3×3 的田心） */
+    public void noteField(BlockPos pos) {
+        if (pos == null) return;
+        add(fields, new Place("field", pos.getX(), pos.getY(), pos.getZ(),
+                System.currentTimeMillis(), "wheat"), MAX_FIELDS);
+    }
+
+    /** 清掉田地记忆（自检清理用） */
+    public void clearFields() {
+        synchronized (LOCK) {
+            load();
+            fields.clear();
+            save();
+        }
+    }
+
+    /** 最近的田地（64 格内） */
+    public BlockPos nearestField(ServerPlayer p, double maxDist) {
+        if (p == null) return null;
+        synchronized (LOCK) {
+            load();
+            Place best = null;
+            double bd = maxDist * maxDist;
+            for (Place q : fields) {
+                double d = Math.pow(q.x() - p.getX(), 2) + Math.pow(q.z() - p.getZ(), 2);
+                if (d <= bd) {
+                    bd = d;
+                    best = q;
+                }
+            }
+            return best == null ? null : new BlockPos(best.x(), best.y(), best.z());
+        }
     }
 
     /** 同一位置 3 格内已有同类记忆就更新，不重复堆 */

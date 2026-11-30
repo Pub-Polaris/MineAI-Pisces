@@ -59,7 +59,7 @@ A* 直接 `no-path`，只能等死或卡住。自检的 house/farm 清理曾经�
 
 **粗估**：1 轮（半天内），代码 ~200 行 + 自检 + 文档。
 
-### P2 农场循环（把种田变成日常）
+### P2 农场循环（✅ 2026-11-30 已完成，见 `docs/DSH/农场循环_261130.md`）
 
 **为什么**
 `server/Farmer.java` 现在是 HOE→WATER→PLANT→BONEMEAL→HARVEST→DONE，**收完就结束**；

@@ -30,13 +30,14 @@ public final class Farmer {
         return INSTANCE;
     }
 
-    private enum Phase { HOE, WATER, PLANT, BONEMEAL, HARVEST, DONE }
+    private enum Phase { HOE, WATER, PLANT, BONEMEAL, HARVEST, REPLANT, DONE }
 
     private boolean busy = false;
     private Phase phase = Phase.DONE;
     private long deadline = 0;
     private BlockPos base = null;   // 脚下中心；土壤在 base.below()，作物在 base
-    private int hoeDone = 0, plantDone = 0, harvestDone = 0;
+    private int hoeDone = 0, plantDone = 0, harvestDone = 0, replantDone = 0;
+    private long replantAt = 0;
     private String lastError = null;
     private int wheatBefore = 0;
 
@@ -48,11 +49,12 @@ public final class Farmer {
     public int statsHoe() { return hoeDone; }
     public int statsPlant() { return plantDone; }
     public int statsHarvest() { return harvestDone; }
+    public int statsReplant() { return replantDone; }
 
     public String status() {
         if (!busy) return "空闲" + (lastError == null ? "" : "（上次：" + lastError + "）");
         return "种田 " + phase + " 锄地=" + hoeDone + " 播种=" + plantDone
-                + " 收割=" + harvestDone;
+                + " 收割=" + harvestDone + " 补种=" + replantDone;
     }
 
     public void reset() {
@@ -65,9 +67,14 @@ public final class Farmer {
     }
 
     public boolean start(ServerPlayer p) {
-        if (busy) return false;
+        return startAt(p, p.blockPosition());
+    }
+
+    /** 指定田心开工（维护决策用：田的位置从记忆里来） */
+    public boolean startAt(ServerPlayer p, BlockPos center) {
+        if (busy || center == null) return false;
         ServerLevel level = (ServerLevel) p.level();
-        BlockPos b = p.blockPosition();
+        BlockPos b = center;
         // 3×3：土壤在 b.y-1，作物在 b.y
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
@@ -95,8 +102,9 @@ public final class Farmer {
             return false;
         }
         base = b;
+        com.dshmc.brain.Memory.get().noteField(b);
         phase = Phase.HOE;
-        hoeDone = plantDone = harvestDone = 0;
+        hoeDone = plantDone = harvestDone = replantDone = 0;
         wheatBefore = ServerInteract.countItemBare(p, "wheat");
         busy = true;
         deadline = System.currentTimeMillis() + 300_000;
@@ -133,6 +141,7 @@ public final class Farmer {
                 case PLANT -> tickPlant(p, level);
                 case BONEMEAL -> tickBonemeal(p, level);
                 case HARVEST -> tickHarvest(p, level);
+                case REPLANT -> tickReplant(p, level);
                 default -> { }
             }
         } catch (Throwable t) {
@@ -279,10 +288,46 @@ public final class Farmer {
                 return;
             }
         }
-        // 没有成熟的了：收工
+        // 没有成熟的了：先补种（等 1.5s 让掉落的种子被捡起来），再收工
+        if (ServerInteract.countItemBare(p, "wheat_seeds") > 0) {
+            replantDone = 0;
+            replantAt = System.currentTimeMillis() + 1500;
+            phase = Phase.REPLANT;
+            return;
+        }
+        finish(p, level);
+    }
+
+    /** 补种：收割后把空着的耕地重新播上；种子用完就收工 */
+    private void tickReplant(ServerPlayer p, ServerLevel level) {
+        if (System.currentTimeMillis() < replantAt) return;
+        if (ServerInteract.countItemBare(p, "wheat_seeds") <= 0) {
+            finish(p, level);
+            return;
+        }
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (dx == 0 && dz == 0) continue;
+                BlockPos crop = base.offset(dx, 0, dz);
+                if (level.getBlockState(crop).getBlock() instanceof CropBlock) continue;
+                if (!ServerActions.idAt(level, crop.below()).equals("farmland")) continue;
+                if (!walkNear(p, crop)) return;
+                ServerInteract.holdBlock(p, "wheat_seeds");
+                boolean ok = ServerInteract.useBlock(p, crop.below(), Direction.UP);
+                if (ok) replantDone++;
+                Log.info("[FARM] 补种 " + crop.toShortString() + " ok=" + ok
+                        + " 进度=" + replantDone);
+                return;
+            }
+        }
+        finish(p, level);
+    }
+
+    private void finish(ServerPlayer p, ServerLevel level) {
         int wheatAfter = ServerInteract.countItemBare(p, "wheat");
         Log.info("[FARM] 收工：锄地=" + hoeDone + " 播种=" + plantDone
-                + " 收割=" + harvestDone + " 小麦 " + wheatBefore + "->" + wheatAfter);
+                + " 补种=" + replantDone + " 收割=" + harvestDone
+                + " 小麦 " + wheatBefore + "->" + wheatAfter);
         reset();
         lastError = null;
     }

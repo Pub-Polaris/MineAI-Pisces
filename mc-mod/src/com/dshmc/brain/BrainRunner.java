@@ -230,6 +230,7 @@ public final class BrainRunner {
             Decide.Decision d;
             Decide.Decision sleepD = sleepIfNeeded(p, now, f);
             Decide.Decision storeD = storeIfNeeded(p, now);
+            Decide.Decision farmD = farmIfNeeded(p, now);
             Set<String> blockedNow = BLOCKED;
             if (now < smeltBlockedUntil) {
                 blockedNow = new LinkedHashSet<>(BLOCKED);
@@ -239,6 +240,8 @@ public final class BrainRunner {
                 d = sleepD;
             } else if (storeD != null) {
                 d = storeD;
+            } else if (farmD != null) {
+                d = farmD;
             } else {
                 try {
                     d = Decide.decide(f, Goals.DEFAULT_WEIGHTS, currentGoal, 0.15, blockedNow, motive,
@@ -573,6 +576,19 @@ public final class BrainRunner {
                     }
                 }
                 return ok ? true : fail("no-path");
+            }
+            case "FARM": {
+                // 记忆里的田：走到附近，把 3×3 交回 Farmer（单轮：收完补种）
+                BlockPos field = Memory.get().nearestField(p, 64);
+                if (field == null) return fail("no-field");
+                double dist = Math.hypot(p.getX() - field.getX(), p.getZ() - field.getZ());
+                if (dist > 6) {
+                    boolean went = ServerActions.walkTo(p, field.getX(), field.getY(),
+                            field.getZ(), 192, 30);
+                    return went ? true : fail("no-path");
+                }
+                boolean ok = com.dshmc.server.Farmer.get().startAt(p, field);
+                return ok ? true : fail("farm-start");
             }
             case "EAT": {
                 return eatSomething(p) ? true : fail("no-food");
@@ -994,7 +1010,47 @@ public final class BrainRunner {
                     + " food=" + p.getFoodData().getFoodLevel() + "）");
             return ok && p.getFoodData().getFoodLevel() > 0;
         }
+        // 没有现成食物：有小麦就做面包再吃（3 小麦 → 1 面包）
+        if (com.dshmc.server.ServerInteract.countItemBare(p, "wheat") >= 3) {
+            int made = com.dshmc.bridge.ServerCraft.craftWithDeps(
+                    ((net.minecraft.server.level.ServerLevel) p.level()).getServer(), p, "bread", 1);
+            if (made > 0) {
+                Log.info("[EAT] 3 小麦做了面包，继续吃");
+                return eatSomething(p);
+            }
+        }
         return false;
+    }
+
+    /* -------------------------------------------------------- 农场日常 --- */
+
+    private static boolean farmLoopEnabled = true;
+    private static long nextFarmCheck = 0;
+    private static long lastFarmAt = 0;
+
+    public static void setFarmLoop(boolean on) {
+        farmLoopEnabled = on;
+    }
+
+    public static boolean isFarmLoop() {
+        return farmLoopEnabled;
+    }
+
+    /** 白天、状态好、记得田、有种子 → 每 10 分钟去巡一次 */
+    private static Decide.Decision farmIfNeeded(ServerPlayer p, long now) {
+        if (!farmLoopEnabled || com.dshmc.server.Farmer.get().isBusy()) return null;
+        if (now < nextFarmCheck) return null;
+        nextFarmCheck = now + 60_000;
+        long tod = ((net.minecraft.server.level.ServerLevel) p.level()).getDayTime() % 24000L;
+        if (tod < 1000 || tod > 11000) return null;
+        if (p.getHealth() < 14 || p.getFoodData().getFoodLevel() < 12) return null;
+        if (com.dshmc.server.ServerInteract.countItemBare(p, "wheat_seeds") < 4) return null;
+        BlockPos field = Memory.get().nearestField(p, 64);
+        if (field == null) return null;
+        if (now - lastFarmAt < 10 * 60_000) return null;
+        lastFarmAt = now;
+        return new Decide.Decision("act", "maintenance:farm", "farm", null,
+                Action.farm(), "去看看田", null, false, "rule", null);
     }
 
     /** 闲逛/探索的方向轮换，避免一直撞同一面墙 */

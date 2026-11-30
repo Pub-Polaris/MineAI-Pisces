@@ -423,9 +423,30 @@ public final class ServerCommands {
                         })
                         .then(Commands.literal("status").executes(ctx -> {
                             ctx.getSource().sendSuccess(() -> Component.literal(
-                                    Farmer.get().status()), false);
+                                    Farmer.get().status() + "｜日常="
+                                            + (com.dshmc.brain.BrainRunner.isFarmLoop()
+                                                    ? "开" : "关")), false);
                             return 1;
                         }))
+                        .then(Commands.literal("loop")
+                                .executes(ctx -> {
+                                    ctx.getSource().sendSuccess(() -> Component.literal(
+                                            "农场日常：" + (com.dshmc.brain.BrainRunner.isFarmLoop()
+                                                    ? "开" : "关")), false);
+                                    return 1;
+                                })
+                                .then(Commands.literal("on").executes(ctx -> {
+                                    com.dshmc.brain.BrainRunner.setFarmLoop(true);
+                                    ctx.getSource().sendSuccess(() -> Component.literal(
+                                            "农场日常：开（白天状态好就每 10 分钟巡一次）"), false);
+                                    return 1;
+                                }))
+                                .then(Commands.literal("off").executes(ctx -> {
+                                    com.dshmc.brain.BrainRunner.setFarmLoop(false);
+                                    ctx.getSource().sendSuccess(() -> Component.literal(
+                                            "农场日常：关"), false);
+                                    return 1;
+                                })))
                         .then(Commands.literal("stop").executes(ctx -> {
                             Farmer.get().reset();
                             ctx.getSource().sendSuccess(() -> Component.literal("已停止种田"), false);

@@ -202,4 +202,4 @@ furnace status|put|take|smelt [item] [n] | status | trace on|off|status
 
 ## 下一步
 
-见 docs/NEXT_STEPS.md（2026-11-30）：P1 爬坑、P2 农场循环、P3 下矿、P4 说话进阶、P5 学习闭环、P6 观测。
+见 `docs/ROADMAP.md`（M0→M5 里程碑）与 `docs/NEXT_STEPS.md`（P1 爬坑、P2 农场循环、P3 下矿、P4 说话进阶、P5 学习闭环、P6 观测）。

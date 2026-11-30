@@ -74,18 +74,34 @@ public final class ServerActions {
     /** 卡住检测：连续多久没动就放弃 */
     private static final long STUCK_MS = 2500;
 
+    /* ---- 垫方块：跳起来把脚下那格填上，一格一格往上 ---- */
+    private static boolean pillarActive = false;
+    private static int pillarPhase = 0;      // 0=起跳 1=空中放块 2=等落地
+    private static int pillarSteps = 0;
+    private static BlockPos pillarBase = null;
+    private static long pillarStartedAt = 0;
+    private static long nextAutoPillarAt = 0;
+    private static final int PILLAR_MAX_STEPS = 4;
+    private static final long PILLAR_TIMEOUT_MS = 6000;
+
     private ServerActions() {}
 
     /* ------------------------------ 每 tick ------------------------------ */
 
     public static void tick(ServerPlayer p) {
         if (p == null) return;
+        // 垫高是逐 tick 状态机：跳→空中放块→落地，优先于一切行走
+        if (pillarActive) {
+            tickPillar(p);
+            return;
+        }
         // 精走优先：它是"最后 1~2 格"，走完才回到路点跟随
         if (approachTarget != null) {
             tickApproach(p);
             return;
         }
         if (path == null) {
+            maybeAutoPillar(p);  // 站着不动又被困住 → 试着自己垫出去
             tickLook(p, null);   // 站着也会慢慢看四周，而不是定格
             return;
         }
@@ -699,6 +715,114 @@ public final class ServerActions {
             return false;
         }
         return !"air".equals(idAt(level, feet.below()));
+    }
+
+    /* ------------------------------ 垫方块爬坑 ------------------------------ */
+
+    public static boolean isPillarActive() {
+        return pillarActive;
+    }
+
+    /** 她是不是被困住了：四个水平方向都站不住，且头顶也站不上去 */
+    public static boolean isTrapped(ServerPlayer p) {
+        if (p == null) return false;
+        ServerLevel level = (ServerLevel) p.level();
+        BlockPos feet = p.blockPosition();
+        for (int[] d : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+            if (canStandAt(level, feet.offset(d[0], 0, d[1]))) return false;
+        }
+        return !canStandAt(level, feet.above()) && !canStandAt(level, feet.above(2));
+    }
+
+    /** 开始垫高（材料从背包里自动找不可燃方块；没有就 false） */
+    public static boolean startPillar(ServerPlayer p) {
+        if (p == null || pillarActive) return false;
+        ServerLevel level = (ServerLevel) p.level();
+        BlockPos feet = p.blockPosition();
+        if (!passableForBody(idAt(level, feet.above()))
+                || !passableForBody(idAt(level, feet.above(2)))) {
+            Log.info("[PILLAR] 头顶不够，垫不了");
+            return false;
+        }
+        String block = ServerInteract.firstNonFlammable(p);
+        if (block == null) {
+            Log.info("[PILLAR] 没有可垫的方块");
+            return false;
+        }
+        ServerInteract.holdBlock(p, block);
+        stop(p);
+        pillarActive = true;
+        pillarPhase = 0;
+        pillarSteps = 0;
+        pillarBase = null;
+        pillarStartedAt = System.currentTimeMillis();
+        Log.info("[PILLAR] 开始垫高 @" + feet.toShortString() + " 材料=" + block);
+        return true;
+    }
+
+    public static void stopPillar() {
+        pillarActive = false;
+        pillarPhase = 0;
+        pillarBase = null;
+    }
+
+    /** 站着被困 → 自动试着垫出去（10s 只试一次，失败不刷屏） */
+    private static void maybeAutoPillar(ServerPlayer p) {
+        long now = System.currentTimeMillis();
+        if (now < nextAutoPillarAt || !p.onGround() || !isTrapped(p)) return;
+        if (ServerInteract.firstNonFlammable(p) == null) {
+            nextAutoPillarAt = now + 15_000;
+            return;
+        }
+        // 无论成功失败都要退避，否则"头顶不够"会每 tick 刷（实测 50ms 一次）
+        startPillar(p);
+        nextAutoPillarAt = now + 5_000;
+    }
+
+    private static void tickPillar(ServerPlayer p) {
+        long now = System.currentTimeMillis();
+        if (now - pillarStartedAt > PILLAR_TIMEOUT_MS || pillarSteps > PILLAR_MAX_STEPS) {
+            Log.info("[PILLAR] 结束（步=" + pillarSteps + "，超时/到顶）");
+            stopPillar();
+            return;
+        }
+        if (pillarPhase == 0) {
+            if (!p.onGround()) return;
+            pillarBase = p.blockPosition();
+            p.jumpFromGround();
+            pillarPhase = 1;
+            return;
+        }
+        if (pillarPhase == 1) {
+            double dy = p.getY() - pillarBase.getY();
+            // 🔴 必须等脚离地超过 1 格：方块要放进"脚下那格"，脚还在格子里时
+            //    服务端会认为被玩家占据（实测 useItemOn 返回 FAIL）。跳跃最高约 1.25 格，
+            //    所以窗口是 dy ∈ [1.0, 1.35]。
+            if (dy >= 1.0 && dy <= 1.35) {
+                if (place(p, pillarBase, net.minecraft.core.Direction.UP)) {
+                    pillarSteps++;
+                    pillarPhase = 2;
+                    Log.info("[PILLAR] 第 " + pillarSteps + " 格 ok @" + pillarBase.toShortString());
+                } else if (dy > 1.3) {
+                    Log.info("[PILLAR] 放块失败 @" + pillarBase.toShortString());
+                    stopPillar();
+                }
+            }
+            return;
+        }
+        // 等落地：踩上去了就判断还要不要继续
+        if (p.onGround()) {
+            if (p.blockPosition().getY() > pillarBase.getY()) {
+                if (isTrapped(p) && pillarSteps <= PILLAR_MAX_STEPS) {
+                    pillarPhase = 0;
+                } else {
+                    Log.info("[PILLAR] 出来了 @" + p.blockPosition().toShortString());
+                    stopPillar();
+                }
+            } else {
+                pillarPhase = 1;   // 没踩上去，继续放
+            }
+        }
     }
 
     /** 身体能穿过的：空气、可打开的门/栅栏门 */

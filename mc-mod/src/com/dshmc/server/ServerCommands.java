@@ -402,6 +402,15 @@ public final class ServerCommands {
                                                                     + pos.toShortString()), false);
                                                     return ok ? 1 : 0;
                                                 })))))
+                .then(Commands.literal("climb").executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            boolean ok = ServerActions.startPillar(p);
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    ok ? "开始垫方块爬高" : "爬不了：" + (ServerActions.isTrapped(p)
+                                            ? "没有可垫的方块或头顶不够" : "现在没被困住")), false);
+                            return ok ? 1 : 0;
+                        }))
                 .then(Commands.literal("farm")
                         .executes(ctx -> {
                             FakePlayer p = requirePlayer(ctx.getSource());

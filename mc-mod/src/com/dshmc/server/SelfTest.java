@@ -94,6 +94,12 @@ public final class SelfTest {
     /** house 场景：是否成功开工 / 工地区域角 */
     private static boolean houseStarted = false;
     private static BlockPos houseCorner = null;
+    /** pit-escape 场景 */
+    private static BlockPos pitBase = null;
+    private static int pitSurfaceY = 0;
+    private static long pitStartAt = 0;
+    private static int pitAttempts = 0;
+
     /** farm 场景 */
     private static BlockPos farmBase = null;
     private static boolean farmStarted = false;
@@ -578,6 +584,41 @@ public final class SelfTest {
                         + HouseBuilder.get().status());
                 if (!houseStarted) {
                     report(name, false, "reason=start-failed " + HouseBuilder.get().status());
+                    current = null;
+                }
+            }
+            case "pit-escape" -> {
+                // 挖一个 1×1×3 的深坑，把她放进去，看能不能自己垫出来
+                ServerLevel level = (ServerLevel) p.level();
+                pitBase = p.blockPosition();
+                pitSurfaceY = pitBase.getY();
+                // 坑深 2 格：测试服 flat 世界最低层是 -64，挖 3 格加地板会越界（曾掉进虚空 y=-350）
+                for (int dy = 1; dy <= 2; dy++) {
+                    level.setBlockAndUpdate(pitBase.below(dy), Blocks.AIR.defaultBlockState());
+                    for (int[] d : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+                        level.setBlockAndUpdate(pitBase.offset(d[0], -dy, d[1]),
+                                Blocks.STONE.defaultBlockState());
+                    }
+                }
+                level.setBlockAndUpdate(pitBase.below(3), Blocks.STONE.defaultBlockState());
+                // 头顶清空：坑底往上 3 格必须是空气，否则 startPillar 的"头顶不够"会拒绝
+                for (int dy = 0; dy <= 3; dy++) {
+                    level.setBlockAndUpdate(pitBase.above(dy), Blocks.AIR.defaultBlockState());
+                }
+                p.teleportTo(pitBase.getX() + 0.5, pitBase.getY() - 2.0,
+                        pitBase.getZ() + 0.5);
+                p.setDeltaMovement(0, 0, 0);
+                p.fallDistance = 0;
+                giveTestItem(p, new ItemStack(Items.COBBLESTONE, 16));
+                pitStartAt = System.currentTimeMillis();
+                pitAttempts = 0;
+                boolean started = ServerActions.startPillar(p);
+                pitAttempts = 1;
+                Log.info("[SELFTEST] pit-escape：坑底=" + p.blockPosition().toShortString()
+                        + " 地面=" + pitSurfaceY + " start=" + started);
+                if (!started) {
+                    report(name, false, "reason=start-failed");
+                    cleanupPit(p);
                     current = null;
                 }
             }
@@ -1154,6 +1195,35 @@ public final class SelfTest {
                 cleanupHouse(p);
                 current = null;
             }
+            case "pit-escape" -> {
+                boolean escaped = p.onGround() && p.blockPosition().getY() >= pitSurfaceY;
+                if (!ServerActions.isPillarActive()) {
+                    if (escaped) {
+                        report(name, true, "escaped=1 y=" + p.blockPosition().getY()
+                                + " surface=" + pitSurfaceY
+                                + " ms=" + (now - pitStartAt));
+                        cleanupPit(p);
+                        current = null;
+                        return;
+                    }
+                    // 没爬出来但状态机结束了：再试（最多 3 次）
+                    if (pitAttempts < 3 && now - pitStartAt < 12000) {
+                        pitAttempts++;
+                        ServerActions.startPillar(p);
+                        return;
+                    }
+                    report(name, false, "reason=stuck y=" + p.blockPosition().getY()
+                            + " surface=" + pitSurfaceY);
+                    cleanupPit(p);
+                    current = null;
+                    return;
+                }
+                if (now - pitStartAt > 15000) {
+                    report(name, false, "reason=timeout y=" + p.blockPosition().getY());
+                    cleanupPit(p);
+                    current = null;
+                }
+            }
             case "farm" -> {
                 if (farmStarted && Farmer.get().isBusy()) {
                     if (now - phaseAt > 150000) {
@@ -1295,6 +1365,31 @@ public final class SelfTest {
             }
         }
         p.getInventory().setItem(0, stack);
+    }
+
+    /** 清掉爬坑场景：填回地面、把人放回地面 */
+    private static void cleanupPit(ServerPlayer p) {
+        try {
+            ServerLevel level = (ServerLevel) p.level();
+            if (pitBase != null) {
+                for (int dy = 1; dy <= 2; dy++) {
+                    level.setBlockAndUpdate(pitBase.below(dy), Blocks.DIRT.defaultBlockState());
+                    for (int[] d : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+                        level.setBlockAndUpdate(pitBase.offset(d[0], -dy, d[1]),
+                                Blocks.DIRT.defaultBlockState());
+                    }
+                }
+                level.setBlockAndUpdate(pitBase.below(3), Blocks.STONE.defaultBlockState());
+                p.teleportTo(pitBase.getX() + 0.5, pitSurfaceY, pitBase.getZ() + 0.5);
+                p.setDeltaMovement(0, 0, 0);
+                p.fallDistance = 0;
+            }
+        } catch (Throwable t) {
+            Log.warn("[SELFTEST] 清理坑失败：" + t);
+        }
+        ServerActions.stopPillar();
+        ServerActions.stop(p);
+        pitBase = null;
     }
 
     /** 清掉种田场景的 3×3 土台 */

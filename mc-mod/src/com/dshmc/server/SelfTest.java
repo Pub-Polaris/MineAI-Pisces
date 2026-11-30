@@ -238,6 +238,7 @@ public final class SelfTest {
         ServerActions.stopApproach();
         Pickup.get().reset();
         com.dshmc.brain.Smelt.get().reset();
+        BrainRunner.setPaused(true);
         Log.info("[SELFTEST] ▶ " + name);
         switch (name) {
             case "pickup" -> {
@@ -470,8 +471,16 @@ public final class SelfTest {
                 ServerActions.resetLookStats();
                 startX = p.getX();
                 startZ = p.getZ();
-                BlockPos t = p.blockPosition().offset(12, 0, 0);
-                boolean ok = ServerActions.walkTo(p, t.getX(), t.getY(), t.getZ(), 128, 25);
+                // 四个方向各试一次：测试世界可能被前几轮留下岩浆/水/坑，单方向可能 no-path
+                int[][] dirs = {{12, 0}, {-12, 0}, {0, 12}, {0, -12}};
+                boolean ok = false;
+                for (int[] dir : dirs) {
+                    BlockPos t = p.blockPosition().offset(dir[0], 0, dir[1]);
+                    if (ServerActions.walkTo(p, t.getX(), t.getY(), t.getZ(), 128, 25)) {
+                        ok = true;
+                        break;
+                    }
+                }
                 Log.info("[SELFTEST] freelook：walkTo=" + ok);
                 if (!ok) {
                     report(name, false, "reason=no-path");
@@ -627,6 +636,18 @@ public final class SelfTest {
                 // 下矿：在附近放 3 块铁矿 → 给石镐/煤/木棍 → 挖完拿矿回起点
                 ServerLevel level = (ServerLevel) p.level();
                 mineBase = p.blockPosition();
+                // 清掉附近残留的铁矿（以前跑失败的场景会留矿，Miner 会先去找它们然后卡住）
+                for (int dx = -20; dx <= 20; dx++) {
+                    for (int dz = -20; dz <= 20; dz++) {
+                        for (int dy = -12; dy <= 12; dy++) {
+                            BlockPos old = mineBase.offset(dx, dy, dz);
+                            String id = ServerActions.idAt(level, old);
+                            if (id.equals("iron_ore") || id.equals("deepslate_iron_ore")) {
+                                level.setBlockAndUpdate(old, Blocks.AIR.defaultBlockState());
+                            }
+                        }
+                    }
+                }
                 // 自己在 3×3 石台上；往 +X 方向铺一条走道，尽头放 3 块铁矿
                 for (int dx = -1; dx <= 6; dx++) {
                     for (int dz = -1; dz <= 2; dz++) {
@@ -645,7 +666,8 @@ public final class SelfTest {
                 giveTestItem(p, new ItemStack(Items.STONE_PICKAXE, 1));
                 giveTestItem(p, new ItemStack(Items.COAL, 4));
                 giveTestItem(p, new ItemStack(Items.STICK, 8));
-                // 铁矿方块掉落的是 raw_iron（不是 iron_ore）\n                mineIronBefore = ServerInteract.countItemBare(p, "raw_iron");
+                // 铁矿方块掉落的是 raw_iron（不是 iron_ore）
+                mineIronBefore = ServerInteract.countItemBare(p, "raw_iron");
                 mineStarted = Miner.get().start(p, "iron_ore", 3);
                 Log.info("[SELFTEST] mine：start=" + mineStarted + " "
                         + Miner.get().status());
@@ -922,12 +944,23 @@ public final class SelfTest {
             }
             case "freelook" -> {
                 double moved = Math.hypot(p.getX() - startX, p.getZ() - startZ);
-                if (now - phaseAt > 3500) {
+                if (now - phaseAt > 4500) {
                     float range = ServerActions.lookPitchRange();
+                    // 偶发：路太短/被地形卡住时采样窗口里她几乎没动 → 换个方向再走一段再判
+                    if (range < 1.0f && moved < 8.0 && phase < 2) {
+                        phase++;
+                        int[][] dirs = {{0, 12}, {12, 0}, {-12, 0}, {0, -12}};
+                        int[] dir = dirs[phase % dirs.length];
+                        BlockPos t = p.blockPosition().offset(dir[0], 0, dir[1]);
+                        ServerActions.walkTo(p, t.getX(), t.getY(), t.getZ(), 128, 25);
+                        phaseAt = now;
+                        return;
+                    }
                     boolean ok = range >= 1.0f && moved > 1.5;
                     report(name, ok, "pitchRange=" + String.format("%.1f", range)
                             + " moved=" + String.format("%.1f", moved)
-                            + " pitch=" + String.format("%.1f", ServerActions.lastPitch()));
+                            + " pitch=" + String.format("%.1f", ServerActions.lastPitch())
+                            + " tries=" + phase);
                     ServerActions.stop(p);
                     current = null;
                 }
@@ -1694,6 +1727,7 @@ public final class SelfTest {
     }
 
     private static void finish() {
+        BrainRunner.setPaused(false);
         running = false;
         current = null;
         Log.info("[SELFTEST] DONE pass=" + pass + " fail=" + fail);

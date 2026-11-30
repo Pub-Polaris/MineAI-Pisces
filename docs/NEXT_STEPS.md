@@ -82,7 +82,7 @@ A* 直接 `no-path`，只能等死或卡住。自检的 house/farm 清理曾经�
 
 **粗估**：1 轮（半天）。
 
-### P3 下矿（从"捡地表"到"有目标地挖"）
+### P3 下矿（✅ 2026-11-30 最小闭环完成，见 `docs/DSH/下矿_261130.md`；阶梯矿道待做）
 
 **为什么**
 `Goals` 已有 `mine_iron`/`gather_stone`，`GATHER` 执行会拿镐挖；`Memory` 记 `resource` 点；

@@ -159,6 +159,17 @@ public final class BrainRunner {
 
     /* ------------------------------------------------------------ tick --- */
 
+    /** 自检期间暂停决策机（只停决策，不停假玩家 tick/状态机） */
+    private static boolean paused = false;
+
+    public static void setPaused(boolean v) {
+        paused = v;
+    }
+
+    public static boolean isPaused() {
+        return paused;
+    }
+
     @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post e) {
         try {
@@ -219,6 +230,8 @@ public final class BrainRunner {
             // 动机层输入：anchor 距离/受威胁、法典、执念（不进效用求和）
             Motive.Input motive = buildMotiveInput(p, f);
 
+            // 🔴 自检期间暂停决策机（否则每个场景会被脑的 GOTO/WANDER 抢路，状态机永远走不动）
+            if (paused) return;
             purgeExpiredBackoffs(now);
             // 陪伴第二课：展示完把手上的东西换回去
             if (showUntil > 0 && now > showUntil) {

@@ -34,6 +34,8 @@ public final class Miner {
     private boolean busy = false;
     private BlockPos start = null;
     private BlockPos target = null;
+    /** 挖完要去捡掉落物的位置 */
+    private BlockPos collectAt = null;
     private String ore = "iron_ore";
     private int want = 3;
     private int mined = 0;
@@ -58,6 +60,7 @@ public final class Miner {
 
     public void reset() {
         busy = false;
+        collectAt = null;
         start = null;
         target = null;
         deadline = 0;
@@ -117,6 +120,19 @@ public final class Miner {
                 return;
             }
             if (now < waitUntil) return;
+            // 挖完先走到掉落物那里捡起来（掉落物有拾取半径，隔 3 格挖是捡不到的）
+            if (collectAt != null) {
+                double dx = p.getX() - (collectAt.getX() + 0.5);
+                double dz = p.getZ() - (collectAt.getZ() + 0.5);
+                if (Math.hypot(dx, dz) <= 1.6 || p.blockPosition().distSqr(collectAt) <= 4) {
+                    collectAt = null;
+                } else {
+                    boolean went = ServerActions.walkTo(p, collectAt.getX(), collectAt.getY(),
+                            collectAt.getZ(), 128, 20);
+                    if (!went) collectAt = null;
+                    return;
+                }
+            }
             ServerLevel level = (ServerLevel) p.level();
 
             // 1) 没有目标：挖够了就回家，否则再找
@@ -135,7 +151,9 @@ public final class Miner {
 
             // 2) 走到矿旁边
             double dist = Math.sqrt(target.distToCenterSqr(p.getEyePosition()));
-            if (dist > 2.8) {
+            // 3.6 格内直接挖：服务端 destroyBlock 的交互距离是 4.5（含眼高），
+            // 之前用 2.8 会为了 0.8 格来回走，卡住时永远挖不到
+            if (dist > 3.6) {
                 BlockPos stand = standSpotNextTo(level, target);
                 if (stand == null) {
                     target = null;
@@ -161,6 +179,7 @@ public final class Miner {
             boolean dug = ServerActions.dig(p, target);
             if (dug) {
                 mined++;
+                collectAt = target;
                 waitUntil = now + 900;
                 Log.info("[MINE] 挖到 " + ore + " @" + target.toShortString()
                         + " 进度=" + mined + "/" + want);

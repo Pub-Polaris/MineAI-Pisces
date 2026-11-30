@@ -38,7 +38,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.join(HERE, '..')
 const NODE = process.execPath
 
-const ALL = 'pickup,walk,astar-budget,nofreeze,craft-chain,flee,respawn,explore,motives,trace,smelt,chest,place,store,memory,lowhp-eat,bridge,run,freelook,use,sleep,door-walk,companion,together,house,farm,talk,pit-escape,farm-loop'
+const ALL = 'pickup,walk,astar-budget,nofreeze,craft-chain,flee,respawn,explore,motives,trace,smelt,chest,place,store,memory,lowhp-eat,bridge,run,freelook,use,sleep,door-walk,companion,together,house,farm,talk,pit-escape,farm-loop,mine'
 /** 不改世界的场景（只走路/只读文件，或改完会还原）：日常回归用这一组 */
 const QUICK = 'walk,astar-budget,nofreeze,trace,run,freelook,motives,memory'
 const QUICK_SET = new Set(QUICK.split(','))
@@ -53,7 +53,7 @@ function arg(name, fallback) {
 const SCENARIO = String(arg('scenario', arg('quick', false) ? QUICK : ALL))
 const ALLOW_WORLD = Boolean(arg('allow-world-changes', false))
 const DIR = path.resolve(String(arg('dir', path.join(ROOT, '.data', 'testserver'))))
-const TIMEOUT_MS = Number(arg('timeout', 180)) * 1000
+const TIMEOUT_MS = Number(arg('timeout', 360)) * 1000
 const NO_BUILD = Boolean(arg('no-build', false))
 const KEEP = Boolean(arg('keep', false))
 const DRY_RUN = Boolean(arg('dry-run', false))

@@ -86,8 +86,8 @@ public final class Decide {
                 return Action.gather("stone", count);
             }
             case "mine_iron":
-                // GATHER kind 直接给方块名 —— 已支持任意方块
-                return Action.gather("iron_ore", 3);
+                // M1 P3：下矿状态机（找矿→挖→火把→回程），不再是挖一个算一个
+                return Action.mine("iron_ore", 3);
             case "craft_table":
                 return Action.craft("crafting_table", 1);
             case "craft_tools":

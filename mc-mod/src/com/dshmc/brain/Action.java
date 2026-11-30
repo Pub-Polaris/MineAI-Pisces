@@ -68,6 +68,10 @@ public record Action(String type, String kind, int count, String item,
     }
 
     /** 存箱（把多余资源放进最近容器） */
+    public static Action mine(String item, int count) {
+        return new Action("MINE", null, count, item, null, null, null, 0);
+    }
+
     public static Action farm() {
         return new Action("FARM", null, 0, null, null, null, "看田", 0);
     }

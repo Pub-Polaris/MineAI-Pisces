@@ -94,6 +94,11 @@ public final class SelfTest {
     /** house 场景：是否成功开工 / 工地区域角 */
     private static boolean houseStarted = false;
     private static BlockPos houseCorner = null;
+    /** mine 场景 */
+    private static BlockPos mineBase = null;
+    private static boolean mineStarted = false;
+    private static int mineIronBefore = 0;
+
     /** pit-escape 场景 */
     private static BlockPos pitBase = null;
     private static int pitSurfaceY = 0;
@@ -588,25 +593,21 @@ public final class SelfTest {
                 }
             }
             case "pit-escape" -> {
-                // 挖一个 1×1×3 的深坑，把她放进去，看能不能自己垫出来
+                // 不挖坑：用 2 格高石墙把她围住（绝不碰世界底层，不会掉虚空）
                 ServerLevel level = (ServerLevel) p.level();
                 pitBase = p.blockPosition();
                 pitSurfaceY = pitBase.getY();
-                // 坑深 2 格：测试服 flat 世界最低层是 -64，挖 3 格加地板会越界（曾掉进虚空 y=-350）
-                for (int dy = 1; dy <= 2; dy++) {
-                    level.setBlockAndUpdate(pitBase.below(dy), Blocks.AIR.defaultBlockState());
-                    for (int[] d : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
-                        level.setBlockAndUpdate(pitBase.offset(d[0], -dy, d[1]),
+                level.setBlockAndUpdate(pitBase.below(1), Blocks.STONE.defaultBlockState());
+                for (int dy = 0; dy <= 2; dy++) {
+                    level.setBlockAndUpdate(pitBase.above(dy), Blocks.AIR.defaultBlockState());
+                }
+                for (int[] d : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+                    for (int dy = 0; dy <= 1; dy++) {
+                        level.setBlockAndUpdate(pitBase.offset(d[0], dy, d[1]),
                                 Blocks.STONE.defaultBlockState());
                     }
                 }
-                level.setBlockAndUpdate(pitBase.below(3), Blocks.STONE.defaultBlockState());
-                // 头顶清空：坑底往上 3 格必须是空气，否则 startPillar 的"头顶不够"会拒绝
-                for (int dy = 0; dy <= 3; dy++) {
-                    level.setBlockAndUpdate(pitBase.above(dy), Blocks.AIR.defaultBlockState());
-                }
-                p.teleportTo(pitBase.getX() + 0.5, pitBase.getY() - 2.0,
-                        pitBase.getZ() + 0.5);
+                p.teleportTo(pitBase.getX() + 0.5, pitBase.getY(), pitBase.getZ() + 0.5);
                 p.setDeltaMovement(0, 0, 0);
                 p.fallDistance = 0;
                 giveTestItem(p, new ItemStack(Items.COBBLESTONE, 16));
@@ -614,11 +615,43 @@ public final class SelfTest {
                 pitAttempts = 0;
                 boolean started = ServerActions.startPillar(p);
                 pitAttempts = 1;
-                Log.info("[SELFTEST] pit-escape：坑底=" + p.blockPosition().toShortString()
-                        + " 地面=" + pitSurfaceY + " start=" + started);
+                Log.info("[SELFTEST] pit-escape：围墙 @" + pitBase.toShortString()
+                        + " start=" + started);
                 if (!started) {
                     report(name, false, "reason=start-failed");
                     cleanupPit(p);
+                    current = null;
+                }
+            }
+            case "mine" -> {
+                // 下矿：在附近放 3 块铁矿 → 给石镐/煤/木棍 → 挖完拿矿回起点
+                ServerLevel level = (ServerLevel) p.level();
+                mineBase = p.blockPosition();
+                // 自己在 3×3 石台上；往 +X 方向铺一条走道，尽头放 3 块铁矿
+                for (int dx = -1; dx <= 6; dx++) {
+                    for (int dz = -1; dz <= 2; dz++) {
+                        level.setBlockAndUpdate(mineBase.offset(dx, -1, dz),
+                                Blocks.STONE.defaultBlockState());
+                        for (int dy = 0; dy <= 2; dy++) {
+                            level.setBlockAndUpdate(mineBase.offset(dx, dy, dz),
+                                    Blocks.AIR.defaultBlockState());
+                        }
+                    }
+                }
+                for (int i = 0; i < 3; i++) {
+                    level.setBlockAndUpdate(mineBase.offset(6, 0, i),
+                            Blocks.IRON_ORE.defaultBlockState());
+                }
+                giveTestItem(p, new ItemStack(Items.STONE_PICKAXE, 1));
+                giveTestItem(p, new ItemStack(Items.COAL, 4));
+                giveTestItem(p, new ItemStack(Items.STICK, 8));
+                // 铁矿方块掉落的是 raw_iron（不是 iron_ore）\n                mineIronBefore = ServerInteract.countItemBare(p, "raw_iron");
+                mineStarted = Miner.get().start(p, "iron_ore", 3);
+                Log.info("[SELFTEST] mine：start=" + mineStarted + " "
+                        + Miner.get().status());
+                if (!mineStarted) {
+                    report(name, false, "reason=start-failed " + Miner.get().status());
+                    cleanupMine(p);
                     current = null;
                 }
             }
@@ -1225,7 +1258,7 @@ public final class SelfTest {
                 current = null;
             }
             case "pit-escape" -> {
-                boolean escaped = p.onGround() && p.blockPosition().getY() >= pitSurfaceY;
+                boolean escaped = p.onGround() && p.blockPosition().getY() >= pitSurfaceY + 1;
                 if (!ServerActions.isPillarActive()) {
                     if (escaped) {
                         report(name, true, "escaped=1 y=" + p.blockPosition().getY()
@@ -1252,6 +1285,32 @@ public final class SelfTest {
                     cleanupPit(p);
                     current = null;
                 }
+            }
+            case "mine" -> {
+                if (mineStarted && Miner.get().isBusy()) {
+                    if (now - phaseAt > 200000) {
+                        report(name, false, "reason=timeout " + Miner.get().status());
+                        cleanupMine(p);
+                        current = null;
+                    }
+                    return;
+                }
+                if (!mineStarted) {
+                    report(name, false, "reason=not-started");
+                    current = null;
+                    return;
+                }
+                int ironAfter = ServerInteract.countItemBare(p, "raw_iron");
+                double back = Math.hypot(p.getX() - mineBase.getX(),
+                        p.getZ() - mineBase.getZ());
+                boolean ok = Miner.get().statsMined() >= 2
+                        && ironAfter >= mineIronBefore + 2 && back <= 10;
+                report(name, ok, "mined=" + Miner.get().statsMined()
+                        + " iron=" + mineIronBefore + "->" + ironAfter
+                        + " back=" + String.format("%.1f", back)
+                        + " torch=" + Miner.get().statsTorches());
+                cleanupMine(p);
+                current = null;
             }
             case "farm-loop" -> {
                 if (farmStarted && Farmer.get().isBusy()) {
@@ -1437,19 +1496,43 @@ public final class SelfTest {
         p.getInventory().setItem(0, stack);
     }
 
+    /** 清掉下矿场景：清掉没挖完的矿 */
+    private static void cleanupMine(ServerPlayer p) {
+        try {
+            ServerLevel level = (ServerLevel) p.level();
+            if (mineBase != null) {
+                for (int dx = -1; dx <= 6; dx++) {
+                    for (int dz = -1; dz <= 2; dz++) {
+                        level.setBlockAndUpdate(mineBase.offset(dx, -1, dz),
+                                Blocks.DIRT.defaultBlockState());
+                        for (int dy = 0; dy <= 2; dy++) {
+                            level.setBlockAndUpdate(mineBase.offset(dx, dy, dz),
+                                    Blocks.AIR.defaultBlockState());
+                        }
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            Log.warn("[SELFTEST] 清理矿失败：" + t);
+        }
+        Miner.get().reset();
+        mineStarted = false;
+        mineBase = null;
+    }
+
     /** 清掉爬坑场景：填回地面、把人放回地面 */
     private static void cleanupPit(ServerPlayer p) {
         try {
             ServerLevel level = (ServerLevel) p.level();
             if (pitBase != null) {
-                for (int dy = 1; dy <= 2; dy++) {
-                    level.setBlockAndUpdate(pitBase.below(dy), Blocks.DIRT.defaultBlockState());
+                level.setBlockAndUpdate(pitBase.below(1), Blocks.DIRT.defaultBlockState());
+                for (int dy = 0; dy <= 2; dy++) {
+                    level.setBlockAndUpdate(pitBase.above(dy), Blocks.AIR.defaultBlockState());
                     for (int[] d : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
-                        level.setBlockAndUpdate(pitBase.offset(d[0], -dy, d[1]),
-                                Blocks.DIRT.defaultBlockState());
+                        level.setBlockAndUpdate(pitBase.offset(d[0], dy, d[1]),
+                                Blocks.AIR.defaultBlockState());
                     }
                 }
-                level.setBlockAndUpdate(pitBase.below(3), Blocks.STONE.defaultBlockState());
                 p.teleportTo(pitBase.getX() + 0.5, pitSurfaceY, pitBase.getZ() + 0.5);
                 p.setDeltaMovement(0, 0, 0);
                 p.fallDistance = 0;

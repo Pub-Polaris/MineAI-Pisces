@@ -402,6 +402,35 @@ public final class ServerCommands {
                                                                     + pos.toShortString()), false);
                                                     return ok ? 1 : 0;
                                                 })))))
+                .then(Commands.literal("mine")
+                        .executes(ctx -> {
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    com.dshmc.server.Miner.get().status()), false);
+                            return 1;
+                        })
+                        .then(Commands.literal("status").executes(ctx -> {
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    com.dshmc.server.Miner.get().status()), false);
+                            return 1;
+                        }))
+                        .then(Commands.literal("stop").executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            com.dshmc.server.Miner.get().stop(p);
+                            ctx.getSource().sendSuccess(() -> Component.literal("已停止下矿"), false);
+                            return 1;
+                        }))
+                        .then(Commands.argument("ore", StringArgumentType.word())
+                                .executes(ctx -> {
+                                    FakePlayer p = requirePlayer(ctx.getSource());
+                                    if (p == null) return 0;
+                                    String ore = StringArgumentType.getString(ctx, "ore");
+                                    boolean ok = com.dshmc.server.Miner.get().start(p, ore, 3);
+                                    ctx.getSource().sendSuccess(() -> Component.literal(
+                                            ok ? "开始下矿：" + com.dshmc.server.Miner.get().status()
+                                                    : "下不了矿：" + com.dshmc.server.Miner.get().status()),
+                                            false);
+                                    return ok ? 1 : 0;
+                                })))
                 .then(Commands.literal("climb").executes(ctx -> {
                             FakePlayer p = requirePlayer(ctx.getSource());
                             if (p == null) return 0;

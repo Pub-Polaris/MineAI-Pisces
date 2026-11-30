@@ -243,6 +243,7 @@ public class FakePlayer extends ServerPlayer {
                 if (tickNo % 10 == 0) com.dshmc.brain.Smelt.get().tick(this);
         if (tickNo % 10 == 0) com.dshmc.server.HouseBuilder.get().tick(this);
         if (tickNo % 10 == 0) com.dshmc.server.Farmer.get().tick(this);
+        if (tickNo % 10 == 0) com.dshmc.server.Miner.get().tick(this);
             }
         } catch (Throwable t) {
             // 🔴 动作层异常绝不能把服务端带崩：停手并记日志

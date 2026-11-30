@@ -577,6 +577,13 @@ public final class BrainRunner {
                 }
                 return ok ? true : fail("no-path");
             }
+            case "MINE": {
+                String ore = a.item() == null ? "iron_ore" : a.item();
+                int n = Math.max(1, a.count());
+                if (com.dshmc.server.Miner.get().isBusy()) return true;
+                boolean ok = com.dshmc.server.Miner.get().start(p, ore, n);
+                return ok ? true : fail("no-ore");
+            }
             case "FARM": {
                 // 记忆里的田：走到附近，把 3×3 交回 Farmer（单轮：收完补种）
                 BlockPos field = Memory.get().nearestField(p, 64);

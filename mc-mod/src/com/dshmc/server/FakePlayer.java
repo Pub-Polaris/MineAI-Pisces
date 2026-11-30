@@ -238,7 +238,11 @@ public class FakePlayer extends ServerPlayer {
             }
             // 死亡时不要继续走路点（尸体不该移动）；重生由 BrainRunner 负责
             if (!isDeadOrDying()) {
-                ServerActions.tick(this);
+                if (com.dshmc.server.Riding.get().isBusy()) {
+                    com.dshmc.server.Riding.get().tick(this);
+                } else {
+                    ServerActions.tick(this);
+                }
                 // 熔炼状态机每 10 tick 推一次（不依赖脑开关，指令也能完成）
                 if (tickNo % 10 == 0) com.dshmc.brain.Smelt.get().tick(this);
         if (tickNo % 10 == 0) com.dshmc.server.HouseBuilder.get().tick(this);

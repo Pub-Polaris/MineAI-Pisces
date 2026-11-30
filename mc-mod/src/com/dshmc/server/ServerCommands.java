@@ -78,6 +78,35 @@ public final class ServerCommands {
                                                                : "§c找不到路"), false);
                                                     return ok ? 1 : 0;
                                                 })))))
+                .then(Commands.literal("ride")
+                        .executes(ctx -> {
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    com.dshmc.server.Riding.get().status()), false);
+                            return 1;
+                        })
+                        .then(Commands.literal("status").executes(ctx -> {
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    com.dshmc.server.Riding.get().status()), false);
+                            return 1;
+                        }))
+                        .then(Commands.literal("stop").executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            com.dshmc.server.Riding.get().stop(p);
+                            ctx.getSource().sendSuccess(() -> Component.literal("已下坐骑"), false);
+                            return 1;
+                        }))
+                        .then(Commands.argument("kind", StringArgumentType.word())
+                                .executes(ctx -> {
+                                    FakePlayer p = requirePlayer(ctx.getSource());
+                                    if (p == null) return 0;
+                                    String kind = StringArgumentType.getString(ctx, "kind");
+                                    boolean ok = com.dshmc.server.Riding.get().start(p, kind, 16);
+                                    ctx.getSource().sendSuccess(() -> Component.literal(
+                                            ok ? "开始骑乘：" + com.dshmc.server.Riding.get().status()
+                                                    : "骑不了：" + com.dshmc.server.Riding.get().status()),
+                                            false);
+                                    return ok ? 1 : 0;
+                                })))
                 .then(Commands.literal("mine")
                         .then(Commands.argument("block", StringArgumentType.word())
                                 .executes(ctx -> {
@@ -402,6 +431,35 @@ public final class ServerCommands {
                                                                     + pos.toShortString()), false);
                                                     return ok ? 1 : 0;
                                                 })))))
+                .then(Commands.literal("ride")
+                        .executes(ctx -> {
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    com.dshmc.server.Riding.get().status()), false);
+                            return 1;
+                        })
+                        .then(Commands.literal("status").executes(ctx -> {
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    com.dshmc.server.Riding.get().status()), false);
+                            return 1;
+                        }))
+                        .then(Commands.literal("stop").executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            com.dshmc.server.Riding.get().stop(p);
+                            ctx.getSource().sendSuccess(() -> Component.literal("已下坐骑"), false);
+                            return 1;
+                        }))
+                        .then(Commands.argument("kind", StringArgumentType.word())
+                                .executes(ctx -> {
+                                    FakePlayer p = requirePlayer(ctx.getSource());
+                                    if (p == null) return 0;
+                                    String kind = StringArgumentType.getString(ctx, "kind");
+                                    boolean ok = com.dshmc.server.Riding.get().start(p, kind, 16);
+                                    ctx.getSource().sendSuccess(() -> Component.literal(
+                                            ok ? "开始骑乘：" + com.dshmc.server.Riding.get().status()
+                                                    : "骑不了：" + com.dshmc.server.Riding.get().status()),
+                                            false);
+                                    return ok ? 1 : 0;
+                                })))
                 .then(Commands.literal("mine")
                         .executes(ctx -> {
                             ctx.getSource().sendSuccess(() -> Component.literal(

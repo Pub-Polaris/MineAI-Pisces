@@ -94,6 +94,10 @@ public final class SelfTest {
     /** house 场景：是否成功开工 / 工地区域角 */
     private static boolean houseStarted = false;
     private static BlockPos houseCorner = null;
+    /** ride 场景 */
+    private static BlockPos rideBase = null;
+    private static boolean rideStarted = false;
+
     /** mine 场景 */
     private static BlockPos mineBase = null;
     private static boolean mineStarted = false;
@@ -629,6 +633,42 @@ public final class SelfTest {
                 if (!started) {
                     report(name, false, "reason=start-failed");
                     cleanupPit(p);
+                    current = null;
+                }
+            }
+            case "ride" -> {
+                // 骑乘：铺一条 24 格路，放一只带鞍的猪，给她胡萝卜钓竿，看能不能骑出去 12 格再下来
+                // （猪：鞍 + 胡萝卜钓竿；服务端喂 zza 驱动）
+                ServerLevel level = (ServerLevel) p.level();
+                rideBase = p.blockPosition();
+                for (int dx = -1; dx <= 24; dx++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        level.setBlockAndUpdate(rideBase.offset(dx, -1, dz),
+                                Blocks.WATER.defaultBlockState());
+                        for (int dy = 0; dy <= 2; dy++) {
+                            level.setBlockAndUpdate(rideBase.offset(dx, dy, dz),
+                                    Blocks.AIR.defaultBlockState());
+                        }
+                    }
+                }
+                net.minecraft.world.entity.animal.Pig pig =
+                        (net.minecraft.world.entity.animal.Pig)
+                                net.minecraft.world.entity.EntityType.PIG.create(level);
+                if (pig != null) {
+                    pig.moveTo(rideBase.getX() + 2.5, rideBase.getY(), rideBase.getZ() + 0.5,
+                            -90, 0);
+                    pig.equipSaddle(new ItemStack(Items.SADDLE), net.minecraft.sounds.SoundSource.NEUTRAL);
+                    level.addFreshEntity(pig);
+                }
+                giveTestItem(p, new ItemStack(Items.CARROT_ON_A_STICK, 1));
+                com.dshmc.server.ServerInteract.holdBlock(p, "carrot_on_a_stick");
+                rideStarted = com.dshmc.server.Riding.get().start(p, "pig", 16);
+                Log.info("[SELFTEST] ride：start=" + rideStarted + " "
+                        + com.dshmc.server.Riding.get().status());
+                if (!rideStarted) {
+                    report(name, false, "reason=start-failed "
+                            + com.dshmc.server.Riding.get().status());
+                    cleanupRide(p);
                     current = null;
                 }
             }
@@ -1319,6 +1359,28 @@ public final class SelfTest {
                     current = null;
                 }
             }
+            case "ride" -> {
+                if (rideStarted && com.dshmc.server.Riding.get().isBusy()) {
+                    if (now - phaseAt > 60000) {
+                        report(name, false, "reason=timeout "
+                                + com.dshmc.server.Riding.get().status());
+                        cleanupRide(p);
+                        current = null;
+                    }
+                    return;
+                }
+                if (!rideStarted) {
+                    report(name, false, "reason=not-started");
+                    current = null;
+                    return;
+                }
+                double dist = com.dshmc.server.Riding.get().statsDistance();
+                boolean ok = dist >= 12 && p.getVehicle() == null;
+                report(name, ok, "dist=" + String.format("%.1f", dist)
+                        + " dismounted=" + b2i(p.getVehicle() == null));
+                cleanupRide(p);
+                current = null;
+            }
             case "mine" -> {
                 if (mineStarted && Miner.get().isBusy()) {
                     if (now - phaseAt > 200000) {
@@ -1527,6 +1589,37 @@ public final class SelfTest {
             }
         }
         p.getInventory().setItem(0, stack);
+    }
+
+    /** 清掉骑乘场景：撤掉马、恢复路面 */
+    private static void cleanupRide(ServerPlayer p) {
+        try {
+            ServerLevel level = (ServerLevel) p.level();
+            if (rideBase != null) {
+                for (int dx = -1; dx <= 24; dx++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        level.setBlockAndUpdate(rideBase.offset(dx, -1, dz),
+                                Blocks.DIRT.defaultBlockState());
+                        for (int dy = 0; dy <= 2; dy++) {
+                            level.setBlockAndUpdate(rideBase.offset(dx, dy, dz),
+                                    Blocks.AIR.defaultBlockState());
+                        }
+                    }
+                }
+                var box = new net.minecraft.world.phys.AABB(rideBase).inflate(24, 8, 8);
+                for (var e : level.getEntitiesOfClass(
+                        net.minecraft.world.entity.animal.Pig.class, box)) {
+                    e.discard();
+                }
+                p.teleportTo(rideBase.getX() + 0.5, rideBase.getY(), rideBase.getZ() + 0.5);
+                p.setDeltaMovement(0, 0, 0);
+            }
+        } catch (Throwable t) {
+            Log.warn("[SELFTEST] 清理骑马失败：" + t);
+        }
+        com.dshmc.server.Riding.get().reset();
+        rideStarted = false;
+        rideBase = null;
     }
 
     /** 清掉下矿场景：清掉没挖完的矿 */

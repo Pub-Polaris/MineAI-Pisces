@@ -24,3 +24,5 @@ jobs:
         run: node tests/run-all.mjs
       - name: Static linkage checks
         run: node tools/check-linkage.mjs
+      - name: Trace tools fixture tests (no Minecraft needed)
+        run: node tools/test-trace-stats.mjs

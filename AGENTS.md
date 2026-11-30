@@ -52,6 +52,9 @@ bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs
 | `node tools/test-mcp.mjs [--url ...]` | MCP 冒烟（initialize/tools/list/status/say） |
 | `node tools/mc-hle-score.mjs --all` | MC-HLE 档位统计（像人率/可行率/0 档） |
 | `node tools/look-stats.mjs` | 统计真人视线采集（`%TEMP%\\dshmc-look.jsonl`） |
+| `node tools/trace-stats.mjs --json` | 语料统计：目标/失败/攻击质量/卡死/昼夜（P6） |
+| `node tools/trace-dataset.mjs [--out f]` | 语料 → 单步样本 JSONL（P5 学习闭环数据集） |
+| `node tools/test-trace-stats.mjs` | trace 两工具 fixture 自测（CI 可跑，18 项） |
 | `node tools/launch-client.mjs ... --brain` | 人工旁观用客户端（默认不启客户端半边） |
 | `node tools/stop-client.mjs --wait 15000` | 只按窗口标题白名单关客户端 |
 
@@ -62,6 +65,7 @@ node tools/test-astar.mjs      # A*（含预算回归）
 node tools/test-brain.mjs      # 决策纯函数
 node tests/run-all.mjs         # 插件侧 6 套（LEGACY 代码的测试，仍作为回归）
 node tools/check-linkage.mjs   # 联动 8 项（版本/配置键/词汇/动作契约/字段/import/SELFTEST/端口）
+node tools/test-trace-stats.mjs # trace-stats / trace-dataset 的 fixture 自测
 node tools/e2e.mjs --quick                         # L1 安全集（不改世界）
 node tools/e2e.mjs                                # L2 全量 32 场景（会改世界，只 testserver）
 node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
@@ -140,6 +144,7 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 - **拉杆要贴地放**（`FACE=FLOOR`）：默认 wall 拉杆挨着空气，旁边放门会把它弹掉（selftest 曾踩）。
 - **动机也要吃失败退避**：`Decide` 动机层检查 `blocked`（否则执念每 500ms 重选、失败 415 次）；
   `BrainRunner` 的退避按目标到期解除、时长 10s→20s→40s→80s→封顶 120s（`BLOCKED_UNTIL`）。
+- **观测 / 数据集**：`trace-stats` 有攻击质量/卡死 streak/昼夜/每目标 Top3 失败/`--json`；`trace-dataset` 把语料导成单步样本（state/action/result）。`test-trace-stats.mjs` 用临时 fixture 自测，CI 可跑。语料口径：`ok` 只是动作返回成功；决策每 500ms 一条而 result 只在动作结束出（大量未配对）。
 - **接话（P4）**：`ServerEvents.onChat` → `Say.onChat`；所有聊天记进 10 条环形缓冲，
   只在被点名（Sakura/樱）或问句（?/？/吗/在吗）时回；普通闲聊只记不说；自己的话忽略；
   `/dshmc talk reply on|off`（写 `llm.json` 的 `replyToChat`）。自检 `talk-reply`。

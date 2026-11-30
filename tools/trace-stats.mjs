@@ -1,17 +1,22 @@
 #!/usr/bin/env node
 /**
- * trace-stats —— 读策略语料（docs/TRACE.md），出第一层统计。
+ * trace-stats —— 读策略语料（docs/TRACE.md），出统计。
  *
  * 用法：
- *   node tools/trace-stats.mjs [--dir <目录>] [--limit N]
+ *   node tools/trace-stats.mjs [--dir <目录>] [--limit N] [--last-min N] [--json]
  *
  * 只读文件，不写。没数据直接退出码 1（不假装成功）。
  *
  * 输出解决的问题：
  *   · 她这半天在干什么（goal 分布）
- *   · 哪些动作老失败（失败原因 Top）
+ *   · 哪些动作老失败（失败原因 Top；每个目标 Top3）
+ *   · 攻击质量（空挥/没视线/打了不掉血）
+ *   · 卡死（连续 no-path 最长 streak）
+ *   · 白天/夜里行为差异
  *   · 有多少决策真的用了知识/动机（basis 分布）
- *   · 决策到结果要多久（看有没有卡）
+ *   · 决策到结果要多久
+ *
+ * --json 输出结构化结果，给 trace-dataset / CI 用。
  */
 
 import fs from 'node:fs'
@@ -29,6 +34,7 @@ function arg(name, def = null) {
 const dir = String(arg('dir', path.join(ROOT, '.data', 'trace')))
 const limit = Number(arg('limit', 8)) || 8
 const lastMin = Number(arg('last-min', 0)) || 0
+const asJson = process.argv.includes('--json')
 
 function listJsonl(d) {
   if (!fs.existsSync(d)) return []
@@ -61,7 +67,6 @@ for (const f of files) {
   }
 }
 
-// 只看最近 N 分钟（多个分片混在一起时，用窗口看当前行为）
 if (lastMin > 0 && rows.length) {
   const maxT = rows[rows.length - 1].t || 0
   const from = maxT - lastMin * 60_000
@@ -72,15 +77,23 @@ const byKind = {}
 const goals = {}
 const basis = {}
 const okByGoal = {}
-const arrivedByGoal = {}
-const movedByGoal = {}
-const failReasons = {}
+const failByGoal = {}
 const actionByGoal = {}
-const took = []
+const failReasons = {}
+const attack = { attacks: 0, ok: 0, fail: 0, noEffect: 0, noLos: 0, failed: 0 }
+const stuck = { total: 0, maxStreak: 0, worstGoal: null, byGoal: {} }
+const dayNight = {
+  day: { decisions: 0, results: 0, fail: 0 },
+  night: { decisions: 0, results: 0, fail: 0 },
+}
+let took = 0
+let tookN = 0
 let dropped = 0
 
-// decision 与 result 配对：result 没有 goal 关联 id，用「最近一条 decision」近似
 let lastDecision = null
+let streak = 0
+let streakGoal = null
+
 for (const r of rows) {
   byKind[r.k] = (byKind[r.k] || 0) + 1
   if (r.k === 'decision') {
@@ -88,6 +101,8 @@ for (const r of rows) {
     goals[r.goal] = (goals[r.goal] || 0) + 1
     basis[r.basis || 'unknown'] = (basis[r.basis || 'unknown'] || 0) + 1
     if (r.action) actionByGoal[r.goal] = r.action
+    const night = r.feature && r.feature.isNight === true
+    dayNight[night ? 'night' : 'day'].decisions++
   } else if (r.k === 'result') {
     const g = r.goal || (lastDecision && lastDecision.goal) || 'unknown'
     okByGoal[g] = okByGoal[g] || { ok: 0, fail: 0, arrived: 0, movedSum: 0, movedN: 0 }
@@ -96,29 +111,98 @@ for (const r of rows) {
       okByGoal[g].fail++
       const reason = r.reason || 'unknown'
       failReasons[reason] = (failReasons[reason] || 0) + 1
+      failByGoal[g] = failByGoal[g] || {}
+      failByGoal[g][reason] = (failByGoal[g][reason] || 0) + 1
     }
     if (r.arrived === true) okByGoal[g].arrived++
     if (typeof r.moved === 'number') {
       okByGoal[g].movedSum += r.moved
       okByGoal[g].movedN++
     }
-    if (typeof r.tookMs === 'number') took.push(r.tookMs)
+    if (typeof r.tookMs === 'number') {
+      took += r.tookMs
+      tookN++
+    }
+    const night = lastDecision && lastDecision.feature && lastDecision.feature.isNight === true
+    dayNight[night ? 'night' : 'day'].results++
+    if (!r.ok) dayNight[night ? 'night' : 'day'].fail++
+
+    // 攻击质量：ATTACK/SURVIVE/HUNT 的失败原因
+    if (r.action === 'ATTACK' || g === 'survive' || g === 'attack') {
+      attack.attacks++
+      if (r.ok) attack.ok++
+      else {
+        attack.fail++
+        if (r.reason === 'attack-no-effect') attack.noEffect++
+        else if (r.reason === 'no-los') attack.noLos++
+        else if (r.reason === 'attack-failed') attack.failed++
+      }
+    }
+
+    // 卡死：连续 no-path
+    if (r.reason === 'no-path') {
+      stuck.total++
+      stuck.byGoal[g] = (stuck.byGoal[g] || 0) + 1
+      if (streakGoal === g) streak++
+      else {
+        streakGoal = g
+        streak = 1
+      }
+      if (streak > stuck.maxStreak) {
+        stuck.maxStreak = streak
+        stuck.worstGoal = g
+      }
+    } else {
+      streak = 0
+      streakGoal = null
+    }
   } else if (r.k === 'beat' && typeof r.dropped === 'number') {
     dropped = Math.max(dropped, r.dropped)
   }
 }
 
 function top(obj, n = limit) {
-  return Object.entries(obj).sort((a, b) => b[1] - a[1]).slice(0, n)
+  return Object.entries(obj || {}).sort((a, b) => b[1] - a[1]).slice(0, n)
 }
-
 function pct(a, b) {
   return b ? ((a / b) * 100).toFixed(0) + '%' : '-'
 }
 
 const decisions = byKind.decision || 0
 const results = byKind.result || 0
-const avgTook = took.length ? (took.reduce((a, b) => a + b, 0) / took.length).toFixed(0) : '-'
+const avgTook = tookN ? Math.round(took / tookN) : 0
+
+const data = {
+  dir,
+  files: files.length,
+  rows: rows.length,
+  badRows: bad,
+  dropped,
+  kinds: byKind,
+  decisions,
+  results,
+  avgTookMs: avgTook,
+  goals: Object.fromEntries(Object.entries(goals).map(([g, n]) => [g, {
+    decisions: n,
+    ok: (okByGoal[g] || {}).ok || 0,
+    fail: (okByGoal[g] || {}).fail || 0,
+    arrived: (okByGoal[g] || {}).arrived || 0,
+    movedAvg: (okByGoal[g] || {}).movedN
+      ? +((okByGoal[g].movedSum / okByGoal[g].movedN).toFixed(1)) : null,
+    action: actionByGoal[g] || null,
+    topFailures: top(failByGoal[g] || {}, 3),
+  }])),
+  basis,
+  failReasons: top(failReasons, 30),
+  attack,
+  stuck,
+  dayNight,
+}
+
+if (asJson) {
+  console.log(JSON.stringify(data, null, 2))
+  process.exit(0)
+}
 
 console.log(`\n📂 ${dir}`)
 console.log(`   文件 ${files.length} 个 · 行 ${rows.length}（坏行 ${bad}）· 丢弃 ${dropped}`)
@@ -132,10 +216,31 @@ for (const [g, n] of top(goals)) {
   const movedAvg = a.movedN ? (a.movedSum / a.movedN).toFixed(1) : '-'
   console.log(`   ${g.padEnd(14)} ${String(n).padStart(5)}  执行成功 ${pct(a.ok, total)}  ` +
               `到达 ${pct(a.arrived, total)}  平均移动 ${movedAvg}  动作 ${actionByGoal[g] || '-'}`)
+  for (const [reason, c] of top(failByGoal[g] || {}, 3)) {
+    console.log(`        └ ${reason} ×${c}`)
+  }
 }
 
 console.log('\n== 依据分布（basis：有多少决策不是纯规则） ==')
 for (const [b, n] of top(basis)) console.log(`   ${b.padEnd(10)} ${String(n).padStart(6)}  ${pct(n, decisions)}`)
+
+if (attack.attacks) {
+  console.log('\n== 攻击质量 ==')
+  console.log(`   攻击结果 ${attack.attacks} · 成功 ${pct(attack.ok, attack.attacks)}` +
+              ` · 打了不掉血 ${attack.noEffect} · 没视线 ${attack.noLos} · 攻击失败 ${attack.failed}`)
+}
+
+console.log('\n== 卡死 ==')
+console.log(`   no-path ${stuck.total} · 最长连续 ${stuck.maxStreak}` +
+            (stuck.worstGoal ? `（${stuck.worstGoal}）` : ''))
+for (const [g, n] of top(stuck.byGoal, 5)) console.log(`   ${String(n).padStart(5)}  ${g}`)
+
+console.log('\n== 白天 / 夜里 ==')
+for (const phase of ['day', 'night']) {
+  const d = dayNight[phase]
+  console.log(`   ${phase.padEnd(5)} 决策 ${String(d.decisions).padStart(6)}` +
+              ` 结果 ${String(d.results).padStart(6)} 失败率 ${pct(d.fail, d.results)}`)
+}
 
 if (Object.keys(failReasons).length) {
   console.log('\n== 失败原因 Top ==')

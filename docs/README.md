@@ -12,6 +12,7 @@
 | [KNOWLEDGE.md](KNOWLEDGE.md) | 三类知识（规则 / 世界 / 情境）、来源与存法、L2 叫醒协议、`basis` |
 | [EVAL.md](EVAL.md) | MC-HLE：专家情境题 + 三档盲评，怎么判断"更像人" |
 | [TRACE.md](TRACE.md) | 策略语料 schema v1（decision/result/event/beat，含 `basis`）——先定 schema 再写代码 |
+| [LEARNING_LOOP.md](LEARNING_LOOP.md) | 学习闭环（P5）设计稿：状态编码/世界模型/技能库/行为克隆 + 数据集最小落地 |
 
 ## 评估\n\n| 文档 | 一句话 |\n| --- | --- |\n| [EVAL.md](EVAL.md) | MC-HLE：专家情境题 + 三档盲评（规范） |\n| [eval/README.md](eval/README.md) | 题集 v0（5 题）+ 专家答案草稿 + 首批评分 |\n\n## 工程文档
 
@@ -36,6 +37,7 @@
 | [DSH/合成链_261129.md](DSH/合成链_261129.md) | 只有一个原木时做不出工作台：缺的是合成依赖链 |
 | [DSH/反射动作_261129.md](DSH/反射动作_261129.md) | FLEE/MOVE_AWAY/SURFACE 在服务端没实现 → 濒死时每 500ms 空转 |
 | [DSH/重生_261129.md](DSH/重生_261129.md) | 服务端没有自动重生：hp=0 时决策机还在空转 |
+| [DSH/观测增强_261201.md](DSH/观测增强_261201.md) | trace 统计增强（攻击/卡死/昼夜/JSON）+ trace-dataset + fixture 自测 |
 | [DSH/接话_261130.md](DSH/接话_261130.md) | 听聊天、被点名/问句才回；reply 开关 |
 | [DSH/陪伴第三课_说话_261130.md](DSH/陪伴第三课_说话_261130.md) | 供应商预设+双协议（含 Unsloth /v1/responses）；语音/冷却/去重 |
 | [DSH/骑乘_261130.md](DSH/骑乘_261130.md) | 骑猪/马/船：服务端无输入包，只能直接驱动坐骑 |

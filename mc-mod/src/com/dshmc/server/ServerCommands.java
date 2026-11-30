@@ -295,6 +295,37 @@ public final class ServerCommands {
                             ctx.getSource().sendSuccess(() -> Component.literal("说话：关"), false);
                             return 1;
                         }))
+                        .then(Commands.literal("providers").executes(ctx -> {
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    com.dshmc.bridge.Say.get().providersTable()), false);
+                            return 1;
+                        }))
+                        .then(Commands.literal("provider")
+                                .executes(ctx -> {
+                                    ctx.getSource().sendSuccess(() -> Component.literal(
+                                            com.dshmc.bridge.Say.get().providersTable()), false);
+                                    return 1;
+                                })
+                                .then(Commands.argument("id", StringArgumentType.word())
+                                        .executes(ctx -> {
+                                            String id = StringArgumentType.getString(ctx, "id");
+                                            boolean ok = com.dshmc.bridge.Say.get().setProvider(id);
+                                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                                    ok ? "供应商已切到 " + id + "，模型："
+                                                            + com.dshmc.bridge.Say.get().status()
+                                                            : "没有这个供应商：" + id
+                                                            + "（/dshmc talk providers 看列表）"), false);
+                                            return ok ? 1 : 0;
+                                        })))
+                        .then(Commands.literal("model")
+                                .then(Commands.argument("name", StringArgumentType.greedyString())
+                                        .executes(ctx -> {
+                                            String m = StringArgumentType.getString(ctx, "name");
+                                            boolean ok = com.dshmc.bridge.Say.get().setModel(m);
+                                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                                    ok ? "模型已切到 " + m : "模型名不能为空"), false);
+                                            return ok ? 1 : 0;
+                                        })))
                         .then(Commands.literal("test").executes(ctx -> {
                             FakePlayer p = requirePlayer(ctx.getSource());
                             if (p == null) return 0;

@@ -181,8 +181,15 @@ public final class Say {
         return testCooldown != null ? testCooldown : cfg.cooldownSec();
     }
 
+    /** 开/关说话（写回 llm.json，重启后保持） */
     public void setEnabled(boolean on) {
-        testEnabled = on;
+        synchronized (lock) {
+            testEnabled = null;
+            cfg = new Config(on, cfg.provider(), cfg.model(), cfg.apiKey(), cfg.protocol(),
+                    cfg.baseUrl(), cfg.timeoutMs(), cfg.cooldownSec(), cfg.maxChars(),
+                    cfg.maxPerMinute(), cfg.extraHeaders());
+        }
+        persist();
     }
 
     /* ------------------------------------------------------------ 触发 --- */
@@ -311,6 +318,98 @@ public final class Say {
         } catch (Throwable ignored) {
         }
         return sb.toString();
+    }
+
+    /** 供应商表格（玩家在游戏里自己挑） */
+    public String providersTable() {
+        maybeReload();
+        StringBuilder sb = new StringBuilder();
+        sb.append("§eLLM 供应商§7（当前：").append(cfg.provider())
+                .append(" · ").append(style().id()).append("）\n");
+        for (String id : LLMProviders.ids()) {
+            LLMProviders.Preset p = LLMProviders.get(id);
+            sb.append("§a").append(id).append("§7 · ").append(p.defaultStyle().id())
+                    .append(" · ");
+            if (p.models().isEmpty()) {
+                sb.append("（自定义 baseUrl）");
+            } else {
+                int n = Math.min(3, p.models().size());
+                sb.append(String.join(" / ", p.models().subList(0, n)));
+                if (p.models().size() > n) sb.append(" …");
+            }
+            if (!p.extraHeaders().isEmpty()) sb.append(" · headers");
+            if (id.equalsIgnoreCase(cfg.provider())) sb.append(" §e←当前");
+            sb.append("\n");
+        }
+        sb.append("§7/dshmc talk provider <id> 选供应商；/dshmc talk model <名字> 选模型；"
+                + "改完写回 llm.json");
+        return sb.toString();
+    }
+
+    /** 选供应商（写回 llm.json；模型自动换成该预设的默认第一个） */
+    public boolean setProvider(String id) {
+        if (id == null || id.isBlank()) return false;
+        String want = id.trim().toLowerCase();
+        boolean found = false;
+        for (String x : LLMProviders.ids()) {
+            if (x.equals(want)) {
+                found = true;
+                break;
+            }
+        }
+        if (!found) return false;
+        synchronized (lock) {
+            LLMProviders.Preset p = LLMProviders.get(want);
+            String model = cfg.model();
+            if (!p.models().isEmpty() && !p.models().contains(model)) {
+                model = p.models().get(0);
+            }
+            cfg = new Config(cfg.enabled(), p.id(), model, cfg.apiKey(), cfg.protocol(),
+                    cfg.baseUrl(), cfg.timeoutMs(), cfg.cooldownSec(), cfg.maxChars(),
+                    cfg.maxPerMinute(), cfg.extraHeaders());
+        }
+        persist();
+        return true;
+    }
+
+    /** 选模型（写回 llm.json） */
+    public boolean setModel(String model) {
+        if (model == null || model.isBlank()) return false;
+        synchronized (lock) {
+            cfg = new Config(cfg.enabled(), cfg.provider(), model.trim(), cfg.apiKey(),
+                    cfg.protocol(), cfg.baseUrl(), cfg.timeoutMs(), cfg.cooldownSec(),
+                    cfg.maxChars(), cfg.maxPerMinute(), cfg.extraHeaders());
+        }
+        persist();
+        return true;
+    }
+
+    /** 写回 llm.json（保留 key；只给玩家在游戏里选供应商/模型用） */
+    private void persist() {
+        try {
+            Path f = file();
+            Files.createDirectories(f.getParent());
+            JsonObject o = new JsonObject();
+            o.addProperty("enabled", cfg.enabled());
+            o.addProperty("provider", cfg.provider());
+            o.addProperty("model", cfg.model());
+            o.addProperty("apiKey", cfg.apiKey());
+            o.addProperty("protocol", cfg.protocol());
+            o.addProperty("baseUrl", cfg.baseUrl());
+            o.addProperty("timeoutMs", cfg.timeoutMs());
+            o.addProperty("cooldownSec", cfg.cooldownSec());
+            o.addProperty("maxChars", cfg.maxChars());
+            o.addProperty("maxPerMinute", cfg.maxPerMinute());
+            JsonObject h = new JsonObject();
+            for (var e : cfg.extraHeaders().entrySet()) h.addProperty(e.getKey(), e.getValue());
+            o.add("extraHeaders", h);
+            String json = new com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(o);
+            Files.writeString(f, json, StandardCharsets.UTF_8);
+            cfgMtime = Files.getLastModifiedTime(f).toMillis();
+            cfgPath = f;
+        } catch (Throwable t) {
+            Log.warn("[SAY] 写 llm.json 失败：" + t);
+        }
     }
 
     /* ------------------------------------------------------------ 测试 --- */

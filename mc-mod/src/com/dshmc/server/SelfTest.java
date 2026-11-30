@@ -243,6 +243,11 @@ public final class SelfTest {
         Pickup.get().reset();
         com.dshmc.brain.Smelt.get().reset();
         BrainRunner.setPaused(true);
+        // 每个场景从空背包开始：场景会自己给需要的东西，避免"前面攒满背包"导致拾取/给物品失败
+        try {
+            p.getInventory().clearContent();
+        } catch (Throwable ignored) {
+        }
         Log.info("[SELFTEST] ▶ " + name);
         switch (name) {
             case "pickup" -> {
@@ -586,17 +591,11 @@ public final class SelfTest {
                         }
                     }
                 }
-                int s1 = p.getInventory().getFreeSlot();
-                if (s1 < 0) {
-                    report(name, false, "reason=no-inventory-slot");
-                    current = null;
-                    return;
-                }
-                p.getInventory().setItem(s1, new ItemStack(Items.OAK_PLANKS, 64));
-                int s2 = p.getInventory().getFreeSlot();
-                if (s2 >= 0) p.getInventory().setItem(s2, new ItemStack(Items.OAK_PLANKS, 64));
-                int s3 = p.getInventory().getFreeSlot();
-                if (s3 >= 0) p.getInventory().setItem(s3, new ItemStack(Items.OAK_DOOR, 3));
+                // 🔴 不能只找空位：前面的场景会把背包塞满（矿/船/鞍/面包…），
+                //    以前会出现"只给到木板没有门"→ HouseBuilder start 失败。
+                p.getInventory().setItem(0, new ItemStack(Items.OAK_PLANKS, 64));
+                p.getInventory().setItem(1, new ItemStack(Items.OAK_PLANKS, 64));
+                p.getInventory().setItem(2, new ItemStack(Items.OAK_DOOR, 3));
                 houseStarted = HouseBuilder.get().start(p);
                 Log.info("[SELFTEST] house：start=" + houseStarted + " "
                         + HouseBuilder.get().status());
@@ -774,6 +773,17 @@ public final class SelfTest {
                     report(name, false, "reason=start-failed " + Farmer.get().status());
                     current = null;
                 }
+            }
+            case "talk-reply" -> {
+                // 接话：被点名/问句才回，普通聊天只记不说；开关关闭时一律不回
+                var s = com.dshmc.bridge.Say.get();
+                s.resetForTest();
+                s.setTestEnabled(true);
+                s.setTestCooldown(0);
+                s.setTestStyle(com.dshmc.brain.LLMProtocol.Style.COMPLETIONS);
+                s.setTestTransport(b -> "{\"choices\":[{\"message\":{\"content\":\"在呢\"}}]}");
+                s.setTestReplyChat(true);
+                Log.info("[SELFTEST] talk-reply：准备完毕");
             }
             case "talk" -> {
                 // 陪伴第三课：双协议解析 + 冷却/去重（注入 transport，不联网、不改世界）
@@ -1483,6 +1493,24 @@ public final class SelfTest {
                         + " harvest=" + Farmer.get().statsHarvest()
                         + " wheat=" + farmWheatBefore + "->" + wheatAfter);
                 cleanupFarm(p);
+                current = null;
+            }
+            case "talk-reply" -> {
+                if (now - phaseAt < 400) return;
+                var s = com.dshmc.bridge.Say.get();
+                String a = s.tryReplyForTest(p, "SelftestPlayer", "Sakura，在吗？");
+                String b = s.tryReplyForTest(p, "SelftestPlayer", "今天天气不错");
+                s.resetForTest();
+                s.setTestEnabled(true);
+                s.setTestCooldown(0);
+                s.setTestStyle(com.dshmc.brain.LLMProtocol.Style.COMPLETIONS);
+                s.setTestTransport(b2 -> "{\"choices\":[{\"message\":{\"content\":\"在呢\"}}]}");
+                s.setTestReplyChat(false);
+                String c = s.tryReplyForTest(p, "SelftestPlayer", "Sakura？");
+                boolean ok = a != null && "在呢".equals(a) && b == null && c == null;
+                report(name, ok, "reply=" + a + " chatterIgnored=" + b2i(b == null)
+                        + " offIgnored=" + b2i(c == null));
+                s.resetForTest();
                 current = null;
             }
             case "talk" -> {

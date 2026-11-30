@@ -64,6 +64,10 @@ public final class Say {
     private String lastLine = null;
     private String lastError = null;
     private final Deque<String> recentLines = new ArrayDeque<>();
+    /** 最近听到的聊天：from|text|t */
+    private final Deque<String[]> heard = new ArrayDeque<>();
+    /** 是否回应"被点名/问句"（llm.json 的 replyToChat，默认开） */
+    private volatile boolean replyChat = true;
     private final Deque<Long> sentTimes = new ArrayDeque<>();
     private ExecutorService io = null;
 
@@ -103,6 +107,7 @@ public final class Say {
                         headers.put(e.getKey(), e.getValue().getAsString());
                     }
                 }
+                replyChat = bool(o, "replyToChat", true);
                 cfg = new Config(
                         bool(o, "enabled", false),
                         str(o, "provider", "deepseek"),
@@ -309,6 +314,11 @@ public final class Say {
         }
         if (d != null) {
             sb.append("你正打算：").append(d.rule()).append("。");
+        }
+        try {
+            var h = com.dshmc.bridge.Say.get().recentHeard(3);
+            if (!h.isEmpty()) sb.append("最近听到：").append(String.join(" / ", h)).append("。");
+        } catch (Throwable ignored) {
         }
         try {
             var share = Memory.get().lastShared(playerName);
@@ -523,6 +533,7 @@ public final class Say {
             o.addProperty("cooldownSec", cfg.cooldownSec());
             o.addProperty("maxChars", cfg.maxChars());
             o.addProperty("maxPerMinute", cfg.maxPerMinute());
+            o.addProperty("replyToChat", replyChat);
             JsonObject h = new JsonObject();
             for (var e : cfg.extraHeaders().entrySet()) h.addProperty(e.getKey(), e.getValue());
             o.add("extraHeaders", h);
@@ -533,6 +544,68 @@ public final class Say {
         } catch (Throwable t) {
             Log.warn("[SAY] 写 llm.json 失败：" + t);
         }
+    }
+
+    /* ------------------------------------------------------------ 听聊天 --- */
+
+    /** 服务端收到一条聊天（ServerEvents.onChat 调用） */
+    public void onChat(ServerPlayer sender, String from, String text) {
+        if (sender == null || from == null || text == null) return;
+        // 自己说的话不当成"听到的聊天"
+        try {
+            ServerPlayer self = com.dshmc.server.FakePlayer.current();
+            if (self != null && self.getUUID().equals(sender.getUUID())) return;
+        } catch (Throwable ignored) {
+        }
+        noteHeard(from, text);
+        if (!replyChat || !enabled()) return;
+        if (!isAddressedToHer(text)) return;
+        ServerPlayer target = findPlayerByName(sender, from);
+        if (target == null) return;
+        maybeSpeak(target, from, "他刚说：" + text + "。" + contextOf(target, from, null));
+    }
+
+    /** 只记，不说（任何聊天都进上下文） */
+    public void noteHeard(String from, String text) {
+        if (text == null) return;
+        synchronized (lock) {
+            heard.addLast(new String[]{from == null ? "?" : from, text.trim(),
+                    String.valueOf(System.currentTimeMillis())});
+            while (heard.size() > 10) heard.pollFirst();
+        }
+    }
+
+    public boolean isReplyChat() {
+        return replyChat;
+    }
+
+    public void setReplyChat(boolean on) {
+        replyChat = on;
+        try {
+            persist();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 被点名、或者在问她（问号/吗/在吗） */
+    private static boolean isAddressedToHer(String text) {
+        if (text == null) return false;
+        String t = text.trim();
+        if (t.isEmpty()) return false;
+        if (t.contains("Sakura") || t.contains("sakura") || t.contains("樱")) return true;
+        return t.endsWith("?") || t.endsWith("？") || t.contains("吗")
+                || t.contains("在不在") || t.contains("在吗");
+    }
+
+    private static ServerPlayer findPlayerByName(ServerPlayer near, String name) {
+        try {
+            var server = ServerEvents.server();
+            if (server == null) return null;
+            ServerPlayer p = server.getPlayerList().getPlayerByName(name);
+            if (p != null) return p;
+        } catch (Throwable ignored) {
+        }
+        return near;
     }
 
     /* ------------------------------------------------------------ 测试 --- */
@@ -565,6 +638,20 @@ public final class Say {
 
     public void setTestEnabled(boolean on) {
         testEnabled = on;
+    }
+
+    private Boolean testReplyChat = null;
+
+    public void setTestReplyChat(boolean on) {
+        testReplyChat = on;
+    }
+
+    /** 自检用：模拟收到一条聊天；被点名才回（同步、走 testTransport） */
+    public String tryReplyForTest(ServerPlayer p, String from, String text) {
+        noteHeard(from, text);
+        boolean on = testReplyChat != null ? testReplyChat : replyChat;
+        if (!on || !isAddressedToHer(text)) return null;
+        return trySpeakForTest(p, from, "他刚说：" + text + "。");
     }
 
     public void setTestStyle(LLMProtocol.Style style) {
@@ -608,6 +695,20 @@ public final class Say {
         }
     }
 
+    /** 最近听到的聊天（带说话人），最多 n 条 */
+    public java.util.List<String> recentHeard(int n) {
+        synchronized (lock) {
+            java.util.List<String> out = new java.util.ArrayList<>();
+            var it = heard.descendingIterator();
+            while (it.hasNext() && out.size() < n) {
+                String[] h = it.next();
+                out.add(h[0] + "：" + h[1]);
+            }
+            java.util.Collections.reverse(out);
+            return out;
+        }
+    }
+
     public void resetForTest() {
         synchronized (lock) {
             testEnabled = null;
@@ -619,6 +720,8 @@ public final class Say {
             lastError = null;
             recentLines.clear();
             sentTimes.clear();
+            heard.clear();
+            testReplyChat = null;
         }
     }
 

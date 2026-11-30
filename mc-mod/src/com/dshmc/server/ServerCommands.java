@@ -324,6 +324,25 @@ public final class ServerCommands {
                             ctx.getSource().sendSuccess(() -> Component.literal("说话：关"), false);
                             return 1;
                         }))
+                        .then(Commands.literal("reply")
+                                .executes(ctx -> {
+                                    ctx.getSource().sendSuccess(() -> Component.literal(
+                                            "接话：" + (com.dshmc.bridge.Say.get().isReplyChat()
+                                                    ? "开（被点名/问句才回）" : "关")), false);
+                                    return 1;
+                                })
+                                .then(Commands.literal("on").executes(ctx -> {
+                                    com.dshmc.bridge.Say.get().setReplyChat(true);
+                                    ctx.getSource().sendSuccess(() -> Component.literal(
+                                            "接话：开"), false);
+                                    return 1;
+                                }))
+                                .then(Commands.literal("off").executes(ctx -> {
+                                    com.dshmc.bridge.Say.get().setReplyChat(false);
+                                    ctx.getSource().sendSuccess(() -> Component.literal(
+                                            "接话：关"), false);
+                                    return 1;
+                                })))
                         .then(Commands.literal("providers").executes(ctx -> {
                             final CommandSourceStack src = ctx.getSource();
                             src.sendSuccess(() -> Component.literal(

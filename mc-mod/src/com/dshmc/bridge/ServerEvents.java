@@ -227,6 +227,11 @@ public final class ServerEvents {
             o.addProperty("from", from);
             o.addProperty("text", raw);
         });
+        try {
+            Say.get().onChat(e.getPlayer(), from, raw);
+        } catch (Throwable t) {
+            Log.warn("[SAY] 处理聊天失败：" + t);
+        }
 
         // 🔴 游戏内下任务：以 "!" 开头的聊天会被当成给机器人的指令。
         //    单人世界/内置服务器里，服务端和客户端同一个 JVM，所以这里塞进队列，

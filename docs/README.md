@@ -21,6 +21,7 @@
 | [TESTING.md](TESTING.md) | 验证矩阵：每个判据由哪条命令证明，失败看哪个日志 |
 | [TESTSERVER.md](TESTSERVER.md) | headless NeoForge 测试服 / MCS 替换：安装源、端口、属性、重置 |
 | [PROTOCOL.md](PROTOCOL.md) | 契约：服务端 HTTP 桥、`SELFTEST` marker、配置键、system property |
+| [NEXT_STEPS.md](NEXT_STEPS.md) | 下一步技术细节（2026-11-30）：爬坑 / 农场循环 / 下矿 / 说话进阶 / 学习闭环 / 观测 |
 
 ## 每轮记录（DSH/）
 

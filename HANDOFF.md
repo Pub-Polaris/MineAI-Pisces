@@ -197,3 +197,9 @@ furnace status|put|take|smelt [item] [n] | status | trace on|off|status
 | `-Ddshmc.skinFrom=<账号>` | 皮肤从哪个账号借 |
 | `-Ddshmc.selftest=pickup,walk` | 服务端起来 3 秒后自动跑自检 |
 | `-Ddshmc.keepRunning=true` | 单人世界失焦不暂停（仅客户端） |
+
+---
+
+## 下一步
+
+见 docs/NEXT_STEPS.md（2026-11-30）：P1 爬坑、P2 农场循环、P3 下矿、P4 说话进阶、P5 学习闭环、P6 观测。

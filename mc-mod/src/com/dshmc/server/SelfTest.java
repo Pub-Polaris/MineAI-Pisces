@@ -932,6 +932,8 @@ public final class SelfTest {
                 mineDownAt = System.currentTimeMillis();
             }
             case "explore-unknown" -> {
+                // 清掉上次运行留下的 explored.json 记录，否则新世界坐标都"去过"
+                com.dshmc.brain.Exploration.get().resetForTest();
                 // 探索记忆驱动：朝最近未访问区块走一段，并记一个“探索”路标
                 exploreStartPos = p.blockPosition();
                 exploreStartWaypoints = com.dshmc.brain.Exploration.get()

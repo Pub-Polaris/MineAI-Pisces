@@ -143,6 +143,14 @@ public final class Exploration {
      * 文件不存在（或不是普通文件）→ 空状态；坏 JSON → 空状态并把坏文件改名 .bad-&lt;millis&gt;。
      * 不抛异常。
      */
+    /** 清空探索记录（自检用：e2e --fresh 重建世界，但 explored.json 还在 gameDir 里）。 */
+    public void resetForTest() {
+        synchronized (LOCK) {
+            chunks.clear();
+            waypoints.clear();
+        }
+    }
+
     public static Exploration load(Path file) {
         if (file == null || !Files.isRegularFile(file)) {
             resetEmpty();

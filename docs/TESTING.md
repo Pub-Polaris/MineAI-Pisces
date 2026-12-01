@@ -30,12 +30,12 @@
 | `node tools/test-trace-train.mjs` | trace-train 合成语料（36 项） | 时间切分/model>baseline 断言 |
 | `node tools/test-eval-run.mjs` | eval-run fixture（78 项） | `eval-run: 78 passed` |
 
-## 2. 自检场景（38 个）
+## 2. 自检场景（39 个）
 
 ```bash
 node tools/e2e.mjs --quick --fresh   # 建议：干净测试世界（--fresh 删 testworld 重建）                                  # L1：8 个安全场景，默认 testserver
 node tools/e2e.mjs --quick --fresh   # 建议：干净测试世界（--fresh 删 testworld 重建） --no-restart --yes --dir P:\MCS   # L1：不重启，直接对运行中的服发
-node tools/e2e.mjs                                          # L2：全量 38 个（testserver）
+node tools/e2e.mjs                                          # L2：全量 39 个（testserver）
 node tools/e2e.mjs --scenario pickup,walk                   # 只跑指定场景
 ```
 
@@ -69,6 +69,7 @@ node tools/e2e.mjs --scenario pickup,walk                   # 只跑指定场景
 | `mine` | 3×3 石台+走道+3 铁矿，给石镐/煤/木棍 → 挖完回起点 | `mined≥2`、`raw_iron` 增加≥2、回到起点 ≤10 格 |
 | `farm-loop` | 3×3 田一轮（含补种）+ 田地记忆 | 耕地还在、补种后地上有作物、收割≥1、`field=1` |
 | `pit-escape` | 2 格深坑 + 16 圆石 → 她自己垫出来 | `escaped=1`（feet 回到地面）；跑完填回地面 |
+| `explore-unknown` | 平地起点调 `exploreUnknown`，朝最近未访问区块走 | 30s 内位移 ≥8 且新增 ≥1 条路标 |
 | `daily-plan` | 固定 dayTime 断言 Schedule（纯函数，不碰世界） | 时段/目标槽/权重/户外安全全对 |
 | `bridge-ahead` | 4 格宽 4 格深缺口 + 16 圆石 → 逐格站到缺口边沿调 `bridgeAhead` | placed=4、桥面 4 格都是实心方块 |
 | `stair-mine` | 平地逐格站到台阶边沿调 `digStairBlock`×4 | steps=4、dug=4、hp 不掉 |

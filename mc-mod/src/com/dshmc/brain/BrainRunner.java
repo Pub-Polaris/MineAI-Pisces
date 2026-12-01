@@ -1,5 +1,6 @@
 package com.dshmc.brain;
 
+import com.dshmc.bridge.AStar;
 import com.dshmc.bridge.DshMcMod;
 import com.dshmc.bridge.Log;
 import com.dshmc.bridge.Trace;
@@ -121,9 +122,53 @@ public final class BrainRunner {
      *    所以：选定一个目标 → 一直走到到/超时 → 才换下一个。
      */
     private static BlockPos wanderGoal = null;
+    private static BlockPos exploreTarget = null;
     private static long wanderUntil = 0;
     private static int wanderFail = 0;
     private static long wanderPauseUntil = 0;
+
+    /* ---------------------------------------------------- 探索未知 --- */
+
+    /**
+     * 朝"没去过的区块"走一段（用 Exploration 的已访问集合选方向）。
+     * 不是新目标类型，只是给闲逛/探索提供方向；给 /dshmc explore 和自检复用。
+     *
+     * @return 是否成功开始一段路
+     */
+    public static boolean exploreUnknown(ServerPlayer p) {
+        if (p == null || ServerActions.isWalking()) return false;
+        ServerLevel level = (ServerLevel) p.level();
+        AStar.Voxels vox = (x, y, z) -> ServerActions.idAt(level, new BlockPos(x, y, z));
+        Exploration ex = Exploration.get();
+        BlockPos base = p.blockPosition();
+        BlockPos best = null;
+        double bestScore = -1;
+        for (int deg = 0; deg < 360; deg += 30) {
+            double rad = Math.toRadians(deg);
+            int dist = 24 + (Math.abs(deg * 7) % 3) * 8;   // 24/32/40
+            int x = base.getX() + (int) Math.round(Math.cos(rad) * dist);
+            int z = base.getZ() + (int) Math.round(Math.sin(rad) * dist);
+            if (ex.isVisited(x >> 4, z >> 4)) continue;
+            BlockPos feet = AStar.findFeet(vox, x, z, base.getY());
+            if (feet == null || Math.abs(feet.getY() - base.getY()) > 3) continue;
+            if (feet.distSqr(base) < 100) continue;
+            // 倾向更近的未探索区块（近的成功率高、也像"顺路看看"）
+            double score = 1000.0 / Math.max(1.0, Math.sqrt(feet.distSqr(base)));
+            if (score > bestScore) {
+                bestScore = score;
+                best = feet;
+            }
+        }
+        if (best == null) return false;
+        boolean ok = ServerActions.walkTo(p, best.getX(), best.getY(), best.getZ(), 192, 40);
+        if (ok) {
+            exploreTarget = best;
+            Exploration.get().noteWaypoint(best.getX(), best.getZ(), "探索");
+            Log.info("[EXPLORE] 去未探索区块 " + best.toShortString()
+                    + "（已访问区块 " + ex.visitedCount() + "）");
+        }
+        return ok;
+    }
 
     /* ---------------------------------------------------- 卡住自救 --- */
 
@@ -563,6 +608,7 @@ public final class BrainRunner {
                 // 每段 15~35 格：走得到、又看得出"去了个地方"
                 int dist = 15 + RNG.nextInt(21);
                 BlockPos target = null;
+                BlockPos fallback = null;
                 for (int attempt = 0; attempt < 3 && target == null; attempt++) {
                     int dx = (int) Math.round(Math.cos(ang) * dist);
                     int dz = (int) Math.round(Math.sin(ang) * dist);
@@ -573,11 +619,17 @@ public final class BrainRunner {
                             rough.getX(), rough.getZ(), p.blockPosition().getY());
                     if (feet != null && Math.abs(feet.getY() - p.blockPosition().getY()) <= 2
                             && feet.distSqr(p.blockPosition()) > 25) {
-                        target = feet;
+                        // 优先挑没去过的区块：探索记忆真的影响脚步（否则 visited 只是记录）
+                        if (Exploration.get().isVisited(feet.getX() >> 4, feet.getZ() >> 4)) {
+                            if (fallback == null) fallback = feet;
+                        } else {
+                            target = feet;
+                        }
                     } else {
                         ang += (RNG.nextDouble() - 0.5) * 1.2;
                     }
                 }
+                if (target == null) target = fallback;
                 if (target == null) {
                     wanderFail++;
                     if (wanderFail >= 3) {

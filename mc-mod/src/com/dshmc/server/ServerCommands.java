@@ -107,7 +107,15 @@ public final class ServerCommands {
                                             false);
                                     return ok ? 1 : 0;
                                 })))
-                .then(Commands.literal("plan").executes(ctx -> {
+                .then(Commands.literal("explore").executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            boolean ok = com.dshmc.brain.BrainRunner.exploreUnknown(p);
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    ok ? "去没探索过的区块走走" : "附近没有合适的未探索方向"), false);
+                            return ok ? 1 : 0;
+                        }))
+                        .then(Commands.literal("plan").executes(ctx -> {
                             FakePlayer p = requirePlayer(ctx.getSource());
                             if (p == null) return 0;
                             long tod = p.level().getDayTime() % 24000L;
@@ -538,7 +546,15 @@ public final class ServerCommands {
                                             false);
                                     return ok ? 1 : 0;
                                 })))
-                .then(Commands.literal("plan").executes(ctx -> {
+                .then(Commands.literal("explore").executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            boolean ok = com.dshmc.brain.BrainRunner.exploreUnknown(p);
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    ok ? "去没探索过的区块走走" : "附近没有合适的未探索方向"), false);
+                            return ok ? 1 : 0;
+                        }))
+                        .then(Commands.literal("plan").executes(ctx -> {
                             FakePlayer p = requirePlayer(ctx.getSource());
                             if (p == null) return 0;
                             long tod = p.level().getDayTime() % 24000L;

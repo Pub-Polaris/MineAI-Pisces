@@ -95,6 +95,11 @@ public final class SelfTest {
     /** house 场景：是否成功开工 / 工地区域角 */
     private static boolean houseStarted = false;
     private static BlockPos houseCorner = null;
+    /** explore-unknown 场景 */
+    private static BlockPos exploreStartPos = null;
+    private static int exploreStartWaypoints = 0;
+    private static long exploreAt = 0;
+
     /** daily-plan 场景（纯函数，不改世界） */
 
     /** bridge-ahead 场景 */
@@ -661,6 +666,20 @@ public final class SelfTest {
                 if (!started) {
                     report(name, false, "reason=start-failed");
                     cleanupPit(p);
+                    current = null;
+                }
+            }
+            case "explore-unknown" -> {
+                // 探索记忆驱动：朝最近未访问区块走一段，并记一个“探索”路标
+                exploreStartPos = p.blockPosition();
+                exploreStartWaypoints = com.dshmc.brain.Exploration.get()
+                        .recentWaypoints(16).size();
+                boolean started = com.dshmc.brain.BrainRunner.exploreUnknown(p);
+                exploreAt = System.currentTimeMillis();
+                Log.info("[SELFTEST] explore-unknown：started=" + started
+                        + " from=" + exploreStartPos.toShortString());
+                if (!started) {
+                    report(name, false, "reason=no-unvisited-direction");
                     current = null;
                 }
             }
@@ -1549,6 +1568,29 @@ public final class SelfTest {
                 if (now - pitStartAt > 15000) {
                     report(name, false, "reason=timeout y=" + p.blockPosition().getY());
                     cleanupPit(p);
+                    current = null;
+                }
+            }
+            case "explore-unknown" -> {
+                if (now - exploreAt > 30000) {
+                    int wp = com.dshmc.brain.Exploration.get().recentWaypoints(16).size();
+                    report(name, false, "timeout moved="
+                            + String.format("%.1f", Math.hypot(
+                                    p.getX() - (exploreStartPos.getX() + 0.5),
+                                    p.getZ() - (exploreStartPos.getZ() + 0.5)))
+                            + " waypoints=" + (wp - exploreStartWaypoints));
+                    ServerActions.stop(p);
+                    current = null;
+                    return;
+                }
+                double moved = Math.hypot(p.getX() - (exploreStartPos.getX() + 0.5),
+                        p.getZ() - (exploreStartPos.getZ() + 0.5));
+                if (moved >= 8) {
+                    int wp = com.dshmc.brain.Exploration.get().recentWaypoints(16).size();
+                    boolean ok = wp > exploreStartWaypoints;
+                    report(name, ok, "moved=" + String.format("%.1f", moved)
+                            + " waypoints=" + (wp - exploreStartWaypoints));
+                    ServerActions.stop(p);
                     current = null;
                 }
             }

@@ -56,6 +56,8 @@ public final class BrainRunner {
     private static long lastProductiveAt = System.currentTimeMillis();
     /** 上次自动重生的时间（节流） */
     private static long lastRespawnAt = 0;
+    /** 重生后的短暂无敌窗口：防止"复活即被怪围死"的死亡循环 */
+    private static long respawnInvulnUntil = 0;
     /** 人工指令之后让路到什么时候 */
     private static volatile long manualUntil = 0;
     private static String currentGoal = null;
@@ -249,6 +251,12 @@ public final class BrainRunner {
             //    旧版自动重生写在**客户端**执行器里，专用服上没有客户端 →
             //    她死亡后永久停在 hp=0，而决策机还在跑（critical_hp 每 500ms 触发一次）。
             //    实测 MCS 上 27 分钟里 185 次 FLEE、人没动。重生不属于"人工优先"，放在最前。
+            // 重生无敌到期：恢复可受伤
+            if (respawnInvulnUntil > 0 && now >= respawnInvulnUntil) {
+                respawnInvulnUntil = 0;
+                p.setInvulnerable(false);
+            }
+
             if (p.isDeadOrDying()) {
                 if (cfg.behavior.autoRespawn && now - lastRespawnAt > 3000) {
                     lastRespawnAt = now;
@@ -268,6 +276,18 @@ public final class BrainRunner {
                         p.setDeltaMovement(0, 0, 0);
                         ServerActions.stop(p);
                         Pickup.get().reset();
+                        // 🔴 死亡循环（23:47 MCS 实测：20 分钟 12 次）：
+                        //    重生点正好是怪群，复活 → 立刻被打 → 再死。给 4s 无敌 + 立刻逃离威胁。
+                        p.setInvulnerable(true);
+                        respawnInvulnUntil = now + 4000;
+                        net.minecraft.world.entity.Entity threat = nearest(p,
+                                (net.minecraft.server.level.ServerLevel) p.level(),
+                                net.minecraft.world.entity.monster.Monster.class, 24);
+                        if (threat != null) {
+                            boolean fled = ServerActions.fleeFrom(p, threat);
+                            Log.info("[RESPAWN] 重生点有怪（" + threat.getType().getDescriptionId()
+                                    + "），先撤 fled=" + fled);
+                        }
                         Log.info("[RESPAWN] 角色死亡 → 原地复活 hp=" + p.getHealth());
                         JsonObject ev = new JsonObject();
                         ev.addProperty("hp", p.getHealth());

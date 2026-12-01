@@ -107,8 +107,8 @@ public final class Decide {
                 // 反射层没接过（说明不是濒死），所以这是"还能处理"的生存问题。
                 // 分情况，不要一律求援 —— 求援一次就是一次 LLM 调用。
                 // 🔴 2026-12-01 审计：45 次死亡里不少是"半血还硬打"。血 <=12 且怪在 10 格内先撤。
-                if (w.hostileDist() < 10 && w.hp() <= 12) return Action.flee("low_hp");
-                if (w.hostileDist() < 6 && w.hp() > 12) return Action.attack();
+                if (w.hostileDist() < 10 && w.hp() <= 16) return Action.flee("low_hp");
+                if (w.hostileDist() < 6 && w.hp() > 16) return Action.attack();
                 if (w.food() <= 10 && w.foodItems() > 0) return Action.eat();
                 if (w.food() <= 10) return Action.escalate("no_food");
                 // 🔴 以前这里无条件 return ATTACK：怪在 9.8 格（近战够不着）时也选打，

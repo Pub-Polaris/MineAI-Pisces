@@ -34,12 +34,12 @@
 | `node tools/test-longrun-report.mjs` | longrun-report fixture（10 项） | `longrun-report: 10 passed` |
 | `node tools/test-audit-diff.mjs` | audit-diff fixture（9 项） | `audit-diff: 9 passed` |
 
-## 2. 自检场景（68 个）
+## 2. 自检场景（69 个）
 
 ```bash
 node tools/e2e.mjs --quick --fresh   # 建议：干净测试世界（--fresh 删 testworld 重建）                                  # L1：8 个安全场景，默认 testserver
 node tools/e2e.mjs --quick --fresh   # 建议：干净测试世界（--fresh 删 testworld 重建） --no-restart --yes --dir P:\MCS   # L1：不重启，直接对运行中的服发
-node tools/e2e.mjs                                          # L2：默认 62 个（跳过 smelt/mine/stair-mine/mine-down/farm/farm-loop）—— 实测约 195s；--slow 跑全部 68 个。
+node tools/e2e.mjs                                          # L2：默认 63 个（跳过 smelt/mine/stair-mine/mine-down/farm/farm-loop）—— 实测约 200s；--slow 跑全部 69 个。
 # 已部署好的服务器上迭代单场景：--fast --scenario <名>（不构建/不重启，约 2s/场景）
 node tools/e2e.mjs --fast --scenario pickup
 node tools/e2e.mjs --scenario pickup,walk                   # 只跑指定场景
@@ -92,6 +92,7 @@ node tools/e2e.mjs --scenario pickup,walk                   # 只跑指定场景
 | `combat-kite` | 纯判据：进度 0.3/距离 2 格/近战怪 | true；冷却满/远/非怪 false |
 | `armor-equip` | 铁四件 + 钻石头盔 | 先穿 4 件、再只换头盔 |
 | `bed-craft` | 3 羊毛 + 3 木板 → `craftWithDeps("bed")` | 产出 ≥1、床数 +1 |
+| `creeper-fuse` | 纯判据：膨胀状态/距离² | 3 格内必撤、>10 格安全、膨胀后 7~10 格仍撤 |
 | `follow-assist` | 纯判据：玩家被怪打/距离/血量 | 该帮=true、太远/没威胁/她太残=false |
 | `mood-state` | 受伤×2 / 玩家靠近×6 / 死亡 / 衰减 | 害怕→开心→害怕→平静 |
 | `cook-meat` | 熔炉 + 生牛肉 + 煤 → Smelt | 熟牛肉 +2 |

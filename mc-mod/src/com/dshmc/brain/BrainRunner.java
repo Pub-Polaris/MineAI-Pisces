@@ -697,11 +697,14 @@ public final class BrainRunner {
                 Entity t = nearest(p, level, Monster.class, 6);
                 if (t == null) t = nearest(p, level, net.minecraft.world.entity.Mob.class, 6);
                 if (t == null) return fail("no-target");
-                // 🔴 苦力怕不能贴脸打：爆炸能直接带走她（审计里的死亡来源之一）。先撤。
-                if (t instanceof net.minecraft.world.entity.monster.Creeper
-                        && t.distanceToSqr(p) < 25) {
-                    boolean fled = ServerActions.fleeFrom(p, t);
-                    return fled ? true : fail("creeper-retreat-failed");
+                // 🔴 苦力怕：源码 SwellGoal 里，膨胀开始后只有 >7 格或断视线才会降温；
+                //    "退 2 格"没有用，必须撤到 10 格（creeperDanger 里留的余量）。
+                if (t instanceof net.minecraft.world.entity.monster.Creeper creeper) {
+                    if (com.dshmc.server.Combat.creeperDanger(
+                            creeper.getSwellDir(), creeper.distanceToSqr(p))) {
+                        boolean fled = ServerActions.fleeFrom(p, creeper);
+                        return fled ? true : fail("creeper-retreat-failed");
+                    }
                 }
                 // 🔴 以前隔着墙/在 5 格外也"空挥"：attack() 返回 true，语料里 survive 刷了 6 万次。
                 //    先看视线与距离：够不着就走近，没视线就换目标。

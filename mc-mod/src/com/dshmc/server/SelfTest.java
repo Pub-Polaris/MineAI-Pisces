@@ -873,6 +873,17 @@ public final class SelfTest {
                         "dayNo=" + b2i(dayNo) + " nightYes=" + b2i(nightYes));
                 current = null;
             }
+            case "creeper-fuse" -> {
+                // 苦力怕：3 格内必撤；膨胀后 7~10 格仍撤；>10 格且没膨胀才可打
+                boolean near = com.dshmc.server.Combat.creeperDanger(0, 25);
+                boolean safeFar = !com.dshmc.server.Combat.creeperDanger(0, 100);
+                boolean primedMid = com.dshmc.server.Combat.creeperDanger(1, 81);
+                boolean primedFar = !com.dshmc.server.Combat.creeperDanger(1, 121);
+                boolean ok = near && safeFar && primedMid && primedFar;
+                report(name, ok, "near=" + b2i(near) + " farNo=" + b2i(safeFar)
+                        + " primedMid=" + b2i(primedMid) + " primedFarNo=" + b2i(primedFar));
+                current = null;
+            }
             case "follow-assist" -> {
                 // 玩家被怪打 → 帮忙判据；距离远 → 追
                 boolean assist = com.dshmc.brain.Social.shouldAssist(20, 10, 6, 4);

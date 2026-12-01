@@ -19,7 +19,7 @@
 ```
 server/FakePlayer     假玩家（ServerPlayer 子类，自己驱动 tick）
 server/ServerActions  走/爬/挖/放/用/打 + 最后两格精走 + 保命动作
-server/SelfTest       /dshmc selftest 场景（68 个）
+server/SelfTest       /dshmc selftest 场景（69 个）
 brain/BrainRunner     每 500ms 决策；AI 死亡复活；无资源时探索
 brain/{Reflex,Goals,Decide,Plan,Pickup}
 brain/{Motive,MotiveStore}  动机层：anchor/code/obsession（不进效用求和，见 docs/THESIS.md §11）
@@ -46,10 +46,11 @@ bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs
 | `node tools/setup-testserver.mjs [--dir ...]` | 装 headless NeoForge 测试服（幂等） |
 | `node tools/testserver.mjs start\|stop\|status\|console\|reset [--dir ...]` | 启停/RCON（PID 文件，绝不批量杀 javaw） |
 | `node tools/e2e.mjs --quick` | L1 安全回归（8 场景，不改世界；默认 testserver） |
-| `node tools/e2e.mjs` | L2 全量（68 场景，会改世界；testserver）；**默认跳过 smelt/mine/farm 系 6 个慢场景，跑 62 个约 195s**；`--slow` 才含全部 68 个 |
+| `node tools/e2e.mjs` | L2 全量（69 场景，会改世界；testserver）；**默认跳过 smelt/mine/farm 系 6 个慢场景，跑 63 个约 200s**；`--slow` 才含全部 69 个 |
 | `node tools/e2e.mjs --fast --scenario x` | 服务器已在跑时直接复用（不构建/不部署/不重启），单场景约 2s |
 | `node tools/e2e.mjs --quick --no-restart --yes --dir P:\MCS` | 对运行中的真服发安全集（不重启） |
 | `node tools/world-restore.mjs --list / --restore ...` | 世界快照列表/回滚（L2 前自动快照） |
+| `node tools/decompile-mc.mjs [--classes a,b]` | 反编译本地 1.21.1 jar 到 `.data/mc-src/1.21.1`（Vineflower；核对原版行为用） |
 | `node tools/test-mcp.mjs [--url ...]` | MCP 冒烟（initialize/tools/list/status/say） |
 | `node tools/mc-hle-score.mjs --all` | MC-HLE 档位统计（像人率/可行率/0 档） |
 | `node tools/look-stats.mjs` | 统计真人视线采集（`%TEMP%\\dshmc-look.jsonl`） |
@@ -80,7 +81,7 @@ node tests/run-all.mjs         # 插件侧 6 套（LEGACY 代码的测试，仍�
 node tools/check-linkage.mjs   # 联动 8 项（版本/配置键/词汇/动作契约/字段/import/SELFTEST/端口）
 node tools/test-trace-stats.mjs # trace-stats / trace-dataset 的 fixture 自测
 node tools/e2e.mjs --quick --fresh                 # L1 安全集（干净世界；测试世界被场景改脏时用 --fresh）
-node tools/e2e.mjs                                # L2 全量 68 场景（会改世界，只 testserver；默认跳过 6 个慢场景）
+node tools/e2e.mjs                                # L2 全量 69 场景（会改世界，只 testserver；默认跳过 6 个慢场景）
 node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 ```
 
@@ -181,6 +182,9 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
   `reflex=drowning` 卡在 (16,61,-20) 反复溺水（187 次）。`ServerActions.swimUp` 现在
   **先挖头顶 1~4 格的实心（冰/叶子/船底）→ 上浮 → 横向找上方能透气的列**，不再只 `move(0,0.35,0)`。
   自检 `drown-escape`：水下一格 + 头顶冰块，要求真的出来（头格不是水），约 3s PASS。
+- **反编译核对（2026-12-02）**：`tools/decompile-mc.mjs` 用 Vineflower 反编译本地 NeoForge/official jar 到 `.data/mc-src/1.21.1`；
+  已核对：苦力怕 `SwellGoal`（9/49 距离²、30 tick）、`Level.isNight`（skyDarken 缓存）、`Player.attack`（冷却缩放/横扫）、
+  `Inventory`（36+4+1=41 槽）。见 `docs/DSH/MC源码_1.21.1.md`。
 - **战斗节奏（2026-12-02）**：`server/Combat` 按武器表选剑>斧>空手，`ready` 等冷却满（剑 1.6 攻速 ≈0.62s）
   才 `p.attack()`（满伤害+横扫）；冷却没好返回 wait，不再每 500ms 空挥。ATTACK/HUNT 都走 `attackPaced`；自检 `combat-pacing`。
 - **战斗走位（2026-12-02）**：冷却没好且近战怪贴脸（≤2.6 格）→ `Combat.shouldKite` + `retreatStep` 后撤 2 格等冷却；
@@ -219,8 +223,10 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 - **重生点被怪围（2026-12-02 02:07 实测）**：zombie 围着出生点，4s 无敌+flee 失败 → 连续死 3 次。
   现在：无敌 8s；flee 失败时 `ServerActions.findSafeSpot`（8~40 格环形找能站、10 格无怪的点）
   传送到安全点，并把家挪过去；自检 `respawn-safe`。
-- **夜间判定别用 Feature.isNight**（2026-12-02）：测试服 flat 世界 `level.isNight()` 在 dayTime=18000 时仍返回 false，
-  导致维护决策（避难/点灯/盖屋）永远不触发。修法：维护决策统一用 `isNightNow(p)`（`ServerLevel.getDayTime()%24000` 判 13000~23000）。
+- **夜间判定别用 Feature.isNight**（2026-12-02，已按反编译源码核对）：`Level.isNight()` = `!hasFixedTime() && !isDay()`，
+  而 `isDay()` 用的是**缓存的 `skyDarken < 4`**（tick 里才更新）。`setDayTime(18000)` 后同一 tick 查 `isNight()` 仍是旧值 → false；
+  下界/末地 `hasFixedTime()` 恒 false。维护决策统一用 dayTime（`ServerLevel.getDayTime()%24000` 判 13000~23000）。
+  反编译工具见 `docs/DSH/MC源码_1.21.1.md`（`node tools/decompile-mc.mjs`）。
 - **幻翼（2026-12-02 真服死亡归因）**：凌晨 3 次死亡由 phantom+zombie 造成；`FLEE` 搜索半径从 12 扩到 24。
   夜间不再自动围庇护所，靠跟随人 + 火把（见 `docs/DSH/火把与跟随_261202.md`）。
 - **状态摘要（2026-12-02）**：`/dshmc stats` 一行输出 hp/food/pos/home/policy/sword/torch/cobble/log/shelter/light；
@@ -239,7 +245,8 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
   没有 policy.json 时行为等同纯规则。见 `docs/DSH/策略上线_261201.md`。
 - **库存（2026-12-01）**：`/dshmc stock`（16 格内最近容器，`ServerInteract.stockSummary` 聚合 itemId×数量），
   自检 `home-stock`；M1「家里有食物与材料库存」的可观测入口。见 `docs/DSH/库存_261201.md`。
-- **战斗/逃生（2026-12-01 审计第 2 批）**：hp≤12 且怪<10 → 先逃；苦力怕<5 格 → 撤离不近战；
+- **战斗/逃生（2026-12-01 审计第 2 批）**：hp≤12 且怪<10 → 先逃；**苦力怕按膨胀判据**（源码 `SwellGoal`：
+  3 格内开始膨胀；膨胀后 >7 格或断视线才降温，退 2 格没用 → `Combat.creeperDanger` 撤到 10 格）；
   `fleeFrom` 长距离无路时试 5 格短逃，再不行**垫高**（近战怪打不到）；`HUNT` 没动物时扩大到 48 格。
 - **死亡循环（2026-12-01 深夜实测：20 分钟 12 次）**：重生点正好是怪群 → 复活立刻被打 → 再死。
   现在重生后给 **4s 无敌** + 若 24 格内有怪立刻 `fleeFrom` 先撤；战斗阈值也提高到 hp>16 才打。

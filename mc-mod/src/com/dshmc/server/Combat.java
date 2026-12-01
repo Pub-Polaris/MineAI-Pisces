@@ -87,6 +87,18 @@ public final class Combat {
         return e instanceof LivingEntity le && le.isAlive() && le.getHealth() > 0;
     }
 
+    /* ------------------------- 苦力怕：按膨胀状态判断 ------------------------- */
+
+    /**
+     * 苦力怕危险判据（源码：SwellGoal + Creeper.tick）。
+     * - 距离² < 9（3 格）会开始膨胀；
+     * - 膨胀开始后，只有距离² > 49（7 格）或失去视线才 setSwellDir(-1)，膨胀值才会每 tick -1；
+     * - 因此"退 2 格"完全没用，必须离开 >7 格（这里留到 10 格更稳）。
+     */
+    public static boolean creeperDanger(int swellDir, double distSqr) {
+        return distSqr <= 64.0 || (swellDir > 0 && distSqr <= 100.0);
+    }
+
     /* ------------------------- 走位：冷却没好时后撤等 ------------------------- */
 
     /**

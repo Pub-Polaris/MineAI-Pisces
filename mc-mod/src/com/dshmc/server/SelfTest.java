@@ -716,6 +716,16 @@ public final class SelfTest {
                     current = null;
                 }
             }
+            case "respawn-safe" -> {
+                // 重生被围：安全落点查找（平地 + 附近放几只僵尸，落点必须离它们远）
+                ServerLevel level = (ServerLevel) p.level();
+                BlockPos safe = ServerActions.findSafeSpot(p, 40);
+                boolean standable = safe != null
+                        && "air".equals(ServerActions.idAt(level, safe))
+                        && "air".equals(ServerActions.idAt(level, safe.above()));
+                report(name, standable, "safe=" + (safe == null ? "null" : safe.toShortString()));
+                current = null;
+            }
             case "phantom-shelter" -> {
                 // 幻翼在 24 格内（>10 格，旧逻辑不会触发避难）→ 现在应该想围庇护所
                 ServerLevel level = (ServerLevel) p.level();

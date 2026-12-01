@@ -279,14 +279,38 @@ public final class BrainRunner {
                         // 🔴 死亡循环（23:47 MCS 实测：20 分钟 12 次）：
                         //    重生点正好是怪群，复活 → 立刻被打 → 再死。给 4s 无敌 + 立刻逃离威胁。
                         p.setInvulnerable(true);
-                        respawnInvulnUntil = now + 4000;
+                        respawnInvulnUntil = now + 8000;
                         net.minecraft.world.entity.Entity threat = nearest(p,
                                 (net.minecraft.server.level.ServerLevel) p.level(),
                                 net.minecraft.world.entity.monster.Monster.class, 24);
                         if (threat != null) {
+                            // 重生点被怪围：先尝试逃跑；跑不掉就换到远一点的安全落点（并把家挪过去）
                             boolean fled = ServerActions.fleeFrom(p, threat);
-                            Log.info("[RESPAWN] 重生点有怪（" + threat.getType().getDescriptionId()
-                                    + "），先撤 fled=" + fled);
+                            if (!fled) {
+                                BlockPos safe = ServerActions.findSafeSpot(p, 40);
+                                if (safe != null) {
+                                    BlockPos old = p.blockPosition();
+                                    p.teleportTo(safe.getX() + 0.5, safe.getY(),
+                                            safe.getZ() + 0.5);
+                                    p.setDeltaMovement(0, 0, 0);
+                                    ServerActions.stop(p);
+                                    try {
+                                        var home = com.dshmc.brain.MotiveStore.get().homeAnchor();
+                                        if (home != null && home.x() == old.getX()
+                                                && home.z() == old.getZ()) {
+                                            com.dshmc.brain.MotiveStore.get().setHome(
+                                                    safe.getX(), safe.getY(), safe.getZ());
+                                        }
+                                    } catch (Throwable ignored) {
+                                    }
+                                    Log.info("[RESPAWN] 重生点被怪围，换到安全点 " + safe.toShortString());
+                                } else {
+                                    Log.info("[RESPAWN] 重生点有怪，没找到安全点（无敌 8s）");
+                                }
+                            } else {
+                                Log.info("[RESPAWN] 重生点有怪（" + threat.getType().getDescriptionId()
+                                        + "），先撤");
+                            }
                         }
                         Log.info("[RESPAWN] 角色死亡 → 原地复活 hp=" + p.getHealth());
                         JsonObject ev = new JsonObject();

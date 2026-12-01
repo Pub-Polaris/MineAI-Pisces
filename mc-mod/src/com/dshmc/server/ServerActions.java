@@ -711,6 +711,34 @@ public final class ServerActions {
         return false;
     }
 
+    /**
+     * 找一个"能站、且 10 格内没有怪"的落点（重生被怪围时逃出去用）。
+     * 从 8 格开始每 4 格扩一圈，最多到 radius；找不到返回 null。
+     */
+    public static BlockPos findSafeSpot(ServerPlayer p, int radius) {
+        if (p == null) return null;
+        ServerLevel level = (ServerLevel) p.level();
+        BlockPos origin = p.blockPosition();
+        for (int r = 8; r <= Math.max(8, radius); r += 4) {
+            for (int i = 0; i < 16; i++) {
+                double ang = i * Math.PI * 2 / 16;
+                int x = origin.getX() + (int) Math.round(Math.cos(ang) * r);
+                int z = origin.getZ() + (int) Math.round(Math.sin(ang) * r);
+                BlockPos feet = AStar.findFeet(voxels(level), x, z, origin.getY());
+                if (feet == null) continue;
+                String below = idAt(level, feet.below());
+                if ("air".equals(below) || "water".equals(below) || "lava".equals(below)) continue;
+                if (!"air".equals(idAt(level, feet))) continue;
+                if (!"air".equals(idAt(level, feet.above()))) continue;
+                var box = new net.minecraft.world.phys.AABB(feet).inflate(10);
+                if (!level.getEntitiesOfClass(
+                        net.minecraft.world.entity.monster.Monster.class, box).isEmpty()) continue;
+                return feet;
+            }
+        }
+        return null;
+    }
+
     /** 离开危险（脚下岩浆/火等）：8 个方向里第一个安全、能站的落点。 */
     public static boolean escapeDanger(ServerPlayer p, double dist) {
         ServerLevel level = (ServerLevel) p.level();

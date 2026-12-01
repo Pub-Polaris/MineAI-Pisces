@@ -202,7 +202,7 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
   背景：MCS 40 分钟死了 49 次。自检 `shelter`。
 - **观测 / 数据集**：`trace-stats` 有攻击质量/卡死 streak/昼夜/每目标 Top3 失败/`--json`；`trace-dataset` 把语料导成单步样本（state/action/result）。`test-trace-stats.mjs` 用临时 fixture 自测，CI 可跑。语料口径：`ok` 只是动作返回成功；决策每 500ms 一条而 result 只在动作结束出（大量未配对）。
 - **院子（2026-12-01）**：`server/YardBuilder` 5×5 围墙 + 南面门洞（23 列×2 层，`/dshmc yard`），
-  自检 `yard`；`reset()` 不清 `placed`（收工后要留 stats）。见 `docs/DSH/院子_261201.md`。
+  自检 `yard`（含 `homeSet=1`）；**收工时把 home anchor 设为院子中心**；`reset()` 不清 `placed`。见 `docs/DSH/院子_261201.md`。
 - **长期动机（2026-12-01）**：`motive-24h` 自检把执念 `adoptedAt` 改成一天前，存盘→重载后动机层仍认它
   （M2「动机能保留 24h 自主目标」的可验证证据；动机文件仍是 `<gameDir>/dshmc/motives.json`）。
 - **聊天统计（2026-12-01）**：Say.chatStats() 记 seen/addressed/replied，随 say_memory.json 持久化；

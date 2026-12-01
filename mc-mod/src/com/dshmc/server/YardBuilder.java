@@ -119,7 +119,14 @@ public final class YardBuilder {
                 return;
             }
             if (idx >= columns.size()) {
-                Log.info("[YARD] 收工：已放 " + placed + " 块");
+                // 院子围好 = 把家固定到这里（以后夜里回家/点灯都围绕它）
+                try {
+                    com.dshmc.brain.MotiveStore.get().setHome(
+                            center.getX(), center.getY(), center.getZ());
+                    Log.info("[YARD] 收工：已放 " + placed + " 块，home anchor 设为院子中心");
+                } catch (Throwable t) {
+                    Log.warn("[YARD] 设置 home 失败：" + t);
+                }
                 reset();
                 return;
             }

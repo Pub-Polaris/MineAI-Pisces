@@ -2051,10 +2051,16 @@ public final class SelfTest {
                 }
                 boolean gateOpen = level.getBlockState(yardCenter.offset(0, 0, -2)).isAir()
                         && level.getBlockState(yardCenter.offset(0, 1, -2)).isAir();
+                var home = com.dshmc.brain.MotiveStore.get().homeAnchor();
+                boolean homeOk = home != null && yardCenter != null
+                        && home.x() == yardCenter.getX()
+                        && home.y() == yardCenter.getY()
+                        && home.z() == yardCenter.getZ();
                 boolean ok = yardCenter != null && wall >= 28 && gateOpen
-                        && YardBuilder.get().statsPlaced() >= 28;
+                        && YardBuilder.get().statsPlaced() >= 28 && homeOk;
                 report(name, ok, "wall=" + wall + " gateOpen=" + b2i(gateOpen)
-                        + " placed=" + YardBuilder.get().statsPlaced());
+                        + " placed=" + YardBuilder.get().statsPlaced()
+                        + " homeSet=" + b2i(homeOk));
                 YardBuilder.get().stop(p);
                 if (yardCenter != null) {
                     for (int dx = -2; dx <= 2; dx++) {

@@ -63,6 +63,8 @@ bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs
 | `node tools/test-talk-stats.mjs` | talk-stats fixture 自测（7 项） |
 | `node tools/eval-sheet.mjs [--out f | --score f.jsonl]` | M5 盲评工作表生成/人工档位统计 |
 | `node tools/test-eval-sheet.mjs` | eval-sheet fixture 自测（11 项） |
+| `node tools/longrun-report.mjs --json-file <f>` | 长跑审计：trace-stats JSON → Markdown 报告（结论人工补） |
+| `node tools/test-longrun-report.mjs` | longrun-report fixture 自测（10 项） |
 | `node tools/launch-client.mjs ... --brain` | 人工旁观用客户端（默认不启客户端半边） |
 | `node tools/stop-client.mjs --wait 15000` | 只按窗口标题白名单关客户端 |
 

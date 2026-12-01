@@ -56,7 +56,7 @@ bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs
 | `node tools/trace-dataset.mjs [--out f]` | 语料 → 单步样本 JSONL（P5 学习闭环数据集） |
 | `node tools/test-trace-stats.mjs` | trace 两工具 fixture 自测（CI 可跑，18 项） |
 | `node tools/trace-train.mjs [--dir ...]` | trace → 时间切分 + 逻辑回归；规则基线与 `--fail-if-worse` 上线门禁 |
-| `node tools/test-trace-train.mjs` | trace-train 合成语料自测（38 项，含规则基线） |
+| `node tools/test-trace-train.mjs` | trace-train 合成语料自测（46 项，含规则基线/宏指标/策略导出） |
 | `node tools/eval-run.mjs [--check|--write]` | MC-HLE 评估运行器（报告/门禁，`--json`） |
 | `node tools/test-eval-run.mjs` | eval-run fixture 自测（78 项） |
 | `node tools/talk-stats.mjs [--dir P:\MCS]` | M3 聊天统计：回复率/误触发率（读 dshmc/say_memory.json） |

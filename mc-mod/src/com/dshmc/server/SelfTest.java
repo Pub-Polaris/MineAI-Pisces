@@ -696,6 +696,69 @@ public final class SelfTest {
                     current = null;
                 }
             }
+            case "motive-24h" -> {
+                // 24 小时自主目标：把执念的 adoptedAt 改成一天前，存盘→重载→动机层仍然认它
+                Path mf = FMLPaths.GAMEDIR.get().resolve("dshmc").resolve("motives.json");
+                motiveExisted = Files.exists(mf);
+                try {
+                    motiveBackup = motiveExisted ? Files.readAllBytes(mf) : null;
+                } catch (Throwable t) {
+                    motiveBackup = null;
+                    motiveExisted = false;
+                }
+                MotiveStore store = MotiveStore.get();
+                store.load();
+                store.clear();
+                store.addObsession("攒一组木头", "gather_wood", "logs", 64);
+                store.save();
+                long nowMs = System.currentTimeMillis();
+                long dayAgo = nowMs - 24L * 3600_000L;
+                boolean edited = false;
+                long age = 0;
+                try {
+                    String text = Files.readString(mf);
+                    com.google.gson.JsonObject o = com.google.gson.JsonParser
+                            .parseString(text).getAsJsonObject();
+                    com.google.gson.JsonArray os = o.getAsJsonArray("obsessions");
+                    com.google.gson.JsonObject ob = os.get(0).getAsJsonObject();
+                    ob.addProperty("adoptedAt", dayAgo);
+                    ob.addProperty("lastProgressAt", dayAgo);
+                    Files.writeString(mf, new com.google.gson.GsonBuilder()
+                            .setPrettyPrinting().create().toJson(o));
+                    edited = true;
+                } catch (Throwable t) {
+                    Log.warn("[SELFTEST] motive-24h 改时间失败：" + t);
+                }
+                store.reloadForTest();
+                if (!store.obsessions().isEmpty()) {
+                    age = nowMs - store.obsessions().get(0).adoptedAt();
+                }
+                var in = new com.dshmc.brain.Motive.Input(20, 20, 999, false, false,
+                        store.anchors(), store.codes(), store.obsessions(),
+                        java.util.Map.of("logs", 0), 0, 0);
+                var ov = com.dshmc.brain.Motive.evaluate(in);
+                boolean ok = edited && store.obsessions().size() == 1
+                        && age >= 24L * 3600_000L - 60_000L
+                        && ov != null && "gather_wood".equals(ov.goal());
+                report(name, ok, "obsessions=" + store.obsessions().size()
+                        + " ageH=" + (age / 3600_000L)
+                        + " override=" + (ov == null ? "null" : ov.goal()));
+                // 还原
+                store.clear();
+                try {
+                    if (motiveExisted && motiveBackup != null) {
+                        Files.write(mf, motiveBackup);
+                    } else {
+                        Files.deleteIfExists(mf);
+                    }
+                } catch (Throwable ignored) {
+                }
+                try {
+                    store.reloadForTest();
+                } catch (Throwable ignored) {
+                }
+                current = null;
+            }
             case "talk-persist" -> {
                 // 对话记忆持久化：两轮对话 → 存盘 → reset → 读回，仍记得
                 var s = com.dshmc.bridge.Say.get();

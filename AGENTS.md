@@ -119,6 +119,7 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
   自检看 `sawSprint`，在场景开始时 `resetSprintStats()`；**`walkTo` 不能重置它**（脑每 500ms 重规划会清掉标记）。
 - **自由视线**：走路 = 行进方向 ±6° 扫视；站着 = **固定基准朝向** ±3°（不能每 tick 拿当前朝向当基准，
   偏移会累计 → 看起来一直转圈，实测踩过）；挖/攻击用 `holdLook` 锁 400~600ms。
+  freelook 偶发 `pitchRange<1` 是 flake（重跑即过，实测 0.8→38.2），不要为它改判定阈值。
 - **目标承诺**：`behavior.minCommitMs`（默认 4000）；承诺期内不换目标，rule 前缀 `commit:`。
 - **方块交互**：`ServerInteract.useBlock / useBlockEmptyHand`（通用右键）、`interactablesNearby`；
   `/dshmc use <x y z> | sleep | interact`。门在 A* 里可穿过，执行层 `openDoorOnPath()` 自己开
@@ -193,6 +194,7 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
   冷却 90s/每分钟 2 句/最近 5 句去重；`/dshmc talk status|reload|on|off|test`。
   **key 永不进日志**（状态只显示 set/unset）。
 - **WANDER v2**：每段 15~35 格、70% 保持方向（±30°）、到点站 2~5 秒；拒绝 <5 格目标。
+  **夜里只走 5~10 格**；连续失败 2 次降到 4~7 格；还找不到就原地待 20~30 秒（线上实测夜里 30 格目标的 A* 30ms 不够，10 分钟 89 次 no-path）。
   `findFeet` **先向下找地面再向上**（旧顺序会把闲逛目标定到树冠，no-path 到死）。
   暂停期间算成功，不算失败。
 - **ATTACK 要验证**：>3.2 格先走近、`hasLineOfSight` 否则 `no-los`、打完血没掉 `attack-no-effect`。

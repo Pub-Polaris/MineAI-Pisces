@@ -86,6 +86,7 @@ const dayNight = {
   day: { decisions: 0, results: 0, fail: 0 },
   night: { decisions: 0, results: 0, fail: 0 },
 }
+const autonomy = { total: 0, near: 0, alone: 0, unknown: 0 }
 let took = 0
 let tookN = 0
 let dropped = 0
@@ -103,6 +104,12 @@ for (const r of rows) {
     if (r.action) actionByGoal[r.goal] = r.action
     const night = r.feature && r.feature.isNight === true
     dayNight[night ? 'night' : 'day'].decisions++
+    // 自主决策占比（M2 指标）：玩家 16 格内算"玩家在场"，否则算自主
+    autonomy.total++
+    const pd = r.feature && typeof r.feature.playerDist === 'number' ? r.feature.playerDist : null
+    if (pd === null) autonomy.unknown++
+    else if (pd < 16) autonomy.near++
+    else autonomy.alone++
   } else if (r.k === 'result') {
     const g = r.goal || (lastDecision && lastDecision.goal) || 'unknown'
     okByGoal[g] = okByGoal[g] || { ok: 0, fail: 0, arrived: 0, movedSum: 0, movedN: 0 }
@@ -197,6 +204,8 @@ const data = {
   attack,
   stuck,
   dayNight,
+  autonomy: { ...autonomy, aloneRate: autonomy.total
+    ? +((autonomy.alone / autonomy.total) * 100).toFixed(1) : null },
 }
 
 if (asJson) {
@@ -235,6 +244,10 @@ console.log(`   no-path ${stuck.total} · 最长连续 ${stuck.maxStreak}` +
             (stuck.worstGoal ? `（${stuck.worstGoal}）` : ''))
 for (const [g, n] of top(stuck.byGoal, 5)) console.log(`   ${String(n).padStart(5)}  ${g}`)
 
+console.log('\n== 自主决策（M2 指标：玩家 16 格内=在场） ==')
+console.log('   自主 ' + pct(autonomy.alone, autonomy.total)
+    + ' · 玩家在场 ' + pct(autonomy.near, autonomy.total)
+    + ' · 未知 ' + pct(autonomy.unknown, autonomy.total))
 console.log('\n== 白天 / 夜里 ==')
 for (const phase of ['day', 'night']) {
   const d = dayNight[phase]

@@ -605,8 +605,14 @@ public final class BrainRunner {
                             : (RNG.nextDouble() < 0.5 ? 1 : -1) * (Math.PI * (0.35 + RNG.nextDouble() * 0.3));
                     ang = wanderHeading + turn;
                 }
-                // 每段 15~35 格：走得到、又看得出"去了个地方"
-                int dist = 15 + RNG.nextInt(21);
+                // 每段 15~35 格：走得到、又看得出"去了个地方"。
+                // 🔴 2026-12-01 线上实测：夜里从 20,66,-19 出发的 30~35 格 A* 连续超 30ms 预算，
+                //    10 分钟 89 次 no-path（同一个起点反复失败）。夜里先走近的、失败两次更近，
+                //    再不行就安静站一会儿 —— 人夜里也不会一直往远处硬走。
+                boolean night = Schedule.phaseOf(level.getDayTime() % 24000L)
+                        == Schedule.Phase.NIGHT;
+                int dist = night ? (5 + RNG.nextInt(6)) : (15 + RNG.nextInt(21));
+                if (wanderFail >= 2) dist = 4 + RNG.nextInt(4);
                 BlockPos target = null;
                 BlockPos fallback = null;
                 for (int attempt = 0; attempt < 3 && target == null; attempt++) {
@@ -632,9 +638,11 @@ public final class BrainRunner {
                 if (target == null) target = fallback;
                 if (target == null) {
                     wanderFail++;
+                    // 走不到就别每 500ms 重试一次最贵的 A*：安静站 20~30 秒再试
                     if (wanderFail >= 3) {
                         wanderFail = 0;
-                        wanderPauseUntil = nowMs + 3000;
+                        wanderPauseUntil = nowMs + 20000 + RNG.nextInt(10000);
+                        Log.info("[WANDER] 附近没有可达目标，原地待一会儿");
                     }
                     return true;
                 }

@@ -17,7 +17,7 @@
 | 约定 | 值 |
 | --- | --- |
 | 前缀 | `[SELFTEST] `（注意方括号与空格，e2e 用 `includes` 精确匹配） |
-| 场景名 | `pickup` / `walk` / `astar-budget` / `nofreeze` / `craft-chain` / `flee` / `respawn` / `explore` / `motives` / `trace` / `smelt` / `chest` / `place` / `store` / `memory` / `lowhp-eat` / `bridge` / `run` / `freelook` / `use` / `sleep` / `door-walk` / `companion` / `together` / `house` / `farm` / `farm-loop` / `mine` / `ride` / `talk` / `talk-reply` / `shelter` / `wall-probe` / `fall-guard` / `daily-plan` / `bridge-ahead` / `stair-mine` / `explore-unknown` / `mine-down` / `tidy` / `talk-memory` / `talk-persist` / `motive-24h` / `yard` / `drown-escape` / `home-stock` / `home-anchor` / `policy-hybrid` / `pit-escape` |
+| 场景名 | `pickup` / `walk` / `astar-budget` / `nofreeze` / `craft-chain` / `flee` / `respawn` / `explore` / `motives` / `trace` / `smelt` / `chest` / `place` / `store` / `memory` / `lowhp-eat` / `bridge` / `run` / `freelook` / `use` / `sleep` / `door-walk` / `companion` / `together` / `house` / `farm` / `farm-loop` / `mine` / `ride` / `talk` / `talk-reply` / `shelter` / `wall-probe` / `fall-guard` / `daily-plan` / `bridge-ahead` / `stair-mine` / `explore-unknown` / `mine-down` / `tidy` / `talk-memory` / `talk-persist` / `motive-24h` / `yard` / `drown-escape` / `home-stock` / `home-anchor` / `ride-boat` / `policy-hybrid` / `pit-escape` |
 | 结束标记 | `[SELFTEST] DONE pass=` —— e2e 只等这一行 |
 | 触发 | `/dshmc selftest <逗号分隔>` 或 `-Ddshmc.selftest=<...>`（启动后 3 秒） |
 | 日志位置 | 测试服 `.data/testserver/logs/console.log` |

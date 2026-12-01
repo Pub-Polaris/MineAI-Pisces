@@ -19,7 +19,7 @@
 ```
 server/FakePlayer     假玩家（ServerPlayer 子类，自己驱动 tick）
 server/ServerActions  走/爬/挖/放/用/打 + 最后两格精走 + 保命动作
-server/SelfTest       /dshmc selftest 场景（49 个）
+server/SelfTest       /dshmc selftest 场景（50 个）
 brain/BrainRunner     每 500ms 决策；AI 死亡复活；无资源时探索
 brain/{Reflex,Goals,Decide,Plan,Pickup}
 brain/{Motive,MotiveStore}  动机层：anchor/code/obsession（不进效用求和，见 docs/THESIS.md §11）
@@ -46,7 +46,7 @@ bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs
 | `node tools/setup-testserver.mjs [--dir ...]` | 装 headless NeoForge 测试服（幂等） |
 | `node tools/testserver.mjs start\|stop\|status\|console\|reset [--dir ...]` | 启停/RCON（PID 文件，绝不批量杀 javaw） |
 | `node tools/e2e.mjs --quick` | L1 安全回归（8 场景，不改世界；默认 testserver） |
-| `node tools/e2e.mjs` | L2 全量（49 场景，会改世界；testserver） |
+| `node tools/e2e.mjs` | L2 全量（50 场景，会改世界；testserver） |
 | `node tools/e2e.mjs --quick --no-restart --yes --dir P:\MCS` | 对运行中的真服发安全集（不重启） |
 | `node tools/world-restore.mjs --list / --restore ...` | 世界快照列表/回滚（L2 前自动快照） |
 | `node tools/test-mcp.mjs [--url ...]` | MCP 冒烟（initialize/tools/list/status/say） |
@@ -77,7 +77,7 @@ node tests/run-all.mjs         # 插件侧 6 套（LEGACY 代码的测试，仍�
 node tools/check-linkage.mjs   # 联动 8 项（版本/配置键/词汇/动作契约/字段/import/SELFTEST/端口）
 node tools/test-trace-stats.mjs # trace-stats / trace-dataset 的 fixture 自测
 node tools/e2e.mjs --quick --fresh                 # L1 安全集（干净世界；测试世界被场景改脏时用 --fresh）
-node tools/e2e.mjs                                # L2 全量 49 场景（会改世界，只 testserver）
+node tools/e2e.mjs                                # L2 全量 50 场景（会改世界，只 testserver）
 node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 ```
 
@@ -211,7 +211,7 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
   只在被点名（Sakura/樱）或问句（?/？/吗/在吗）时回；普通闲聊只记不说；自己的话忽略；
   `/dshmc talk reply on|off`（写 `llm.json` 的 `replyToChat`）。自检 `talk-reply`。
   聊天内容会进 prompt，没有强隔离（注入风险已知）。
-- **骑乘**：`server/Riding`（`/dshmc ride <boat|horse|pig> [距离]`）。**服务端没有客户端输入包**：
+- **骑乘**：`server/Riding`（`/dshmc ride <boat|horse|pig> [距离]`）。自检 `ride`（猪）与 **`ride-boat`（船，12 格）** 都有。**服务端没有客户端输入包**：
   喂 `p.zza` / `Boat.setInput` 都无效（马/猪/船实测原地不动）。只能**每 tick 沿朝向直接 setPos
   驱动坐骑**（前方两格必须可通行，否则停下）；上下坐骑仍走真实 `startRiding/stopRiding`。
   自检 `ride`：带鞍的猪 + 胡萝卜钓竿走 16 格。

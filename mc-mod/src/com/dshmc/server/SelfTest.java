@@ -98,6 +98,10 @@ public final class SelfTest {
     /** yard 场景：院子中心 / 开始时间 */
     private static BlockPos yardCenter = null;
     private static long yardAt = 0;
+    /** ride-boat 场景 */
+    private static BlockPos boatBase = null;
+    private static boolean boatStarted = false;
+
     /** home-stock 场景 */
     private static BlockPos stockChest = null;
 
@@ -703,6 +707,39 @@ public final class SelfTest {
                 if (!started) {
                     report(name, false, "reason=start-failed");
                     cleanupPit(p);
+                    current = null;
+                }
+            }
+            case "ride-boat" -> {
+                // M2 补充：船（水面 24 格，骑上去开 12 格）
+                ServerLevel level = (ServerLevel) p.level();
+                boatBase = p.blockPosition();
+                for (int dx = 0; dx <= 24; dx++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        level.setBlockAndUpdate(boatBase.offset(dx, -1, dz),
+                                Blocks.WATER.defaultBlockState());
+                        level.setBlockAndUpdate(boatBase.offset(dx, 0, dz),
+                                Blocks.WATER.defaultBlockState());
+                        for (int dy = 1; dy <= 2; dy++) {
+                            level.setBlockAndUpdate(boatBase.offset(dx, dy, dz),
+                                    Blocks.AIR.defaultBlockState());
+                        }
+                    }
+                }
+                var boat = (net.minecraft.world.entity.vehicle.Boat)
+                        net.minecraft.world.entity.EntityType.BOAT.create(level);
+                if (boat != null) {
+                    boat.moveTo(boatBase.getX() + 1.5, boatBase.getY(),
+                            boatBase.getZ() + 0.5, -90, 0);
+                    level.addFreshEntity(boat);
+                }
+                boatStarted = com.dshmc.server.Riding.get().start(p, "boat", 12);
+                Log.info("[SELFTEST] ride-boat：start=" + boatStarted + " "
+                        + com.dshmc.server.Riding.get().status());
+                if (!boatStarted) {
+                    report(name, false, "reason=boat-start-failed "
+                            + com.dshmc.server.Riding.get().status());
+                    cleanupRideBoat(p);
                     current = null;
                 }
             }
@@ -2195,6 +2232,28 @@ public final class SelfTest {
                 cleanupShelter(p);
                 current = null;
             }
+            case "ride-boat" -> {
+                if (boatStarted && com.dshmc.server.Riding.get().isBusy()) {
+                    if (now - phaseAt > 60000) {
+                        report(name, false, "reason=timeout "
+                                + com.dshmc.server.Riding.get().status());
+                        cleanupRideBoat(p);
+                        current = null;
+                    }
+                    return;
+                }
+                if (!boatStarted) {
+                    report(name, false, "reason=not-started");
+                    current = null;
+                    return;
+                }
+                double dist = com.dshmc.server.Riding.get().statsDistance();
+                boolean ok = dist >= 8 && p.getVehicle() == null;
+                report(name, ok, "dist=" + String.format("%.1f", dist)
+                        + " dismounted=" + b2i(p.getVehicle() == null));
+                cleanupRideBoat(p);
+                current = null;
+            }
             case "ride" -> {
                 if (rideStarted && com.dshmc.server.Riding.get().isBusy()) {
                     if (now - phaseAt > 60000) {
@@ -2603,6 +2662,34 @@ public final class SelfTest {
         Shelter.get().reset();
         shelterStarted = false;
         shelterBase = null;
+    }
+
+    /** 清理 ride-boat 场景：删船、抽水、回原位 */
+    private static void cleanupRideBoat(ServerPlayer p) {
+        try {
+            ServerLevel level = (ServerLevel) p.level();
+            for (var e : level.getEntities(p, p.getBoundingBox().inflate(40))) {
+                if (e instanceof net.minecraft.world.entity.vehicle.Boat) e.discard();
+            }
+            if (boatBase != null) {
+                for (int dx = 0; dx <= 24; dx++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        level.setBlockAndUpdate(boatBase.offset(dx, -1, dz),
+                                Blocks.DIRT.defaultBlockState());
+                        for (int dy = 0; dy <= 2; dy++) {
+                            level.setBlockAndUpdate(boatBase.offset(dx, dy, dz),
+                                    Blocks.AIR.defaultBlockState());
+                        }
+                    }
+                }
+                p.teleportTo(boatBase.getX() + 1.5, boatBase.getY(),
+                        boatBase.getZ() + 0.5);
+                p.setDeltaMovement(0, 0, 0);
+            }
+        } catch (Throwable ignored) {
+        }
+        boatStarted = false;
+        com.dshmc.server.Riding.get().stop(p);
     }
 
     /** 清掉骑乘场景：撤掉马、恢复路面 */

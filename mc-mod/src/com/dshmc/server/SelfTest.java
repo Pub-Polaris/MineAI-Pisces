@@ -716,6 +716,21 @@ public final class SelfTest {
                     current = null;
                 }
             }
+            case "auto-build" -> {
+                // M2 自主建造判据：没材料不想盖；给了原木就想盖（白天、家附近没房子）
+                ServerLevel level = (ServerLevel) p.level();
+                level.setDayTime(6000);
+                p.getInventory().clearContent();
+                com.dshmc.brain.MotiveStore.get().setHome(
+                        p.getBlockX(), p.getBlockY(), p.getBlockZ());
+                Feature f = Snapshot.read(p, 0, java.util.Map.of());
+                boolean noMats = !BrainRunner.wouldBuildHome(p, f);
+                giveTestItem(p, new ItemStack(Items.OAK_LOG, 16));
+                boolean withMats = BrainRunner.wouldBuildHome(p, f);
+                boolean ok = noMats && withMats;
+                report(name, ok, "noMatsWants=" + b2i(!noMats) + " withMatsWants=" + b2i(withMats));
+                current = null;
+            }
             case "stats" -> {
                 // 长跑监控：一行摘要必须包含关键字段且数值可信
                 String summary = Stats.summary(p);

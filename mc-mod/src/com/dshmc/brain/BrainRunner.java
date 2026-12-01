@@ -330,6 +330,7 @@ public final class BrainRunner {
             Decide.Decision shelterD = shelterIfNeeded(p, now, f);
             Decide.Decision lightD = lightIfNeeded(p, now, f);
             Decide.Decision swordD = craftSwordIfNeeded(p, now);
+            Decide.Decision buildD = buildHomeIfNeeded(p, now, f);
             Set<String> blockedNow = BLOCKED;
             if (now < smeltBlockedUntil) {
                 blockedNow = new LinkedHashSet<>(BLOCKED);
@@ -345,6 +346,8 @@ public final class BrainRunner {
                 d = lightD;
             } else if (swordD != null) {
                 d = swordD;
+            } else if (buildD != null) {
+                d = buildD;
             } else if (farmD != null) {
                 d = farmD;
             } else {
@@ -639,6 +642,10 @@ public final class BrainRunner {
             case "LIGHT": {
                 boolean ok = com.dshmc.server.HomeLight.get().start(p);
                 return ok ? true : fail("light-start-failed");
+            }
+            case "BUILD_HOME": {
+                boolean ok = com.dshmc.server.HouseBuilder.get().start(p);
+                return ok ? true : fail("house-start-failed");
             }
             case "GOTO": {
                 if (a.x() == null || a.z() == null) return fail("bad-target");
@@ -1239,6 +1246,48 @@ public final class BrainRunner {
         if (com.dshmc.server.ServerInteract.countItemBare(p, "stick") < 1) return null;
         return new Decide.Decision("act", "maintenance:craft-sword", "craft_sword", null,
                 Action.craft("stone_sword", 1), "做把剑", null, false, "rule", null);
+    }
+
+    private static long nextHouseCheck = 0;
+    private static long lastHouseAt = 0;
+
+    /** 白天、材料够、家 12 格内没有房子 → 盖小屋（M2 自主建造）。 */
+    private static Decide.Decision buildHomeIfNeeded(ServerPlayer p, long now, Feature f) {
+        if (com.dshmc.server.HouseBuilder.get().isBusy()) return null;
+        if (now < nextHouseCheck) return null;
+        if (f.isNight()) return null;
+        if (now - lastHouseAt < 55 * 60_000) return null;
+        if (p.getHealth() < 16 || p.getFoodData().getFoodLevel() < 14) return null;
+        var anchor = com.dshmc.brain.MotiveStore.get().homeAnchor();
+        if (anchor == null) return null;
+        BlockPos home = new BlockPos(anchor.x(), anchor.y(), anchor.z());
+        if (p.blockPosition().distSqr(home) > 12 * 12) return null;
+        if (com.dshmc.server.ServerInteract.countItemBare(p, "oak_log") * 4
+                + com.dshmc.server.ServerInteract.countItemBare(p, "oak_planks") < 55) return null;
+        var level = (net.minecraft.server.level.ServerLevel) p.level();
+        int structure = 0;
+        for (int dx = -12; dx <= 12 && structure < 6; dx++) {
+            for (int dz = -12; dz <= 12 && structure < 6; dz++) {
+                for (int dy = -3; dy <= 3; dy++) {
+                    String id = com.dshmc.server.ServerActions.idAt(level,
+                            home.offset(dx, dy, dz));
+                    if (id.endsWith("_planks") || id.endsWith("_door") || id.endsWith("_log")) {
+                        structure++;
+                        if (structure >= 6) break;
+                    }
+                }
+            }
+        }
+        if (structure >= 6) return null;
+        nextHouseCheck = now + 5 * 60_000;
+        lastHouseAt = now;
+        return new Decide.Decision("act", "maintenance:build-home", "build_home", null,
+                Action.buildHome(), "盖个家", null, false, "rule", null);
+    }
+
+    /** 只读判据（自检/监控用）：现在会不会想盖屋。 */
+    public static boolean wouldBuildHome(ServerPlayer p, Feature f) {
+        return buildHomeIfNeeded(p, System.currentTimeMillis(), f) != null;
     }
 
     private static long nextLightCheck = 0;

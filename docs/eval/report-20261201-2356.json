@@ -1,0 +1,83 @@
+{
+  "mode": "report",
+  "dir": "docs/eval",
+  "generatedAt": "2026-12-01 23:56:13",
+  "files": [
+    {
+      "file": "docs/eval/mc-hle-v0.jsonl",
+      "version": "v0",
+      "counts": {
+        "lines": 5,
+        "total": 5,
+        "scored": 5,
+        "tier2": 1,
+        "tier1": 2,
+        "tier0": 2,
+        "skipped": 0,
+        "unscored": 0,
+        "likeHumanRate": 0.2,
+        "feasibleRate": 0.6
+      }
+    },
+    {
+      "file": "docs/eval/mc-hle-v1.jsonl",
+      "version": "v1",
+      "counts": {
+        "lines": 10,
+        "total": 10,
+        "scored": 10,
+        "tier2": 6,
+        "tier1": 4,
+        "tier0": 0,
+        "skipped": 0,
+        "unscored": 0,
+        "likeHumanRate": 0.6,
+        "feasibleRate": 1
+      }
+    },
+    {
+      "file": "docs/eval/mc-hle-v2.jsonl",
+      "version": "v2",
+      "counts": {
+        "lines": 9,
+        "total": 9,
+        "scored": 9,
+        "tier2": 4,
+        "tier1": 5,
+        "tier0": 0,
+        "skipped": 0,
+        "unscored": 0,
+        "likeHumanRate": 0.4444444444444444,
+        "feasibleRate": 1
+      }
+    },
+    {
+      "file": "docs/eval/mc-hle-v3.jsonl",
+      "version": "v3",
+      "counts": {
+        "lines": 7,
+        "total": 7,
+        "scored": 7,
+        "tier2": 5,
+        "tier1": 2,
+        "tier0": 0,
+        "skipped": 0,
+        "unscored": 0,
+        "likeHumanRate": 0.7142857142857143,
+        "feasibleRate": 1
+      }
+    }
+  ],
+  "summary": {
+    "files": 4,
+    "total": 31,
+    "scored": 31,
+    "tier2": 16,
+    "tier1": 13,
+    "tier0": 2,
+    "skipped": 0,
+    "unscored": 0,
+    "likeHumanRate": 0.5161290322580645,
+    "feasibleRate": 0.9354838709677419
+  }
+}

@@ -1444,9 +1444,11 @@ public final class SelfTest {
                 double moved = Math.hypot(p.getX() - startX, p.getZ() - startZ);
                 if (now - phaseAt > 4500) {
                     float range = ServerActions.lookPitchRange();
-                    // 偶发：路太短/被地形卡住时采样窗口里她几乎没动 → 换个方向再走一段再判
-                    if (range < 1.0f && moved < 8.0 && phase < 2) {
+                    // 偶发：采样窗口里 pitch 没变化（range<1）→ 停下、换方向再来一段
+                    if (range < 1.0f && phase < 2) {
                         phase++;
+                        ServerActions.stop(p);
+                        ServerActions.resetLookStats();
                         int[][] dirs = {{0, 12}, {12, 0}, {-12, 0}, {0, -12}};
                         int[] dir = dirs[phase % dirs.length];
                         BlockPos t = p.blockPosition().offset(dir[0], 0, dir[1]);

@@ -320,6 +320,7 @@ public final class Say {
         long tod = ((net.minecraft.server.level.ServerLevel) p.level()).getDayTime() % 24000L;
         sb.append(tod >= 13000 && tod <= 23000 ? "现在是夜里。" : "现在是白天。");
         sb.append("你的血量 ").append(Math.round(p.getHealth())).append("/20。");
+        sb.append("你现在的心情：").append(com.dshmc.brain.Mood.current()).append("。");
         ServerPlayer other = com.dshmc.server.ServerInteract.nearestPlayer(p, 24);
         if (other != null) {
             sb.append("玩家就在旁边（").append(Math.round(p.distanceTo(other))).append(" 格）。");

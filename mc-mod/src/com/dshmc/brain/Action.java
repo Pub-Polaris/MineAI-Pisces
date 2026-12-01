@@ -81,6 +81,11 @@ public record Action(String type, String kind, int count, String item,
         return new Action("BUILD_HOME", null, 0, null, null, null, "home", 0);
     }
 
+    /** 帮玩家打靠近他的怪 */
+    public static Action assist() {
+        return new Action("ASSIST", null, 0, null, null, null, "assist", 0);
+    }
+
     /** 烤肉/烧矿（复用 Smelt 状态机） */
     public static Action cook() {
         return new Action("COOK", null, 0, null, null, null, "cook", 0);

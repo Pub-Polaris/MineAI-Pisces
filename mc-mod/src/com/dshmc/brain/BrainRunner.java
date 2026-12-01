@@ -332,6 +332,7 @@ public final class BrainRunner {
                             }
                         } catch (Throwable ignored) {
                         }
+                        com.dshmc.brain.Mood.onDeath();
                         Log.info("[RESPAWN] 角色死亡 → 原地复活 hp=" + p.getHealth());
                         JsonObject ev = new JsonObject();
                         ev.addProperty("hp", p.getHealth());
@@ -382,6 +383,23 @@ public final class BrainRunner {
                 showUntil = 0;
                 showItem = null;
                 showPrevSlot = -1;
+            }
+            // 情绪：受伤 → 害怕；玩家远近 → 开心/孤单；每次决策轻微衰减
+            double hpNow = f == null ? p.getHealth() : f.hp();
+            if (lastHp >= 0 && hpNow < lastHp - 0.5) {
+                com.dshmc.brain.Mood.onHurt();
+            }
+            lastHp = hpNow;
+            com.dshmc.brain.Mood.decay();
+            if (now >= nextMoodCheck) {
+                nextMoodCheck = now + 10_000;
+                var human = com.dshmc.server.ServerInteract.nearestPlayer(p, 24);
+                if (human != null) {
+                    lastPlayerSeenAt = now;
+                    com.dshmc.brain.Mood.onPlayerNear();
+                } else if (lastPlayerSeenAt > 0) {
+                    com.dshmc.brain.Mood.onPlayerFar(now - lastPlayerSeenAt);
+                }
             }
             Decide.Decision d;
             Decide.Decision sleepD = sleepIfNeeded(p, now, f);
@@ -654,6 +672,24 @@ public final class BrainRunner {
                     Log.info("[DROP] 附近 8 格内没有掉落物（背包 " + countOf(p, kind) + "）");
                 }
                 return countOf(p, kind) > before ? true : fail("no-drop");
+            }
+            case "ASSIST": {
+                var other = com.dshmc.server.ServerInteract.nearestPlayer(p, 24);
+                if (other == null) return fail("no-player");
+                var mob = nearest(p, level, Monster.class, 16);
+                if (mob == null) return fail("no-target");
+                if (mob.distanceToSqr(p) > 10.24) {
+                    boolean went = ServerActions.walkTo(p, (int) mob.getX(), (int) mob.getY(),
+                            (int) mob.getZ(), 64);
+                    return went ? true : fail("no-path");
+                }
+                if (!p.hasLineOfSight(mob)) return fail("no-los");
+                int atk = com.dshmc.server.Combat.attackPaced(p, mob);
+                if (atk == 0) {
+                    com.dshmc.server.Combat.retreatStep(p, mob);
+                    return true;
+                }
+                return atk > 0 ? true : fail("attack-failed");
             }
             case "ATTACK": {
                 // 武器：剑 > 斧 > 空手（Combat 里统一表）
@@ -1073,6 +1109,15 @@ public final class BrainRunner {
         if (nearest(p, level,
                 net.minecraft.world.entity.monster.Monster.class, 12) != null) return null;
         double dist = p.position().distanceTo(other.position());
+        // 玩家被怪打（hp<14）→ 先帮忙，再跟随
+        var threat = nearest(p, (net.minecraft.server.level.ServerLevel) p.level(),
+                net.minecraft.world.entity.monster.Monster.class, 16);
+        double hostileDist = threat == null ? 99 : threat.distanceToSqr(other);
+        if (com.dshmc.brain.Social.shouldAssist(p.getHealth(), other.getHealth(),
+                dist, Math.sqrt(hostileDist))) {
+            return new Decide.Decision("act", "social:assist", "companion", null,
+                    Action.assist(), "帮他打怪", null, false, "social", null);
+        }
         if (dist <= 4.0) return null;             // 已经在旁边
         return new Decide.Decision("act", "social:follow-human", "companion", null,
                 Action.followCasual(), "跟着人", null, false, "social", null);
@@ -1426,6 +1471,9 @@ public final class BrainRunner {
     }
 
     private static long nextEquipCheck = 0;
+    private static long nextMoodCheck = 0;
+    private static double lastHp = -1;
+    private static long lastPlayerSeenAt = 0;
     private static long nextTorchAt = 0;
 
     /** 夜里玩家附近方块光 =0 → 在玩家旁边插一支火把（人类会随手点灯） */

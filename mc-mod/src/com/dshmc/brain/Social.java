@@ -32,6 +32,18 @@ public final class Social {
     /** 跟随时保持的距离（格） */
     public static final double FOLLOW_GAP = 4.0;
 
+    /** 玩家被怪打、她还有血 → 去帮忙（纯判据，可离线测） */
+    public static boolean shouldAssist(double myHp, double playerHp,
+                                       double distToPlayer, double hostileDist) {
+        return myHp >= 12 && playerHp < 14
+                && distToPlayer <= 16 && hostileDist <= 10;
+    }
+
+    /** 跟人时该不该跑（距离远就追） */
+    public static boolean followSprint(double dist) {
+        return dist >= 8 && dist <= 24;
+    }
+
     public static Reaction decide(double playerDist, boolean hasOwnBusiness,
                                   long sinceSeenSec, boolean idle) {
         if (playerDist > NOTICE_DIST) return Reaction.NONE;

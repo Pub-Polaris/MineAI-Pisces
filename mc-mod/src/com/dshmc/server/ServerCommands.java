@@ -122,6 +122,11 @@ public final class ServerCommands {
                                     ok ? "开始给家里点火把" : "点灯失败：" + HomeLight.get().status()), false);
                             return ok ? 1 : 0;
                         }))
+                        .then(Commands.literal("mood").executes(ctx -> {
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    "心情：" + com.dshmc.brain.Mood.describe()), false);
+                            return 1;
+                        }))
                         .then(Commands.literal("camp")
                         .executes(ctx -> {
                             FakePlayer p = requirePlayer(ctx.getSource());
@@ -675,6 +680,11 @@ public final class ServerCommands {
                                     ok ? "开始给家里点火把" : "点灯失败：" + HomeLight.get().status()), false);
                             return ok ? 1 : 0;
                         }))
+                        .then(Commands.literal("mood").executes(ctx -> {
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    "心情：" + com.dshmc.brain.Mood.describe()), false);
+                            return 1;
+                        }))
                         .then(Commands.literal("camp")
                         .executes(ctx -> {
                             FakePlayer p = requirePlayer(ctx.getSource());
@@ -1003,6 +1013,11 @@ public final class ServerCommands {
                             ctx.getSource().sendSuccess(() -> Component.literal(
                                     ok ? "开始给家里点火把" : "点灯失败：" + HomeLight.get().status()), false);
                             return ok ? 1 : 0;
+                        }))
+                        .then(Commands.literal("mood").executes(ctx -> {
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    "心情：" + com.dshmc.brain.Mood.describe()), false);
+                            return 1;
                         }))
                         .then(Commands.literal("camp")
                         .executes(ctx -> {

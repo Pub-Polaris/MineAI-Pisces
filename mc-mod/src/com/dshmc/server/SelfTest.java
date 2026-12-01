@@ -873,6 +873,40 @@ public final class SelfTest {
                         "dayNo=" + b2i(dayNo) + " nightYes=" + b2i(nightYes));
                 current = null;
             }
+            case "follow-assist" -> {
+                // 玩家被怪打 → 帮忙判据；距离远 → 追
+                boolean assist = com.dshmc.brain.Social.shouldAssist(20, 10, 6, 4);
+                boolean tooHurt = !com.dshmc.brain.Social.shouldAssist(8, 10, 6, 4);
+                boolean noThreat = !com.dshmc.brain.Social.shouldAssist(20, 20, 6, 4);
+                boolean far = !com.dshmc.brain.Social.shouldAssist(20, 10, 30, 4);
+                boolean sprint = com.dshmc.brain.Social.followSprint(12)
+                        && !com.dshmc.brain.Social.followSprint(3);
+                report(name, assist && tooHurt && noThreat && far && sprint,
+                        "assist=" + b2i(assist) + " hurtNo=" + b2i(tooHurt)
+                                + " threatNo=" + b2i(noThreat) + " farNo=" + b2i(far)
+                                + " sprint=" + b2i(sprint));
+                current = null;
+            }
+            case "mood-state" -> {
+                com.dshmc.brain.Mood.reset();
+                com.dshmc.brain.Mood.onHurt();
+                com.dshmc.brain.Mood.onHurt();
+                String scared = com.dshmc.brain.Mood.current();
+                com.dshmc.brain.Mood.reset();
+                for (int i = 0; i < 6; i++) com.dshmc.brain.Mood.onPlayerNear();
+                String happy = com.dshmc.brain.Mood.current();
+                com.dshmc.brain.Mood.reset();
+                com.dshmc.brain.Mood.onDeath();
+                boolean deathScared = Math.abs(com.dshmc.brain.Mood.scared() - 1f) < 1e-6;
+                for (int i = 0; i < 600; i++) com.dshmc.brain.Mood.decay();
+                String calm = com.dshmc.brain.Mood.current();
+                boolean ok = "害怕".equals(scared) && "开心".equals(happy)
+                        && deathScared && "平静".equals(calm);
+                report(name, ok, "scared=" + scared + " happy=" + happy
+                        + " deathScared=" + b2i(deathScared) + " calm=" + calm);
+                com.dshmc.brain.Mood.reset();
+                current = null;
+            }
             case "cook-meat" -> {
                 // 生肉 + 燃料 + 熔炉 → 烤成熟肉（走 Smelt 状态机）
                 ServerLevel level = (ServerLevel) p.level();

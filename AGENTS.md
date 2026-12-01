@@ -59,6 +59,8 @@ bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs
 | `node tools/test-trace-train.mjs` | trace-train 合成语料自测（38 项，含规则基线） |
 | `node tools/eval-run.mjs [--check|--write]` | MC-HLE 评估运行器（报告/门禁，`--json`） |
 | `node tools/test-eval-run.mjs` | eval-run fixture 自测（78 项） |
+| `node tools/talk-stats.mjs [--dir P:\MCS]` | M3 聊天统计：回复率/误触发率（读 dshmc/say_memory.json） |
+| `node tools/test-talk-stats.mjs` | talk-stats fixture 自测（7 项） |
 | `node tools/launch-client.mjs ... --brain` | 人工旁观用客户端（默认不启客户端半边） |
 | `node tools/stop-client.mjs --wait 15000` | 只按窗口标题白名单关客户端 |
 
@@ -176,6 +178,8 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
   自检 `yard`；`reset()` 不清 `placed`（收工后要留 stats）。见 `docs/DSH/院子_261201.md`。
 - **长期动机（2026-12-01）**：`motive-24h` 自检把执念 `adoptedAt` 改成一天前，存盘→重载后动机层仍认它
   （M2「动机能保留 24h 自主目标」的可验证证据；动机文件仍是 `<gameDir>/dshmc/motives.json`）。
+- **聊天统计（2026-12-01）**：Say.chatStats() 记 seen/addressed/replied，随 say_memory.json 持久化；
+  tools/talk-stats.mjs --dir P:\MCS 读回复率/误触发率（真实回复为"发出前乐观计数"；MCS 要部署后停服一次才落盘）。
 - **多轮对话（2026-12-01）**：`Say.dialog` 保留最近 6 条"他/樱"对话并拼进 prompt，`chatExchanges()` 记轮数；
   自检 `talk-memory`；**`say_memory.json` 跨重启保留**（停服 save / 启动读），自检 `talk-persist`。
   见 `docs/DSH/对话记忆_261201.md`。

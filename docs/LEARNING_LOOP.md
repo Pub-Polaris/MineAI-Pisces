@@ -127,3 +127,9 @@ M4 门禁从 accuracy 改为 **macroF1**（accuracy 被 WANDER 主导，没有�
 trace-train 增加 perGoal（每个 goal 的模型/规则准确率与差）：
 模型在 survive 上 +25.4pp，但 get_food / return_home / gather_wood 为 0%（少数类塌掉），
 整体 macroF1 36.6% < 规则 60.9% → 不上线；下一步做按目标分层采样与"仅 survive 用模型"的混合门禁。
+
+
+## 目标加权实验（2026-12-01）
+
+--goal-weighted：macroF1 36.6% → 43.5%，少数目标从 0% 升到 16~30%，仍 < 规则 60.9%；
+goal+class 双加权打到准确率 25%，不可上线。模型唯一稳定优势是 survive（+25pp）→ 下一步混合门禁。

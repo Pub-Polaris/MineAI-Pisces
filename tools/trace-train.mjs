@@ -7,7 +7,7 @@
  *
  * 用法：
  *   node tools/trace-train.mjs [--dir <目录>] [--split 0.8] [--epochs 200] [--lr 0.05]
- *                              [--class-weighted] [--fail-if-worse]
+ *                              [--class-weighted] [--goal-weighted] [--fail-if-worse]
  *                              [--seed 42] [--json] [--out <目录>]
  *
  * 口径（配对逻辑与 tools/trace-dataset.mjs 一致）：
@@ -67,6 +67,7 @@ const dir = strArg('dir', path.join(ROOT, '.data', 'trace'))
 const asJson = process.argv.includes('--json')
 const failIfWorse = process.argv.includes('--fail-if-worse')
 const classWeighted = process.argv.includes('--class-weighted')
+const goalWeighted = process.argv.includes('--goal-weighted')
 const policyOut = arg('policy-out', null) === null ? null : strArg('policy-out', null)
 const outDir = arg('out', null) === null ? null : strArg('out', null)
 
@@ -264,6 +265,17 @@ if (classWeighted) {
     if (counts[c] > 0) classWeight[c] = Math.min(5, nT / (C * counts[c]))
   }
 }
+const goalWeight = new Map()
+if (goalWeighted) {
+  const goals = new Map()
+  for (const s of train) goals.set(s.goal || '(none)', (goals.get(s.goal || '(none)') || 0) + 1)
+  for (const [g, c] of goals) goalWeight.set(g, Math.min(5, nT / (goals.size * c)))
+}
+const sampleWeight = new Float64Array(nT).fill(1)
+for (let i = 0; i < nT; i++) {
+  const g = train[i].goal || '(none)'
+  if (goalWeight.has(g)) sampleWeight[i] = goalWeight.get(g)
+}
 const x = new Float64Array(D)
 const logits = new Float64Array(C)
 const probs = new Float64Array(C)
@@ -301,7 +313,7 @@ for (let ep = 0; ep < epochs; ep++) {
     for (let c = 0; c < C; c++) {
       const g = probs[c] * inv - (c === y ? 1 : 0)
       if (g === 0) continue
-      const step = lr * g * classWeight[y]
+      const step = lr * g * classWeight[y] * sampleWeight[i]
       const wb = c * D
       for (let d = 0; d < D; d++) W[wb + d] -= step * x[d]
     }
@@ -462,6 +474,7 @@ const payload = {
   gate: { failIfWorse: failIfWorse, worseThanRule: worseThanRule, onlineAllowed: !worseThanRule,
     basis: 'macroF1' },
   classWeighted: classWeighted,
+  goalWeighted: goalWeighted,
   perGoal: perGoal,
   modelPerClass: modelMacro.perClass,
   rulePerClass: ruleMacro.perClass,

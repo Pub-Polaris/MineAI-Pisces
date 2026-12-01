@@ -66,6 +66,10 @@ public final class Say {
     private final Deque<String> recentLines = new ArrayDeque<>();
     /** 最近听到的聊天：from|text|t */
     private final Deque<String[]> heard = new ArrayDeque<>();
+    /** 多轮对话记忆（最近几轮，正文进 prompt；不持久化，重启清空） */
+    private final Deque<String> dialog = new ArrayDeque<>();
+    private static final int DIALOG_MAX = 6;
+    private int chatExchanges = 0;
     /** 是否回应"被点名/问句"（llm.json 的 replyToChat，默认开） */
     private volatile boolean replyChat = true;
     private final Deque<Long> sentTimes = new ArrayDeque<>();
@@ -253,6 +257,7 @@ public final class Say {
             while (recentLines.size() > 5) recentLines.pollFirst();
             lastLine = line;
             lastError = null;
+            noteDialog("樱：" + line);
             sentTimes.addLast(System.currentTimeMillis());
         }
         var server = ServerEvents.server();
@@ -562,7 +567,9 @@ public final class Say {
         if (!isAddressedToHer(text)) return;
         ServerPlayer target = findPlayerByName(sender, from);
         if (target == null) return;
-        maybeSpeak(target, from, "他刚说：" + text + "。" + contextOf(target, from, null));
+        noteDialog("他：" + text);
+        maybeSpeak(target, from, "他刚说：" + text + "。"
+                + dialogContext() + contextOf(target, from, null));
     }
 
     /** 只记，不说（任何聊天都进上下文） */
@@ -651,7 +658,11 @@ public final class Say {
         noteHeard(from, text);
         boolean on = testReplyChat != null ? testReplyChat : replyChat;
         if (!on || !isAddressedToHer(text)) return null;
-        return trySpeakForTest(p, from, "他刚说：" + text + "。");
+        noteDialog("他：" + text);
+        String line = trySpeakForTest(p, from, "他刚说：" + text + "。"
+                + dialogContext() + contextOf(p, from, null));
+        if (line != null) chatExchanges++;
+        return line;
     }
 
     public void setTestStyle(LLMProtocol.Style style) {
@@ -695,6 +706,30 @@ public final class Say {
         }
     }
 
+    /** 记一轮对话（最多 DIALOG_MAX 条） */
+    private void noteDialog(String turn) {
+        if (turn == null || turn.isBlank()) return;
+        synchronized (lock) {
+            dialog.addLast(turn.trim());
+            while (dialog.size() > DIALOG_MAX) dialog.pollFirst();
+        }
+    }
+
+    /** 最近对话（拼进 prompt；没有时为空串） */
+    public String dialogContext() {
+        synchronized (lock) {
+            if (dialog.isEmpty()) return "";
+            return "最近对话：" + String.join("；", dialog) + "。";
+        }
+    }
+
+    /** 已经聊过几轮（自检/状态用） */
+    public int chatExchanges() {
+        synchronized (lock) {
+            return chatExchanges;
+        }
+    }
+
     /** 最近听到的聊天（带说话人），最多 n 条 */
     public java.util.List<String> recentHeard(int n) {
         synchronized (lock) {
@@ -715,6 +750,8 @@ public final class Say {
             testCooldown = null;
             testStyle = null;
             testTransport = null;
+            dialog.clear();
+            chatExchanges = 0;
             lastAt = 0;
             lastLine = null;
             lastError = null;

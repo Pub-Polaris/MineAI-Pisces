@@ -95,6 +95,12 @@ public final class SelfTest {
     /** house 场景：是否成功开工 / 工地区域角 */
     private static boolean houseStarted = false;
     private static BlockPos houseCorner = null;
+    /** talk-memory 场景 */
+    private static final java.util.List<String> talkMemoryContexts = new java.util.ArrayList<>();
+    private static int talkMemoryPhase = 0;
+    private static long talkMemoryAt = 0;
+    private static String talkMemoryReply1 = null;
+
     /** tidy 场景 */
     private static BlockPos tidyChest = null;
     private static int tidyStartMoved = 0;
@@ -686,6 +692,25 @@ public final class SelfTest {
                     cleanupPit(p);
                     current = null;
                 }
+            }
+            case "talk-memory" -> {
+                // 多轮对话：第一次说话的内容要进第二次的 prompt（上下文记忆）
+                var s = com.dshmc.bridge.Say.get();
+                s.resetForTest();
+                s.setTestEnabled(true);
+                s.setTestCooldown(0);
+                s.setTestStyle(com.dshmc.brain.LLMProtocol.Style.COMPLETIONS);
+                s.setTestReplyChat(true);
+                talkMemoryContexts.clear();
+                s.setTestTransport(b -> {
+                    talkMemoryContexts.add(b);
+                    String line = talkMemoryContexts.size() <= 1 ? "嗯，记得" : "嗯，在说刚才的事";
+                    return "{\"choices\":[{\"message\":{\"content\":\"" + line + "\"}}]}";
+                });
+                talkMemoryPhase = 0;
+                talkMemoryAt = System.currentTimeMillis();
+                talkMemoryReply1 = null;
+                Log.info("[SELFTEST] talk-memory：准备完毕");
             }
             case "tidy" -> {
                 // 整理：放箱子 + 塞 3 组圆石，让 Tidy 状态机自己走过去存
@@ -1663,6 +1688,29 @@ public final class SelfTest {
                 if (now - pitStartAt > 15000) {
                     report(name, false, "reason=timeout y=" + p.blockPosition().getY());
                     cleanupPit(p);
+                    current = null;
+                }
+            }
+            case "talk-memory" -> {
+                var s = com.dshmc.bridge.Say.get();
+                if (talkMemoryPhase == 0) {
+                    talkMemoryReply1 = s.tryReplyForTest(p, "Tester", "Sakura 你在干嘛？");
+                    talkMemoryPhase = 1;
+                    talkMemoryAt = now;
+                    return;
+                }
+                if (talkMemoryPhase == 1) {
+                    if (now - talkMemoryAt < 400) return;
+                    String reply2 = s.tryReplyForTest(p, "Tester", "Sakura 刚才说到哪了？");
+                    boolean remembered = talkMemoryContexts.size() >= 2
+                            && talkMemoryContexts.get(1).contains("你在干嘛");
+                    boolean ok = talkMemoryReply1 != null && reply2 != null
+                            && remembered && s.chatExchanges() >= 2;
+                    report(name, ok, "reply1=" + talkMemoryReply1 + " reply2=" + reply2
+                            + " contexts=" + talkMemoryContexts.size()
+                            + " remembered=" + b2i(remembered)
+                            + " exchanges=" + s.chatExchanges());
+                    s.resetForTest();
                     current = null;
                 }
             }

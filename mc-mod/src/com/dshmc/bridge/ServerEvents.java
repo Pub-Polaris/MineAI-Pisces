@@ -116,6 +116,12 @@ public final class ServerEvents {
         } catch (Throwable t) {
             Log.warn("动机层加载失败：" + t);
         }
+        // 对话记忆：从 <gameDir>/dshmc/say_memory.json 读回（没有就不存在）
+        try {
+            Say.get().loadMemory(Say.defaultMemoryPath());
+        } catch (Throwable t) {
+            Log.warn("对话记忆加载失败：" + t);
+        }
         // 🔴 进世界自动生成假玩家（-Ddshmc.autoSpawn=true）。
         //    她要"本来就在"才对 —— 每次手动敲 /dshmc spawn 不像一个真玩家。
         //    也顺带解决"没有 DSH 插件时没法远程触发"的问题。

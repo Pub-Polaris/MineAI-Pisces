@@ -375,6 +375,7 @@ public final class BrainRunner {
             Decide.Decision swordD = craftSwordIfNeeded(p, now);
             Decide.Decision recoverD = recoverIfNeeded(p, now);
             Decide.Decision followD = followIfNeeded(p, now);
+            Decide.Decision campD = campIfNeeded(p, now);
             Set<String> blockedNow = BLOCKED;
             if (now < smeltBlockedUntil) {
                 blockedNow = new LinkedHashSet<>(BLOCKED);
@@ -392,6 +393,8 @@ public final class BrainRunner {
                 d = recoverD;
             } else if (followD != null) {
                 d = followD;
+            } else if (campD != null) {
+                d = campD;
             } else if (farmD != null) {
                 d = farmD;
             } else {
@@ -634,16 +637,8 @@ public final class BrainRunner {
                 return countOf(p, kind) > before ? true : fail("no-drop");
             }
             case "ATTACK": {
-                // 有剑先拿剑（拳头伤害只有 1，剑高得多）
-                if (p.getMainHandItem().isEmpty()) {
-                    if (com.dshmc.server.ServerInteract.countItemBare(p, "iron_sword") > 0) {
-                        com.dshmc.server.ServerInteract.holdBlock(p, "iron_sword");
-                    } else if (com.dshmc.server.ServerInteract.countItemBare(p, "stone_sword") > 0) {
-                        com.dshmc.server.ServerInteract.holdBlock(p, "stone_sword");
-                    } else if (com.dshmc.server.ServerInteract.countItemBare(p, "wooden_sword") > 0) {
-                        com.dshmc.server.ServerInteract.holdBlock(p, "wooden_sword");
-                    }
-                }
+                // 武器：剑 > 斧 > 空手（Combat 里统一表）
+                String weapon = com.dshmc.server.Combat.equipBest(p);
                 Entity t = nearest(p, level, Monster.class, 6);
                 if (t == null) t = nearest(p, level, net.minecraft.world.entity.Mob.class, 6);
                 if (t == null) return fail("no-target");
@@ -661,14 +656,15 @@ public final class BrainRunner {
                     return went ? true : fail("no-path");
                 }
                 if (!p.hasLineOfSight(t)) return fail("no-los");
-                float hpBefore = t instanceof net.minecraft.world.entity.LivingEntity le
-                        ? le.getHealth() : -1;
-                boolean hit = ServerActions.attack(p, t);
-                if (!hit) return fail("attack-failed");
-                if (hpBefore > 0 && t instanceof net.minecraft.world.entity.LivingEntity le2
-                        && le2.getHealth() >= hpBefore) {
-                    return fail("attack-no-effect");   // 打了不掉血：不可击杀/无敌
+                // 人类会等攻击冷却满了再砍（剑 1.6 攻速 ≈0.62s）；没满就继续等/贴住
+                int atk = com.dshmc.server.Combat.attackPaced(p, t);
+                if (atk == 0) {
+                    return true;                     // 等冷却，不算失败
                 }
+                if (atk < 0) return fail("attack-failed");
+                Log.info("[COMBAT] 武器=" + (weapon == null ? "fist" : weapon)
+                        + " 进度=" + String.format("%.2f", com.dshmc.server.Combat.progress(p))
+                        + " 目标=" + t.getType().getDescriptionId());
                 return true;
             }
             case "HUNT": {
@@ -681,7 +677,13 @@ public final class BrainRunner {
                             (int) t.getZ(), 128);
                     return went ? true : fail("no-path");
                 }
-                return ServerActions.attack(p, t) ? true : fail("attack-failed");
+                int atk = com.dshmc.server.Combat.attackPaced(p, t);
+                if (atk == 0) return true;
+                return atk > 0 ? true : fail("attack-failed");
+            }
+            case "CAMP": {
+                boolean ok = com.dshmc.server.BaseCamp.get().start(p);
+                return ok ? true : fail("camp-start-failed");
             }
             case "LIGHT": {
                 // 人在附近：在人周围点灯（他不盖房，但夜里要有光）；否则照旧给家点灯
@@ -1362,6 +1364,32 @@ public final class BrainRunner {
         return new Decide.Decision("act", "maintenance:recover", "recover", null,
                 Action.gotoPos(recoverPoint.getX(), recoverPoint.getZ(), "recover"),
                 "回死亡点捡装备", null, false, "rule", null);
+    }
+
+    private static long nextCampCheck = 0;
+    private static long lastCampAt = 0;
+
+    /**
+     * 人类式基地：白天、家里附近没有箱子/熔炉/床/工作台/篝火时，摆一套露天的。
+     * 不盖墙、不盖顶 —— 用户口径：真人不会自己盖要塞。
+     */
+    private static Decide.Decision campIfNeeded(ServerPlayer p, long now) {
+        if (com.dshmc.server.BaseCamp.get().isBusy()) return null;
+        if (now < nextCampCheck) return null;
+        nextCampCheck = now + 5 * 60_000;
+        if (isNightNow(p)) return null;
+        if (p.getHealth() < 16 || p.getFoodData().getFoodLevel() < 14) return null;
+        var anchor = com.dshmc.brain.MotiveStore.get().homeAnchor();
+        if (anchor == null) return null;
+        BlockPos home = new BlockPos(anchor.x(), anchor.y(), anchor.z());
+        if (p.blockPosition().distSqr(home) > 16 * 16) return null;
+        var level = (net.minecraft.server.level.ServerLevel) p.level();
+        if (com.dshmc.server.BaseCamp.stationsNear(level, home, 6)) return null;
+        if (!com.dshmc.server.BaseCamp.canBuild(p)) return null;
+        if (now - lastCampAt < 15 * 60_000) return null;
+        lastCampAt = now;
+        return new Decide.Decision("act", "maintenance:camp", "camp", null,
+                Action.camp(), "摆一套露天基地", null, false, "rule", null);
     }
 
     private static long nextLightCheck = 0;

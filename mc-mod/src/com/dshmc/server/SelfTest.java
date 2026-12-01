@@ -100,6 +100,15 @@ public final class SelfTest {
     private static long yardAt = 0;
     /** craft-sword 场景 */
 
+    /** base-camp 场景（露天基地） */
+    private static BlockPos baseCampCenter = null;
+    private static long baseCampAt = 0;
+
+    /** combat-pacing 场景 */
+    private static net.minecraft.world.entity.Entity combatCow = null;
+    private static float combatCowHp = -1;
+    private static long combatAt = 0;
+
     /** torch-around 场景（玩家周围点灯） */
     private static BlockPos torchCenter = null;
     private static long torchAt = 0;
@@ -785,6 +794,63 @@ public final class SelfTest {
                 report(name, ok, "made=" + made + " before=" + before + " after=" + after
                         + " held=" + b2i(held));
                 current = null;
+            }
+            case "base-camp" -> {
+                // 人类式露天基地：大箱子(2 块)+熔炉+工作台+床+篝火，不盖墙
+                ServerLevel level = (ServerLevel) p.level();
+                baseCampCenter = p.blockPosition();
+                for (int dx = -5; dx <= 5; dx++) {
+                    for (int dz = -5; dz <= 5; dz++) {
+                        level.setBlockAndUpdate(baseCampCenter.offset(dx, -1, dz),
+                                Blocks.DIRT.defaultBlockState());
+                        for (int dy = 0; dy <= 3; dy++) {
+                            level.setBlockAndUpdate(baseCampCenter.offset(dx, dy, dz),
+                                    Blocks.AIR.defaultBlockState());
+                        }
+                    }
+                }
+                giveTestItem(p, new ItemStack(Items.CHEST, 2));
+                giveTestItem(p, new ItemStack(Items.FURNACE, 1));
+                giveTestItem(p, new ItemStack(Items.CRAFTING_TABLE, 1));
+                giveTestItem(p, new ItemStack(Items.RED_BED, 1));
+                giveTestItem(p, new ItemStack(Items.CAMPFIRE, 1));
+                boolean started = com.dshmc.server.BaseCamp.get().start(p);
+                baseCampAt = System.currentTimeMillis();
+                Log.info("[SELFTEST] base-camp：start=" + started + " "
+                        + com.dshmc.server.BaseCamp.get().status());
+                if (!started) {
+                    report(name, false, "reason=camp-start "
+                            + com.dshmc.server.BaseCamp.get().status());
+                    current = null;
+                }
+            }
+            case "combat-pacing" -> {
+                // 按冷却攻击：剑优先于斧；冷却没好返回 wait，不空挥
+                giveTestItem(p, new ItemStack(Items.IRON_SWORD, 1));
+                giveTestItem(p, new ItemStack(Items.IRON_AXE, 1));
+                String weapon = Combat.equipBest(p);
+                var level = (ServerLevel) p.level();
+                var cow = (net.minecraft.world.entity.animal.Cow)
+                        net.minecraft.world.entity.EntityType.COW.create(level);
+                if (cow != null) {
+                    cow.moveTo(p.getX() + 2.0, p.getY(), p.getZ(), 0, 0);
+                    level.addFreshEntity(cow);
+                }
+                combatCow = cow;
+                combatCowHp = cow == null ? -1 : cow.getHealth();
+                p.resetAttackStrengthTicker();
+                boolean notReady = !Combat.ready(p);
+                int wait = cow == null ? -2 : Combat.attackPaced(p, cow);
+                combatAt = System.currentTimeMillis();
+                boolean ok = "iron_sword".equals(weapon) && notReady && wait == 0;
+                Log.info("[SELFTEST] combat-pacing：weapon=" + weapon + " notReady="
+                        + b2i(notReady) + " waitRc=" + wait);
+                if (!ok) {
+                    report(name, false, "weapon=" + weapon + " notReady=" + b2i(notReady)
+                            + " waitRc=" + wait);
+                    if (cow != null) cow.discard();
+                    current = null;
+                }
             }
             case "torch-around" -> {
                 // 玩家周围点灯：8 个 6/12 格方向，至少成功 5 支且世界里有 6 支（地形/站位可能挡掉 1~2 个）
@@ -2380,6 +2446,61 @@ public final class SelfTest {
                 boolean ok = placed >= 5 && torches >= 6;
                 report(name, ok, "placed=" + placed + " torchesInWorld=" + torches);
                 com.dshmc.server.HomeLight.get().stop(p);
+                current = null;
+            }
+            case "base-camp" -> {
+                if (com.dshmc.server.BaseCamp.get().isBusy()) {
+                    if (System.currentTimeMillis() - baseCampAt > 90000) {
+                        report(name, false, "reason=timeout "
+                                + com.dshmc.server.BaseCamp.get().status());
+                        com.dshmc.server.BaseCamp.get().stop(p);
+                        current = null;
+                    }
+                    return;
+                }
+                int placed = com.dshmc.server.BaseCamp.get().statsPlaced();
+                ServerLevel lvl = (ServerLevel) p.level();
+                int chest = 0, furnace = 0, table = 0, bed = 0, fire = 0;
+                for (int dx = -6; dx <= 6; dx++) {
+                    for (int dz = -6; dz <= 6; dz++) {
+                        for (int dy = -1; dy <= 2; dy++) {
+                            String id = ServerActions.idAt(lvl,
+                                    baseCampCenter.offset(dx, dy, dz));
+                            if (id.equals("chest")) chest++;
+                            else if (id.equals("furnace")) furnace++;
+                            else if (id.equals("crafting_table")) table++;
+                            else if (id.contains("bed")) bed++;
+                            else if (id.equals("campfire")) fire++;
+                        }
+                    }
+                }
+                boolean ok = placed >= 4 && chest >= 2 && furnace >= 1 && table >= 1;
+                report(name, ok, "placed=" + placed + " chest=" + chest
+                        + " furnace=" + furnace + " table=" + table
+                        + " bed=" + bed + " campfire=" + fire);
+                com.dshmc.server.BaseCamp.get().stop(p);
+                current = null;
+            }
+            case "combat-pacing" -> {
+                if (combatCow == null || !combatCow.isAlive()) {
+                    report(name, false, "reason=cow-gone");
+                    current = null;
+                    return;
+                }
+                if (System.currentTimeMillis() - combatAt > 5000) {
+                    report(name, false, "reason=timeout progress="
+                            + String.format("%.2f", Combat.progress(p)));
+                    combatCow.discard();
+                    current = null;
+                    return;
+                }
+                if (!Combat.ready(p)) return;
+                int r = Combat.attackPaced(p, combatCow);
+                if (r == 0) return;
+                boolean damaged = combatCow instanceof net.minecraft.world.entity.LivingEntity le
+                        && le.getHealth() < combatCowHp;
+                report(name, r == 1 && damaged, "hitRc=" + r + " damaged=" + b2i(damaged));
+                combatCow.discard();
                 current = null;
             }
             case "home-light" -> {

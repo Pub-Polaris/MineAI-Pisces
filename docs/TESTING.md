@@ -34,12 +34,12 @@
 | `node tools/test-longrun-report.mjs` | longrun-report fixture（10 项） | `longrun-report: 10 passed` |
 | `node tools/test-audit-diff.mjs` | audit-diff fixture（9 项） | `audit-diff: 9 passed` |
 
-## 2. 自检场景（57 个）
+## 2. 自检场景（59 个）
 
 ```bash
 node tools/e2e.mjs --quick --fresh   # 建议：干净测试世界（--fresh 删 testworld 重建）                                  # L1：8 个安全场景，默认 testserver
 node tools/e2e.mjs --quick --fresh   # 建议：干净测试世界（--fresh 删 testworld 重建） --no-restart --yes --dir P:\MCS   # L1：不重启，直接对运行中的服发
-node tools/e2e.mjs                                          # L2：默认 51 个（跳过 smelt/mine/stair-mine/mine-down/farm/farm-loop）—— 实测 160s；--slow 跑全部 57 个（232s）。
+node tools/e2e.mjs                                          # L2：默认 53 个（跳过 smelt/mine/stair-mine/mine-down/farm/farm-loop）—— 实测约 170s；--slow 跑全部 59 个。
 # 已部署好的服务器上迭代单场景：--fast --scenario <名>（不构建/不重启，约 2s/场景）
 node tools/e2e.mjs --fast --scenario pickup
 node tools/e2e.mjs --scenario pickup,walk                   # 只跑指定场景
@@ -89,6 +89,8 @@ node tools/e2e.mjs --scenario pickup,walk                   # 只跑指定场景
 | `respawn-safe` | 调 `findSafeSpot(p,40)` | 落点存在、脚/头都是空气 |
 | `stats` | 调 `Stats.summary(p)` | 含 hp/food/pos/home/policy/shelter 等字段 |
 | `craft-sword` | 给 4 圆石 + 2 木棍 → 合成石剑 | made≥1、数量增加、能拿在手上 |
+| `combat-pacing` | 铁剑+铁斧，重置冷却 | 剑优先、冷却未满返回 wait、冷却好后命中掉血 |
+| `base-camp` | 2 箱+熔炉+工作台+床+篝火 | placed≥4、箱子≥2、熔炉/工作台各≥1 |
 | `torch-around` | 玩家周围 `startAround` + 12 火把 | placed≥6、地面火把≥6 |
 | `home-light` | 平地 + 8 火把 + home → 点灯状态机 | placed≥2 且世界火把≥2 |
 | `ride-boat` | 24 格水面 + 船 → 骑上开 12 格 | 移动 ≥8 格且下船 |

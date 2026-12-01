@@ -122,6 +122,26 @@ public final class ServerCommands {
                                     ok ? "开始给家里点火把" : "点灯失败：" + HomeLight.get().status()), false);
                             return ok ? 1 : 0;
                         }))
+                        .then(Commands.literal("camp")
+                        .executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            boolean ok = BaseCamp.get().start(p);
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    ok ? "开始摆露天基地" : "基地开工失败：" + BaseCamp.get().status()), false);
+                            return ok ? 1 : 0;
+                        })
+                        .then(Commands.literal("status").executes(ctx -> {
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    BaseCamp.get().status()), false);
+                            return 1;
+                        }))
+                        .then(Commands.literal("stop").executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            BaseCamp.get().stop(p);
+                            ctx.getSource().sendSuccess(() -> Component.literal("基地收工"), false);
+                            return 1;
+                        })))
                         .then(Commands.literal("home")
                         .executes(ctx -> {
                             FakePlayer p = requirePlayer(ctx.getSource());
@@ -655,6 +675,26 @@ public final class ServerCommands {
                                     ok ? "开始给家里点火把" : "点灯失败：" + HomeLight.get().status()), false);
                             return ok ? 1 : 0;
                         }))
+                        .then(Commands.literal("camp")
+                        .executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            boolean ok = BaseCamp.get().start(p);
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    ok ? "开始摆露天基地" : "基地开工失败：" + BaseCamp.get().status()), false);
+                            return ok ? 1 : 0;
+                        })
+                        .then(Commands.literal("status").executes(ctx -> {
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    BaseCamp.get().status()), false);
+                            return 1;
+                        }))
+                        .then(Commands.literal("stop").executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            BaseCamp.get().stop(p);
+                            ctx.getSource().sendSuccess(() -> Component.literal("基地收工"), false);
+                            return 1;
+                        })))
                         .then(Commands.literal("home")
                         .executes(ctx -> {
                             FakePlayer p = requirePlayer(ctx.getSource());
@@ -964,6 +1004,26 @@ public final class ServerCommands {
                                     ok ? "开始给家里点火把" : "点灯失败：" + HomeLight.get().status()), false);
                             return ok ? 1 : 0;
                         }))
+                        .then(Commands.literal("camp")
+                        .executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            boolean ok = BaseCamp.get().start(p);
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    ok ? "开始摆露天基地" : "基地开工失败：" + BaseCamp.get().status()), false);
+                            return ok ? 1 : 0;
+                        })
+                        .then(Commands.literal("status").executes(ctx -> {
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    BaseCamp.get().status()), false);
+                            return 1;
+                        }))
+                        .then(Commands.literal("stop").executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            BaseCamp.get().stop(p);
+                            ctx.getSource().sendSuccess(() -> Component.literal("基地收工"), false);
+                            return 1;
+                        })))
                         .then(Commands.literal("home")
                                 .executes(ctx -> {
                                     FakePlayer p = requirePlayer(ctx.getSource());

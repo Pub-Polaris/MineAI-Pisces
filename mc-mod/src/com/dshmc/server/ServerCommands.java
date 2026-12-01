@@ -580,6 +580,7 @@ public final class ServerCommands {
                                 msg += " ｜最近一起： " + share.what()
                                         + "（" + (System.currentTimeMillis() - share.t()) / 1000 + "s 前）";
                             }
+                            msg += " ｜熟悉度：" + com.dshmc.bridge.Say.get().familiarity();
                             String out = msg;
                             ctx.getSource().sendSuccess(() -> Component.literal(out), false);
                             return 1;

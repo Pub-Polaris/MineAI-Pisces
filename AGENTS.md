@@ -174,6 +174,8 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
   `bridge/FallProbe` 做 3×3 垂直落点探测与坠落伤害（水0/干草蜂蜜0.2/床0.5/细雪0.8），
   A* 用 `hp-8` 预算过滤安全掉落并加代价（缓存 key `${x},${z},${y},${budget}`）。
   自检 `wall-probe` / `fall-guard`；单测 `FallProbeTest` 覆盖用户给的 8.1 矩阵。
+- **shelter 放墙偶发方向性失败**（2026-12-01）：同一位置 `useItemOn` 放墙偶尔返回 FAIL，built 会在 6~8 之间抖；
+  roof 实验因此回滚（`git checkout Shelter.java`）。根因未定位（不是缺材料/朝向），先别在 shelter 上加复杂结构。
 - **夜间避难所**：`server/Shelter.java`（夜里 + 怪 10 格/hp<16 + 没床 → 用 8 个方块围自己，
   白天/4 分钟后拆墙出来）。**不盖顶**（中心格没有可点击支撑面）；`/dshmc shelter [status|stop]`。
   背景：MCS 40 分钟死了 49 次。自检 `shelter`。

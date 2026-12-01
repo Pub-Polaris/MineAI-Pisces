@@ -16,6 +16,9 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, '..');
 const RUN = path.join(HERE, 'eval-run.mjs');
 const REAL_EVAL = path.join(ROOT, 'docs', 'eval');
+const REAL_BEFORE = fs.existsSync(REAL_EVAL)
+  ? fs.readdirSync(REAL_EVAL).filter((n) => /^report-/.test(n)).sort().join(',')
+  : ''
 
 let pass = 0;
 let fail = 0;
@@ -251,7 +254,7 @@ if (writeJson && writeJson.written) {
 
 t(
   '--write 未污染真实 docs/eval',
-  !fs.readdirSync(REAL_EVAL).some((n) => /^report-/.test(n))
+  fs.readdirSync(REAL_EVAL).filter((n) => /^report-/.test(n)).sort().join(',') === REAL_BEFORE
 );
 
 // ---------- 7. --check + --write 门禁 ----------

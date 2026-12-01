@@ -115,6 +115,10 @@ if (j) {
   t('模型在可分语料上 >= 0.9', j.model && j.model.valAccuracy >= 0.9, JSON.stringify(j.model))
   t('训练集准确率是数字', j.model && typeof j.model.trainAccuracy === 'number', JSON.stringify(j.model))
 
+  // 规则基线（M4 上线门禁用）：goal → 多数 action
+  t('规则基线字段存在', j.ruleBaseline && typeof j.ruleBaseline.valAccuracy === 'number', JSON.stringify(j.ruleBaseline))
+  t('规则基线口径 = goal→动作', j.ruleBaseline && j.ruleBaseline.basis === 'goal→majority action (train)', JSON.stringify(j.ruleBaseline))
+
   // 按标签分组准确率
   t('分组准确率含 EAT 与 WANDER', !!(j.perLabel && j.perLabel.EAT && j.perLabel.WANDER), JSON.stringify(j.perLabel))
   t('EAT 组验证样本 = 10', j.perLabel && j.perLabel.EAT && j.perLabel.EAT.total === 10, JSON.stringify(j.perLabel && j.perLabel.EAT))

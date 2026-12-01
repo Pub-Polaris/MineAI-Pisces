@@ -73,3 +73,17 @@ baseline（WANDER） 99.46% ；模型 99.77%（训练集 90.95%）
 
 fixture 自测 `node tools/test-trace-train.mjs`：36 项断言（合成 `food<10 → EAT` 可分语料，
 覆盖配对/切分/特征口径/baseline/model/分组/`--split`/`--out`/无数据退出码），全部通过。
+
+
+## 上线门禁（M4）
+
+```bash
+node tools/trace-train.mjs --dir P:\MCS\dshmc\trace\world --json --fail-if-worse
+# 退出码：0 允许上线；3 模型验证准确率低于规则基线（goal→动作 多数映射）
+```
+
+规则基线口径：训练集里每个 goal 的多数 action 作为预测（当前决策机就是 goal→action 的规则表），
+验证集按自己的 goal 预测。M4 要求"模型不劣于规则"才允许上线。
+
+当前语料实测：rule 99.72% vs model 99.14% → **不允许上线**（验证集几乎全是 WANDER，模型主要在学多数类；
+需要类别均衡/分层后再评）。

@@ -64,6 +64,7 @@ function r4(x) {
 
 const dir = strArg('dir', path.join(ROOT, '.data', 'trace'))
 const asJson = process.argv.includes('--json')
+const failIfWorse = process.argv.includes('--fail-if-worse')
 const outDir = arg('out', null) === null ? null : strArg('out', null)
 
 const split = numArg('split', 0.8)
@@ -125,7 +126,8 @@ for (const r of rows) {
     const sameAction = !r.action || !pending.action || r.action === pending.action
     if (sameGoal && sameAction) {
       const label = pending.action || r.action || pending.goal || r.goal
-      if (label) paired.push({ t: Number.isFinite(pending.t) ? pending.t : 0, label: String(label), feature: pending.feature })
+      if (label) paired.push({ t: Number.isFinite(pending.t) ? pending.t : 0,
+        label: String(label), goal: pending.goal || r.goal || null, feature: pending.feature })
       else unpaired++
       pending = null
     } else {
@@ -334,6 +336,32 @@ let baselineHit = 0
 for (let i = 0; i < yVal.length; i++) if (yVal[i] === 0) baselineHit++
 const baselineValAcc = yVal.length ? baselineHit / yVal.length : null
 
+// 规则基线（用于 M4 的"不劣于规则"门禁）：训练集里 goal → 多数 action；验证集按自己的 goal 预测。
+const goalActionCounts = new Map()
+for (const s of train) {
+  if (!s.goal) continue
+  if (!goalActionCounts.has(s.goal)) goalActionCounts.set(s.goal, new Map())
+  const m = goalActionCounts.get(s.goal)
+  m.set(s.label, (m.get(s.label) || 0) + 1)
+}
+const goalMajority = new Map()
+for (const [g, m] of goalActionCounts) {
+  let best = baselineLabel
+  let bestN = -1
+  for (const [a, n] of [...m.entries()].sort()) {
+    if (n > bestN) { best = a; bestN = n }
+  }
+  goalMajority.set(g, best)
+}
+let ruleHits = 0
+for (let i = 0; i < nV; i++) {
+  const g = val[i].goal
+  const predLabel = g && goalMajority.has(g) ? goalMajority.get(g) : baselineLabel
+  if (predLabel === classLabels[yVal[i]]) ruleHits++
+}
+const ruleValAcc = nV ? ruleHits / nV : null
+const worseThanRule = ruleValAcc !== null && modelValAcc !== null && modelValAcc < ruleValAcc
+
 // 按标签分组准确率（验证集里实际出现的样本数；训练才有、验证没出现的记 total 0 / accuracy null）。
 const perLabel = {}
 for (let c = 0; c < C; c++) perLabel[classLabels[c]] = { total: 0, correct: 0, accuracy: null }
@@ -373,6 +401,8 @@ const payload = {
   classCount: C,
   classes: classLabels,
   baseline: { label: baselineLabel, valAccuracy: r4(baselineValAcc) },
+  ruleBaseline: { basis: 'goal→majority action (train)', valAccuracy: r4(ruleValAcc) },
+  gate: { failIfWorse: failIfWorse, worseThanRule: worseThanRule, onlineAllowed: !worseThanRule },
   model: { trainAccuracy: r4(modelTrainAcc), valAccuracy: r4(modelValAcc) },
   perLabel,
   time: { trainMax: trainMaxT, valMin: valMinT, valMinGteTrainMax: valMinT >= trainMaxT },
@@ -392,7 +422,7 @@ if (outDir) {
 
 if (asJson) {
   console.log(JSON.stringify(payload, null, 2))
-  process.exit(0)
+  process.exit(failIfWorse && worseThanRule ? 3 : 0)
 }
 
 // ---------------------------------------------------------------- 人读输出
@@ -410,9 +440,15 @@ console.log(`   类别 ${C}：${classLabels.join(' ')}`)
 
 console.log('\n== 验证准确率 ==')
 console.log(`   baseline（${baselineLabel}）  ${pct(baselineValAcc)}（${baselineHit}/${nV}）`)
+console.log(`   规则（goal→动作）        ${pct(ruleValAcc)}（${ruleHits}/${nV}）`)
 console.log(`   模型（softmax+SGD）      ${pct(modelValAcc)}（${modelValHits}/${nV}）` +
   ` · 训练集 ${pct(modelTrainAcc)}`)
+process.exit(failIfWorse && worseThanRule ? 3 : 0)
 console.log(`   训练 ${epochs} epochs · lr=${lr} · seed=${seed} · ${trainMs}ms`)
+
+if (worseThanRule) {
+  console.log('\n⚠ 模型验证准确率低于规则基线（goal→动作）：按 M4 门禁不允许上线')
+}
 
 console.log('\n== 按标签（验证集） ==')
 const ordered = classLabels

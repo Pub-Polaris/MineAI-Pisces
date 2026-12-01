@@ -30,7 +30,7 @@ if (!fs.existsSync(cpFile)) {
 }
 const classpath = fs.readFileSync(cpFile, 'utf8').trim()
 
-const sources = [path.join(SRC, 'AStar.java'), path.join(TEST, 'AStarTest.java')]
+const sources = [path.join(SRC, 'AStar.java'), path.join(SRC, 'FallProbe.java'), path.join(TEST, 'AStarTest.java'), path.join(TEST, 'FallProbeTest.java')]
 for (const s of sources) {
   if (!fs.existsSync(s)) {
     console.error('缺源文件：' + s)
@@ -58,9 +58,14 @@ if (c.status !== 0) {
 }
 
 // 运行
-const r = spawnSync(JAVA, ['-cp', OUT + ';' + classpath, 'com.dshmc.bridge.AStarTest'], {
-  encoding: 'utf8',
-})
-process.stdout.write(r.stdout || '')
-if (r.stderr) process.stderr.write(r.stderr)
-process.exit(r.status ?? 1)
+const mains = ['com.dshmc.bridge.AStarTest', 'com.dshmc.bridge.FallProbeTest']
+let code = 0
+for (const main of mains) {
+  const r = spawnSync(JAVA, ['-cp', OUT + ';' + classpath, main], {
+    encoding: 'utf8',
+  })
+  process.stdout.write(r.stdout || '')
+  process.stderr.write(r.stderr || '')
+  if (r.status) code = r.status
+}
+process.exit(code)

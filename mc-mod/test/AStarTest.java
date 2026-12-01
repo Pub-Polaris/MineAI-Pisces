@@ -32,6 +32,7 @@ public final class AStarTest {
         testBudgetBounds();
         testLavaNeedsBridge();
         testDamageDetour();
+        testFallSafeDrop();
 
         System.out.println();
         System.out.println("passed " + passed + " / failed " + failed);
@@ -186,6 +187,28 @@ public final class AStarTest {
         check("damage strip: path found", !path.isEmpty());
         boolean detour = path.stream().anyMatch(p -> p.getZ() != 0);
         check("damage strip: path detours (z != 0)", detour);
+    }
+
+    /** 坠落伤害感知：预算不够时不走 6 格落差；预算够时允许安全掉落 */
+    private static void testFallSafeDrop() {
+        FakeWorld w = new FakeWorld();
+        w.ground(-5, 15, -5, 5);                       // 地面 y=0
+        for (int x = 0; x <= 3; x++) {
+            for (int z = -3; z <= 3; z++) w.set(x, 6, z, "stone");  // y=6 高台
+        }
+        BlockPos from = new BlockPos(1, 7, 0);
+        BlockPos to = new BlockPos(12, 1, 0);
+
+        AStar.fallDamageBudget = 2;   // 不允许损失 >2 血：6 格落差伤害 3 → 不能走
+        List<BlockPos> unsafe = AStar.findAirPath(w, from, to, 64, 50, false);
+        check("fall-safe: 6-drop rejected with budget 2", unsafe.isEmpty());
+
+        AStar.fallDamageBudget = 12;  // 允许：伤害 3 可接受
+        List<BlockPos> safe = AStar.findAirPath(w, from, to, 64, 50, false);
+        check("fall-safe: 6-drop allowed with budget 12", !safe.isEmpty());
+        boolean dropped = safe.stream().anyMatch(p -> p.getY() < 6);
+        check("fall-safe: path actually descends", dropped);
+        AStar.fallDamageBudget = 12;
     }
 
     private static String fmt(double d) {

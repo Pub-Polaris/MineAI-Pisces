@@ -38,7 +38,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.join(HERE, '..')
 const NODE = process.execPath
 
-const ALL = 'pickup,walk,astar-budget,nofreeze,craft-chain,flee,respawn,explore,motives,trace,smelt,chest,place,store,memory,lowhp-eat,bridge,run,freelook,use,sleep,door-walk,companion,together,house,farm,talk,pit-escape,farm-loop,mine,ride,talk-reply'
+const ALL = 'pickup,walk,astar-budget,nofreeze,craft-chain,flee,respawn,explore,motives,trace,smelt,chest,place,store,memory,lowhp-eat,bridge,run,freelook,use,sleep,door-walk,companion,together,house,farm,talk,pit-escape,farm-loop,mine,ride,talk-reply,shelter,wall-probe,fall-guard'
 /** 不改世界的场景（只走路/只读文件，或改完会还原）：日常回归用这一组 */
 const QUICK = 'walk,astar-budget,nofreeze,trace,run,freelook,motives,memory'
 const QUICK_SET = new Set(QUICK.split(','))
@@ -58,6 +58,7 @@ const NO_BUILD = Boolean(arg('no-build', false))
 const KEEP = Boolean(arg('keep', false))
 const DRY_RUN = Boolean(arg('dry-run', false))
 const NO_RESTART = Boolean(arg('no-restart', false))
+const FRESH = Boolean(arg('fresh', false))
 const YES = Boolean(arg('yes', false))
 const KEEP_BACKUPS = Math.max(1, Number(arg('keep-backups', 5)) || 5)
 const CONSOLE_LOG = path.join(DIR, 'logs', 'console.log')
@@ -209,8 +210,24 @@ function main() {
   log('停止现有服务器（如果开着）…')
   run('testserver.mjs', ['stop', '--dir', DIR])
 
+  /* 0a. --fresh：删掉测试世界重建。测试服世界会被前几轮场景改脏（坑/岩浆/高台），
+         脏世界会让 walk/run/motives 这类场景莫名 no-path —— 干净世界才可复现。 */
+  if (FRESH) {
+    for (const n of levelNames(DIR)) {
+      const w = path.join(DIR, n)
+      if (!fs.existsSync(w)) continue
+      try {
+        fs.rmSync(w, { recursive: true, force: true })
+        log('已删除世界 ' + n + '（--fresh）')
+      } catch (e) {
+        console.error('❌ 删除世界失败：' + n + ' ' + e.message)
+        return 1
+      }
+    }
+  }
+
   /* 0b. 停服之后再做快照，避免拷贝到写了一半的世界 */
-  if (needsBackup) {
+  if (needsBackup && !FRESH) {
     const b = backupWorld(DIR)
     log(b ? '世界快照：' + path.relative(ROOT, b) : '世界快照：跳过（没有 world/ 目录）')
   } else {

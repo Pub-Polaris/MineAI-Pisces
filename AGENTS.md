@@ -19,7 +19,7 @@
 ```
 server/FakePlayer     假玩家（ServerPlayer 子类，自己驱动 tick）
 server/ServerActions  走/爬/挖/放/用/打 + 最后两格精走 + 保命动作
-server/SelfTest       /dshmc selftest 场景（32 个）
+server/SelfTest       /dshmc selftest 场景（35 个）
 brain/BrainRunner     每 500ms 决策；AI 死亡复活；无资源时探索
 brain/{Reflex,Goals,Decide,Plan,Pickup}
 brain/{Motive,MotiveStore}  动机层：anchor/code/obsession（不进效用求和，见 docs/THESIS.md §11）
@@ -46,7 +46,7 @@ bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs
 | `node tools/setup-testserver.mjs [--dir ...]` | 装 headless NeoForge 测试服（幂等） |
 | `node tools/testserver.mjs start\|stop\|status\|console\|reset [--dir ...]` | 启停/RCON（PID 文件，绝不批量杀 javaw） |
 | `node tools/e2e.mjs --quick` | L1 安全回归（8 场景，不改世界；默认 testserver） |
-| `node tools/e2e.mjs` | L2 全量（32 场景，会改世界；testserver） |
+| `node tools/e2e.mjs` | L2 全量（35 场景，会改世界；testserver） |
 | `node tools/e2e.mjs --quick --no-restart --yes --dir P:\MCS` | 对运行中的真服发安全集（不重启） |
 | `node tools/world-restore.mjs --list / --restore ...` | 世界快照列表/回滚（L2 前自动快照） |
 | `node tools/test-mcp.mjs [--url ...]` | MCP 冒烟（initialize/tools/list/status/say） |
@@ -66,8 +66,8 @@ node tools/test-brain.mjs      # 决策纯函数
 node tests/run-all.mjs         # 插件侧 6 套（LEGACY 代码的测试，仍作为回归）
 node tools/check-linkage.mjs   # 联动 8 项（版本/配置键/词汇/动作契约/字段/import/SELFTEST/端口）
 node tools/test-trace-stats.mjs # trace-stats / trace-dataset 的 fixture 自测
-node tools/e2e.mjs --quick                         # L1 安全集（不改世界）
-node tools/e2e.mjs                                # L2 全量 32 场景（会改世界，只 testserver）
+node tools/e2e.mjs --quick --fresh                 # L1 安全集（干净世界；测试世界被场景改脏时用 --fresh）
+node tools/e2e.mjs                                # L2 全量 35 场景（会改世界，只 testserver）
 node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 ```
 
@@ -144,6 +144,14 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 - **拉杆要贴地放**（`FACE=FLOOR`）：默认 wall 拉杆挨着空气，旁边放门会把它弹掉（selftest 曾踩）。
 - **动机也要吃失败退避**：`Decide` 动机层检查 `blocked`（否则执念每 500ms 重选、失败 415 次）；
   `BrainRunner` 的退避按目标到期解除、时长 10s→20s→40s→80s→封顶 120s（`BLOCKED_UNTIL`）。
+- **感知（墙面/坠落）**：`server/WallProbe` 每 150ms 采样（3×3×(2n+1) + 头部 16 条 ±60° 16 格扇形射线），
+  计算在独立 daemon 线程；正面 ≥5 条命中判有墙，`/dshmc probe` 可看；走路卡住时墙高≥2 先垫上去。
+  `bridge/FallProbe` 做 3×3 垂直落点探测与坠落伤害（水0/干草蜂蜜0.2/床0.5/细雪0.8），
+  A* 用 `hp-8` 预算过滤安全掉落并加代价（缓存 key `${x},${z},${y},${budget}`）。
+  自检 `wall-probe` / `fall-guard`；单测 `FallProbeTest` 覆盖用户给的 8.1 矩阵。
+- **夜间避难所**：`server/Shelter.java`（夜里 + 怪 10 格/hp<16 + 没床 → 用 8 个方块围自己，
+  白天/4 分钟后拆墙出来）。**不盖顶**（中心格没有可点击支撑面）；`/dshmc shelter [status|stop]`。
+  背景：MCS 40 分钟死了 49 次。自检 `shelter`。
 - **观测 / 数据集**：`trace-stats` 有攻击质量/卡死 streak/昼夜/每目标 Top3 失败/`--json`；`trace-dataset` 把语料导成单步样本（state/action/result）。`test-trace-stats.mjs` 用临时 fixture 自测，CI 可跑。语料口径：`ok` 只是动作返回成功；决策每 500ms 一条而 result 只在动作结束出（大量未配对）。
 - **接话（P4）**：`ServerEvents.onChat` → `Say.onChat`；所有聊天记进 10 条环形缓冲，
   只在被点名（Sakura/樱）或问句（?/？/吗/在吗）时回；普通闲聊只记不说；自己的话忽略；
@@ -178,6 +186,7 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 - **石/矿必须先拿镐**：`destroyBlock` 没镐不掉落 → `no-pickaxe` 直接失败。
 - **自检清理必须恢复地面**：house/farm 清理只清地上一片，脚下两层恢复石头/泥土；
   否则地上留 6 格坑，她掉进去 A* 上不来，后续场景全 no-path。
+- **测试世界会被场景改脏**：L2 场景会挖坑/放岩浆/搭高台，跑多了 `walk/run/motives` 会在脏地形上莫名 no-path。`e2e --fresh` 会先删 testworld 重建（只在 testserver 用），比追每一处清理可靠。
 - **测试服要 flat**：`.data/testserver/server.properties` 必须有
   `level-type=minecraft\\:flat` + 生成层配置；删 `testworld` 重建后仍生效。
 - **外部启动的服 PID 不可信**：`testserver.mjs` 先用 RCON 探端口；外部服显示"（外部启动）"，

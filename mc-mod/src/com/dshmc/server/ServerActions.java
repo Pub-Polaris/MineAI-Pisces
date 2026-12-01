@@ -117,6 +117,13 @@ public final class ServerActions {
             lastPos = p.position();
             lastProgressAt = now;
         } else if (now - lastProgressAt > STUCK_MS) {
+            // 卡住时先看探针：正面 ≥5 条射线被反射且墙高 ≥2 → 可能是"绕不过去的墙"，垫上去
+            com.dshmc.server.WallProbe.Result wall = com.dshmc.server.WallProbe.get().result();
+            if (wall.wallAhead() && wall.wallHeight() >= 2) {
+                Log.info("[WALL] 前方墙 正面=" + wall.frontHits() + "/16 高="
+                        + wall.wallHeight() + "，尝试垫上去");
+                if (startPillar(p)) return;
+            }
             Log.info("走路卡住了，放弃");
             stop(p);
             return;
@@ -277,6 +284,8 @@ public final class ServerActions {
      */
     public static boolean walkTo(ServerPlayer p, int x, int y, int z, int maxNodes, long budgetMs) {
         ServerLevel level = (ServerLevel) p.level();
+        // 坠落伤害预算：最多损失 hp-8 的血（fall-safe A*，见 FallProbe）
+        com.dshmc.bridge.AStar.fallDamageBudget = Math.max(0, (int) p.getHealth() - 8);
         AStar.Voxels vox = voxels(level);
         BlockPos from = p.blockPosition();
         // 目标可能在空中/墙里，先找最近的可站立点

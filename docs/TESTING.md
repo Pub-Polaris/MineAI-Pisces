@@ -28,11 +28,11 @@
 | `node tools/check-linkage.mjs` | 联动项：版本、配置键、词汇表唯一、动作契约、上行字段、import 环、`SELFTEST` marker、测试服 JVM 参数 | 报错行会给「A 改了 B 没改」 |
 | `node tools/test-mcp.mjs` | MCP 冒烟（需要服在跑；initialize/tools/list/status/say） | HTTP/JSON-RPC 响应 |
 
-## 2. 自检场景（32 个）
+## 2. 自检场景（35 个）
 
 ```bash
-node tools/e2e.mjs --quick                                  # L1：8 个安全场景，默认 testserver
-node tools/e2e.mjs --quick --no-restart --yes --dir P:\MCS   # L1：不重启，直接对运行中的服发
+node tools/e2e.mjs --quick --fresh   # 建议：干净测试世界（--fresh 删 testworld 重建）                                  # L1：8 个安全场景，默认 testserver
+node tools/e2e.mjs --quick --fresh   # 建议：干净测试世界（--fresh 删 testworld 重建） --no-restart --yes --dir P:\MCS   # L1：不重启，直接对运行中的服发
 node tools/e2e.mjs                                          # L2：全量 19 个（testserver）
 node tools/e2e.mjs --scenario pickup,walk                   # 只跑指定场景
 ```
@@ -67,6 +67,9 @@ node tools/e2e.mjs --scenario pickup,walk                   # 只跑指定场景
 | `mine` | 3×3 石台+走道+3 铁矿，给石镐/煤/木棍 → 挖完回起点 | `mined≥2`、`raw_iron` 增加≥2、回到起点 ≤10 格 |
 | `farm-loop` | 3×3 田一轮（含补种）+ 田地记忆 | 耕地还在、补种后地上有作物、收割≥1、`field=1` |
 | `pit-escape` | 2 格深坑 + 16 圆石 → 她自己垫出来 | `escaped=1`（feet 回到地面）；跑完填回地面 |
+| `wall-probe` | 正前 4 格砌 5 宽 3 高石墙 → 探针采样 | 正面命中 ≥5、墙高 ≥2 |
+| `fall-guard` | 抬到 10 格高台，测同列落点伤害/预算 | fall=10 damage=7；hp10 无安全落点、hp20 有 |
+| `shelter` | 平地 + 24 圆石 + 夜里 → 启动避难所（测试短等待） | 8 面墙都放出来（built≥7），状态机正常收工 |
 | `talk-reply` | 注入 transport：模拟被点名/闲聊/开关关闭 | 被点名回一句、闲聊不回、关闭后不回 |
 | `talk` | 注入 transport：completions/responses 解析 + 去重 + 冷却 | `l1` 短句、重复/连续被抑制、responses 能说；不联网/不改世界 |
 | `companion` | social 记忆写入/重载 + `Social.decide` 四种情形 | `remembered/near/busy/reunion` 全 1，跑完清测试数据 |

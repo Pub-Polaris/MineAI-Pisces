@@ -107,6 +107,34 @@ public final class ServerCommands {
                                             false);
                                     return ok ? 1 : 0;
                                 })))
+                .then(Commands.literal("probe")
+                        .executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p != null) com.dshmc.server.WallProbe.get().forceNext();
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    com.dshmc.server.WallProbe.get().status()), false);
+                            return 1;
+                        }))
+                .then(Commands.literal("shelter")
+                        .executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            boolean ok = Shelter.get().start(p);
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    ok ? "开始围庇护所" : "围不了：" + Shelter.get().status()), false);
+                            return ok ? 1 : 0;
+                        })
+                        .then(Commands.literal("status").executes(ctx -> {
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    Shelter.get().status()), false);
+                            return 1;
+                        }))
+                        .then(Commands.literal("stop").executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            Shelter.get().stop(p);
+                            ctx.getSource().sendSuccess(() -> Component.literal("已停止"), false);
+                            return 1;
+                        })))
                 .then(Commands.literal("mine")
                         .then(Commands.argument("block", StringArgumentType.word())
                                 .executes(ctx -> {
@@ -479,6 +507,34 @@ public final class ServerCommands {
                                             false);
                                     return ok ? 1 : 0;
                                 })))
+                .then(Commands.literal("probe")
+                        .executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p != null) com.dshmc.server.WallProbe.get().forceNext();
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    com.dshmc.server.WallProbe.get().status()), false);
+                            return 1;
+                        }))
+                .then(Commands.literal("shelter")
+                        .executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            boolean ok = Shelter.get().start(p);
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    ok ? "开始围庇护所" : "围不了：" + Shelter.get().status()), false);
+                            return ok ? 1 : 0;
+                        })
+                        .then(Commands.literal("status").executes(ctx -> {
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    Shelter.get().status()), false);
+                            return 1;
+                        }))
+                        .then(Commands.literal("stop").executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            Shelter.get().stop(p);
+                            ctx.getSource().sendSuccess(() -> Component.literal("已停止"), false);
+                            return 1;
+                        })))
                 .then(Commands.literal("mine")
                         .executes(ctx -> {
                             ctx.getSource().sendSuccess(() -> Component.literal(

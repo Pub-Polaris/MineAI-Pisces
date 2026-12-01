@@ -94,6 +94,18 @@ public final class SelfTest {
     /** house 场景：是否成功开工 / 工地区域角 */
     private static boolean houseStarted = false;
     private static BlockPos houseCorner = null;
+    /** fall-guard 场景 */
+    private static BlockPos fallGuardBase = null;
+    private static int fallGuardFeetY = 0;
+
+    /** wall-probe 场景 */
+    private static BlockPos wallProbeBase = null;
+    private static long wallProbeAt = 0;
+
+    /** shelter 场景 */
+    private static BlockPos shelterBase = null;
+    private static boolean shelterStarted = false;
+
     /** ride 场景 */
     private static BlockPos rideBase = null;
     private static boolean rideStarted = false;
@@ -632,6 +644,80 @@ public final class SelfTest {
                 if (!started) {
                     report(name, false, "reason=start-failed");
                     cleanupPit(p);
+                    current = null;
+                }
+            }
+            case "fall-guard" -> {
+                // 坠落伤害探针（用户方案）：把玩家抬到 10 格高台，测同列落地伤害/安全预算
+                ServerLevel level = (ServerLevel) p.level();
+                fallGuardBase = p.blockPosition();
+                fallGuardFeetY = fallGuardBase.getY() + 10;
+                for (int dx = -1; dx <= 1; dx++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        level.setBlockAndUpdate(fallGuardBase.offset(dx, fallGuardFeetY - 1, dz),
+                                Blocks.STONE.defaultBlockState());
+                        for (int dy = 0; dy <= 3; dy++) {
+                            level.setBlockAndUpdate(fallGuardBase.offset(dx, fallGuardFeetY + dy, dz),
+                                    Blocks.AIR.defaultBlockState());
+                        }
+                    }
+                }
+                p.teleportTo(fallGuardBase.getX() + 0.5, fallGuardFeetY,
+                        fallGuardBase.getZ() + 0.5);
+                p.setDeltaMovement(0, 0, 0);
+                Log.info("[SELFTEST] fall-guard：高台 feetY=" + fallGuardFeetY);
+            }
+            case "wall-probe" -> {
+                // 前方墙面探针：铺平地 + 正前方砌 3 格高墙，脸朝墙，看 16 条射线是否判出墙
+                ServerLevel level = (ServerLevel) p.level();
+                wallProbeBase = p.blockPosition();
+                for (int dx = -3; dx <= 8; dx++) {
+                    for (int dz = -3; dz <= 3; dz++) {
+                        level.setBlockAndUpdate(wallProbeBase.offset(dx, -1, dz),
+                                Blocks.DIRT.defaultBlockState());
+                        for (int dy = 0; dy <= 4; dy++) {
+                            level.setBlockAndUpdate(wallProbeBase.offset(dx, dy, dz),
+                                    Blocks.AIR.defaultBlockState());
+                        }
+                    }
+                }
+                // 正前方（+X）4 格处砌一面 5 宽、3 高的墙
+                for (int dz = -2; dz <= 2; dz++) {
+                    for (int dy = 0; dy <= 2; dy++) {
+                        level.setBlockAndUpdate(wallProbeBase.offset(4, dy, dz),
+                                Blocks.STONE.defaultBlockState());
+                    }
+                }
+                p.teleportTo(wallProbeBase.getX() + 0.5, wallProbeBase.getY(),
+                        wallProbeBase.getZ() + 0.5);
+                p.setYRot(-90);   // 朝 +X
+                p.setDeltaMovement(0, 0, 0);
+                com.dshmc.server.WallProbe.get().forceNext();
+                wallProbeAt = System.currentTimeMillis();
+                Log.info("[SELFTEST] wall-probe：墙 @" + wallProbeBase.offset(4, 0, 0).toShortString());
+            }
+            case "shelter" -> {
+                // 夜间避难：铺一块平地，启动围栏（测试短等待），看 8 面墙是否放出来
+                ServerLevel level = (ServerLevel) p.level();
+                shelterBase = p.blockPosition();
+                for (int dx = -2; dx <= 2; dx++) {
+                    for (int dz = -2; dz <= 2; dz++) {
+                        level.setBlockAndUpdate(shelterBase.offset(dx, -1, dz),
+                                Blocks.DIRT.defaultBlockState());
+                        for (int dy = 0; dy <= 3; dy++) {
+                            level.setBlockAndUpdate(shelterBase.offset(dx, dy, dz),
+                                    Blocks.AIR.defaultBlockState());
+                        }
+                    }
+                }
+                giveTestItem(p, new ItemStack(Items.COBBLESTONE, 24));
+                level.setDayTime(18000);   // 夜里
+                shelterStarted = Shelter.get().start(p, true);
+                Log.info("[SELFTEST] shelter：start=" + shelterStarted + " "
+                        + Shelter.get().status());
+                if (!shelterStarted) {
+                    report(name, false, "reason=start-failed " + Shelter.get().status());
+                    cleanupShelter(p);
                     current = null;
                 }
             }
@@ -1369,6 +1455,59 @@ public final class SelfTest {
                     current = null;
                 }
             }
+            case "fall-guard" -> {
+                ServerLevel level = (ServerLevel) p.level();
+                com.dshmc.bridge.AStar.Voxels w = (x, y, z) ->
+                        ServerActions.idAt(level, new BlockPos(x, y, z));
+                int tx = fallGuardBase.getX() + 8;
+                int tz = fallGuardBase.getZ();
+                var landing = com.dshmc.bridge.FallProbe.probeColumn(w, tx, tz, fallGuardFeetY);
+                boolean gotLanding = landing != null;
+                int damage = gotLanding ? landing.damage() : -1;
+                int fall = gotLanding ? landing.fallDistance() : -1;
+                var cold = com.dshmc.bridge.FallProbe.probe3x3(w, tx, tz, fallGuardFeetY, 10, 8);
+                var warm = com.dshmc.bridge.FallProbe.probe3x3(w, tx, tz, fallGuardFeetY, 20, 8);
+                boolean ok = gotLanding && damage > 2 && !cold.hasSafeLanding()
+                        && warm.hasSafeLanding();
+                report(name, ok, "fall=" + fall + " damage=" + damage
+                        + " coldSafe=" + b2i(cold.hasSafeLanding())
+                        + " warmSafe=" + b2i(warm.hasSafeLanding()));
+                cleanupFallGuard(p);
+                current = null;
+            }
+            case "wall-probe" -> {
+                if (now - wallProbeAt < 1200) {
+                    com.dshmc.server.WallProbe.get().forceNext();
+                    return;
+                }
+                var r = com.dshmc.server.WallProbe.get().result();
+                boolean ok = r.frontHits() >= 5 && r.wallHeight() >= 2;
+                report(name, ok, "front=" + r.frontHits() + "/16 wall=" + b2i(r.wallAhead())
+                        + " height=" + r.wallHeight()
+                        + " nearest=" + String.format("%.1f", r.nearestDist()));
+                cleanupWallProbe(p);
+                current = null;
+            }
+            case "shelter" -> {
+                if (shelterStarted && Shelter.get().isBusy()) {
+                    if (now - phaseAt > 30000) {
+                        report(name, false, "reason=timeout " + Shelter.get().status());
+                        cleanupShelter(p);
+                        current = null;
+                    }
+                    return;
+                }
+                if (!shelterStarted) {
+                    report(name, false, "reason=not-started");
+                    current = null;
+                    return;
+                }
+                boolean ok = Shelter.get().statsBuilt() >= 7;
+                report(name, ok, "built=" + Shelter.get().statsBuilt()
+                        + " done=" + b2i(!Shelter.get().isBusy()));
+                cleanupShelter(p);
+                current = null;
+            }
             case "ride" -> {
                 if (rideStarted && com.dshmc.server.Riding.get().isBusy()) {
                     if (now - phaseAt > 60000) {
@@ -1617,6 +1756,85 @@ public final class SelfTest {
             }
         }
         p.getInventory().setItem(0, stack);
+    }
+
+    /** 清掉 fall-guard 场景 */
+    private static void cleanupFallGuard(ServerPlayer p) {
+        try {
+            ServerLevel level = (ServerLevel) p.level();
+            if (fallGuardBase != null) {
+                for (int dx = -1; dx <= 1; dx++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        for (int dy = -2; dy <= 5; dy++) {
+                            level.setBlockAndUpdate(fallGuardBase.offset(dx, fallGuardFeetY + dy, dz),
+                                    Blocks.AIR.defaultBlockState());
+                        }
+                        level.setBlockAndUpdate(fallGuardBase.offset(dx, -1, dz),
+                                Blocks.DIRT.defaultBlockState());
+                    }
+                }
+                p.teleportTo(fallGuardBase.getX() + 0.5, fallGuardBase.getY(),
+                        fallGuardBase.getZ() + 0.5);
+                p.setDeltaMovement(0, 0, 0);
+                p.setHealth(20.0f);
+            }
+        } catch (Throwable t) {
+            Log.warn("[SELFTEST] 清理 fall-guard 失败：" + t);
+        }
+        fallGuardBase = null;
+    }
+
+    /** 清掉 wall-probe 场景 */
+    private static void cleanupWallProbe(ServerPlayer p) {
+        try {
+            ServerLevel level = (ServerLevel) p.level();
+            if (wallProbeBase != null) {
+                for (int dx = -3; dx <= 8; dx++) {
+                    for (int dz = -3; dz <= 3; dz++) {
+                        level.setBlockAndUpdate(wallProbeBase.offset(dx, -1, dz),
+                                Blocks.DIRT.defaultBlockState());
+                        for (int dy = 0; dy <= 4; dy++) {
+                            level.setBlockAndUpdate(wallProbeBase.offset(dx, dy, dz),
+                                    Blocks.AIR.defaultBlockState());
+                        }
+                    }
+                }
+                p.teleportTo(wallProbeBase.getX() + 0.5, wallProbeBase.getY(),
+                        wallProbeBase.getZ() + 0.5);
+                p.setDeltaMovement(0, 0, 0);
+            }
+        } catch (Throwable t) {
+            Log.warn("[SELFTEST] 清理墙面探针失败：" + t);
+        }
+        wallProbeBase = null;
+    }
+
+    /** 清掉庇护所场景：清墙、恢复平地、把时间调回白天 */
+    private static void cleanupShelter(ServerPlayer p) {
+        try {
+            ServerLevel level = (ServerLevel) p.level();
+            if (shelterBase != null) {
+                for (int dx = -2; dx <= 2; dx++) {
+                    for (int dz = -2; dz <= 2; dz++) {
+                        level.setBlockAndUpdate(shelterBase.offset(dx, -1, dz),
+                                Blocks.DIRT.defaultBlockState());
+                        for (int dy = 0; dy <= 3; dy++) {
+                            level.setBlockAndUpdate(shelterBase.offset(dx, dy, dz),
+                                    Blocks.AIR.defaultBlockState());
+                        }
+                    }
+                }
+                p.teleportTo(shelterBase.getX() + 0.5, shelterBase.getY(),
+                        shelterBase.getZ() + 0.5);
+                p.setDeltaMovement(0, 0, 0);
+                level.setDayTime(1000);
+            }
+        } catch (Throwable t) {
+            Log.warn("[SELFTEST] 清理庇护所失败：" + t);
+        }
+        Shelter.get().reset();
+        shelterStarted = false;
+        shelterBase = null;
     }
 
     /** 清掉骑乘场景：撤掉马、恢复路面 */

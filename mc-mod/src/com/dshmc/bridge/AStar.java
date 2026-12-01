@@ -269,6 +269,42 @@ public final class AStar {
      */
     public static final long DEFAULT_BUDGET_MS = 12;
 
+    /**
+     * 允许的坠落伤害预算（hp - 目标血量，默认 20-8=12）。
+     * ServerActions.walkTo 前会按真实血量设置；测试可直接改。
+     */
+    public static int fallDamageBudget = 12;
+
+    /** 每点坠落伤害折算成多少寻路代价 */
+    private static final double FALL_DAMAGE_WEIGHT = 8.0;
+
+    /** 一次搜索内的落点探测缓存（key = x,z,y,budget，满足用户建议的 cacheKey） */
+    private static final Map<String, FallProbe.Landing> FALL_CACHE = new HashMap<>();
+
+    private static String fallCacheKey(int x, int z, int fromY, int budget) {
+        return x + "," + fromY + "," + z + "," + budget;
+    }
+
+    /** 候选方向没有 ±1 站台时：中心列优先、再 3×3，返回安全落点（带缓存） */
+    private static FallProbe.Landing safeLandingFor(Voxels w, BlockPos pos, int[] d,
+                                                     boolean allowDig, boolean allowBridge) {
+        int budget = Math.max(0, fallDamageBudget);
+        int cx = pos.getX() + d[0];
+        int cz = pos.getZ() + d[1];
+        String key = fallCacheKey(cx, cz, pos.getY(), budget);
+        if (FALL_CACHE.containsKey(key)) return FALL_CACHE.get(key);
+        FallProbe.Landing center = FallProbe.probeColumn(w, cx, cz, pos.getY());
+        if (center != null && center.damage() <= budget) {
+            FALL_CACHE.put(key, center);
+            return center;
+        }
+        // 中心列不行才做完整 3×3（最多 9×16 次检查，只在"要掉下去"时发生）
+        FallProbe.Result r = FallProbe.probe3x3(w, cx, cz, pos.getY(), 20, 20 - budget);
+        FallProbe.Landing best = FallProbe.chooseBestLanding(r.safe(), cx, cz);
+        FALL_CACHE.put(key, best);
+        return best;
+    }
+
     /** 上一次寻路的统计（给调用方打日志用；按线程隔离，服务端/客户端各一份） */
     public static final class Stats {
         public long ms;
@@ -378,6 +414,7 @@ public final class AStar {
                                  boolean allowDig, int maxNodes, long deadlineNanos,
                                  boolean allowBridge) {
         Stats st = LAST.get();
+        FALL_CACHE.clear();
         if (w == null) return Collections.emptyList();
         if (from.distSqr(to) > (long) maxDist * maxDist) return Collections.emptyList();
 
@@ -451,6 +488,39 @@ public final class AStar {
                         open.add(new long[]{nf.asLong(), (long) ((ng + h) * 100)});
                     }
                     break; // 这个方向只取第一个能站的
+                }
+                // ±1 都没有站台：按用户方案做 3×3 垂直探测找安全落点（中心列优先 + 缓存）
+                FallProbe.Landing landing = safeLandingFor(w, pos, d, allowDig, allowBridge);
+                if (landing != null && landing.damage() <= Math.max(0, fallDamageBudget)) {
+                    BlockPos nf = new BlockPos(landing.x(), landing.landingY(), landing.z());
+                    if (!closed.contains(nf)) {
+                        double stepCost2 = (diag ? 14.1 : 10.0)
+                                + landing.fallDistance() * 3.0
+                                + landing.damage() * FALL_DAMAGE_WEIGHT;
+                        if (!allowDig) {
+                            double hz = hazardCost(w, nf, allowBridge);
+                            if (hz != Double.MAX_VALUE) {
+                                stepCost2 += hz;
+                                double ng2 = g + stepCost2;
+                                if (ng2 < gScore.getOrDefault(nf, Double.MAX_VALUE)) {
+                                    gScore.put(nf, ng2);
+                                    cameFrom.put(nf, pos);
+                                    byHash.put(nf.asLong(), nf);
+                                    double h = Math.sqrt(nf.distSqr(to)) * 10;
+                                    open.add(new long[]{nf.asLong(), (long) ((ng2 + h) * 100)});
+                                }
+                            }
+                        } else {
+                            double ng2 = g + stepCost2;
+                            if (ng2 < gScore.getOrDefault(nf, Double.MAX_VALUE)) {
+                                gScore.put(nf, ng2);
+                                cameFrom.put(nf, pos);
+                                byHash.put(nf.asLong(), nf);
+                                double h = Math.sqrt(nf.distSqr(to)) * 10;
+                                open.add(new long[]{nf.asLong(), (long) ((ng2 + h) * 100)});
+                            }
+                        }
+                    }
                 }
             }
         }

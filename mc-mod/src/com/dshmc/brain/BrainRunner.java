@@ -244,6 +244,7 @@ public final class BrainRunner {
             Decide.Decision sleepD = sleepIfNeeded(p, now, f);
             Decide.Decision storeD = storeIfNeeded(p, now);
             Decide.Decision farmD = farmIfNeeded(p, now);
+            Decide.Decision shelterD = shelterIfNeeded(p, now, f);
             Set<String> blockedNow = BLOCKED;
             if (now < smeltBlockedUntil) {
                 blockedNow = new LinkedHashSet<>(BLOCKED);
@@ -253,6 +254,8 @@ public final class BrainRunner {
                 d = sleepD;
             } else if (storeD != null) {
                 d = storeD;
+            } else if (shelterD != null) {
+                d = shelterD;
             } else if (farmD != null) {
                 d = farmD;
             } else {
@@ -596,6 +599,10 @@ public final class BrainRunner {
                 if (com.dshmc.server.Miner.get().isBusy()) return true;
                 boolean ok = com.dshmc.server.Miner.get().start(p, ore, n);
                 return ok ? true : fail("no-ore");
+            }
+            case "SHELTER": {
+                boolean ok = com.dshmc.server.Shelter.get().start(p);
+                return ok ? true : fail("shelter-start");
             }
             case "FARM": {
                 // 记忆里的田：走到附近，把 3×3 交回 Farmer（单轮：收完补种）
@@ -1054,6 +1061,26 @@ public final class BrainRunner {
 
     public static boolean isFarmLoop() {
         return farmLoopEnabled;
+    }
+
+    private static long nextShelterCheck = 0;
+    private static long lastShelterAt = 0;
+
+    /** 夜里、有怪/血少、没床 → 把自己围起来躲着 */
+    private static Decide.Decision shelterIfNeeded(ServerPlayer p, long now, Feature f) {
+        if (com.dshmc.server.Shelter.get().isBusy()) return null;
+        if (now < nextShelterCheck) return null;
+        nextShelterCheck = now + 30_000;
+        if (!f.isNight()) return null;
+        if (now - lastShelterAt < 4 * 60_000) return null;
+        boolean danger = f.hostileDist() < 10 || f.hp() < 16;
+        if (!danger) return null;
+        // 有床/有屋子就先不自己围（睡觉/回家由别的维护决策负责）
+        if (Memory.get().nearestBed(p, 32) != null) return null;
+        if (com.dshmc.server.ServerInteract.firstNonFlammable(p) == null) return null;
+        lastShelterAt = now;
+        return new Decide.Decision("act", "maintenance:shelter", "shelter", null,
+                Action.shelter(), "夜里躲一下", null, false, "rule", null);
     }
 
     /** 白天、状态好、记得田、有种子 → 每 10 分钟去巡一次 */

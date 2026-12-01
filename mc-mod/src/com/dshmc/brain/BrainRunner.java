@@ -315,6 +315,23 @@ public final class BrainRunner {
                                         + "），先撤");
                             }
                         }
+                        // 死亡掉落：记下死亡点，白天/安全时回去捡装备（掉落物 5 分钟后消失）
+                        try {
+                            var death = com.dshmc.brain.Memory.get().lastDeath();
+                            if (death != null) {
+                                boolean nearHostile = nearest(p,
+                                        (net.minecraft.server.level.ServerLevel) p.level(),
+                                        net.minecraft.world.entity.monster.Monster.class, 16) != null;
+                                double d2 = p.blockPosition().distSqr(
+                                        new BlockPos(death.x(), death.y(), death.z()));
+                                if (!nearHostile && d2 <= 64 * 64) {
+                                    startRecover(death.x(), death.y(), death.z());
+                                    Log.info("[RESPAWN] 记下死亡点，回去捡装备 "
+                                            + death.x() + "," + death.z());
+                                }
+                            }
+                        } catch (Throwable ignored) {
+                        }
                         Log.info("[RESPAWN] 角色死亡 → 原地复活 hp=" + p.getHealth());
                         JsonObject ev = new JsonObject();
                         ev.addProperty("hp", p.getHealth());
@@ -357,6 +374,7 @@ public final class BrainRunner {
             Decide.Decision shelterD = shelterIfNeeded(p, now, f);
             Decide.Decision lightD = lightIfNeeded(p, now, f);
             Decide.Decision swordD = craftSwordIfNeeded(p, now);
+            Decide.Decision recoverD = recoverIfNeeded(p, now);
             Decide.Decision buildD = buildHomeIfNeeded(p, now, f);
             Set<String> blockedNow = BLOCKED;
             if (now < smeltBlockedUntil) {
@@ -373,6 +391,8 @@ public final class BrainRunner {
                 d = lightD;
             } else if (swordD != null) {
                 d = swordD;
+            } else if (recoverD != null) {
+                d = recoverD;
             } else if (buildD != null) {
                 d = buildD;
             } else if (farmD != null) {
@@ -1290,6 +1310,9 @@ public final class BrainRunner {
                 Action.craft("stone_sword", 1), "做把剑", null, false, "rule", null);
     }
 
+    /** 回死亡点捡装备 */
+    private static BlockPos recoverPoint = null;
+    private static long recoverUntil = 0;
     private static long nextHouseCheck = 0;
     private static long lastHouseAt = 0;
 
@@ -1330,6 +1353,37 @@ public final class BrainRunner {
     /** 只读判据（自检/监控用）：现在会不会想盖屋。 */
     public static boolean wouldBuildHome(ServerPlayer p, Feature f) {
         return buildHomeIfNeeded(p, System.currentTimeMillis(), f) != null;
+    }
+
+    public static void startRecover(int x, int y, int z) {
+        recoverPoint = new BlockPos(x, y, z);
+        recoverUntil = System.currentTimeMillis() + 120_000;
+    }
+
+    public static boolean isRecovering() {
+        return recoverPoint != null;
+    }
+
+    public static void clearRecover() {
+        recoverPoint = null;
+        recoverUntil = 0;
+    }
+
+    /** 死亡点在附近、暂时没怪 → 回去捡装备。 */
+    public static Decide.Decision recoverIfNeeded(ServerPlayer p, long now) {
+        if (recoverPoint == null) return null;
+        if (now > recoverUntil
+                || p.blockPosition().distSqr(recoverPoint) <= 9) {
+            clearRecover();
+            return null;
+        }
+        var level = (net.minecraft.server.level.ServerLevel) p.level();
+        boolean hostile = nearest(p, level,
+                net.minecraft.world.entity.monster.Monster.class, 12) != null;
+        if (hostile) return null;
+        return new Decide.Decision("act", "maintenance:recover", "recover", null,
+                Action.gotoPos(recoverPoint.getX(), recoverPoint.getZ(), "recover"),
+                "回死亡点捡装备", null, false, "rule", null);
     }
 
     private static long nextLightCheck = 0;

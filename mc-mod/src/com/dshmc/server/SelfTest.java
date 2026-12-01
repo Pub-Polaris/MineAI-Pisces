@@ -720,6 +720,21 @@ public final class SelfTest {
                     current = null;
                 }
             }
+            case "death-recover" -> {
+                // 回死亡点捡装备：设 8 格外的死亡点 → 决策必须是 recover
+                BrainRunner.clearRecover();
+                boolean before = BrainRunner.isRecovering();
+                BrainRunner.startRecover(p.getBlockX() + 8, p.getBlockY(), p.getBlockZ());
+                boolean started = BrainRunner.isRecovering();
+                var d = BrainRunner.recoverIfNeeded(p, System.currentTimeMillis());
+                boolean ok = !before && started && d != null
+                        && "recover".equals(d.goal())
+                        && "maintenance:recover".equals(d.rule());
+                report(name, ok, "before=" + b2i(before) + " started=" + b2i(started)
+                        + " goal=" + (d == null ? "null" : d.goal()));
+                BrainRunner.clearRecover();
+                current = null;
+            }
             case "wander-unstick" -> {
                 // 走不动自救：站在平地上给 8 圆石 → 应该开始垫高
                 unstickBase = p.blockPosition();

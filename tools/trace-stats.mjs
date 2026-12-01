@@ -73,7 +73,9 @@ if (lastMin > 0 && rows.length) {
   for (let i = rows.length - 1; i >= 0; i--) if ((rows[i].t || 0) < from) rows.splice(i, 1)
 }
 
+function r4(x) { return typeof x === 'number' ? Math.round(x * 100) / 100 : null }
 const byKind = {}
+let respawns = 0
 const goals = {}
 const basis = {}
 const okByGoal = {}
@@ -163,6 +165,8 @@ for (const r of rows) {
       streak = 0
       streakGoal = null
     }
+  } else if (r.k === 'event' && r.type === 'respawn') {
+    respawns++
   } else if (r.k === 'beat' && typeof r.dropped === 'number') {
     dropped = Math.max(dropped, r.dropped)
   }
@@ -186,6 +190,8 @@ const data = {
   badRows: bad,
   dropped,
   kinds: byKind,
+  deaths: respawns,
+  deathRatePerHour: lastMin > 0 ? r4(respawns * 60 / lastMin) : null,
   decisions,
   results,
   avgTookMs: avgTook,
@@ -217,6 +223,10 @@ console.log(`\n📂 ${dir}`)
 console.log(`   文件 ${files.length} 个 · 行 ${rows.length}（坏行 ${bad}）· 丢弃 ${dropped}`)
 console.log('\n== 行类型 ==')
 for (const [k, v] of top(byKind)) console.log(`   ${k.padEnd(10)} ${String(v).padStart(6)}`)
+if (respawns > 0) {
+  const rate = lastMin > 0 ? `（${(respawns * 60 / lastMin).toFixed(1)} 次/小时）` : ''
+  console.log(`   死亡/重生 ${respawns} 次${rate}`)
+}
 
 console.log('\n== 目标分布（decision.goal） ==')
 for (const [g, n] of top(goals)) {

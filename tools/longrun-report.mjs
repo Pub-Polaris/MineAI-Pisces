@@ -85,6 +85,7 @@ for (const k of ['day', 'night']) {
   lines.push(`- ${k === 'day' ? '白天' : '夜里'}：决策 ${n(v.decisions)} · 结果 ${n(v.results)} · 失败率 ${rate}`)
 }
 const au = d.autonomy || {}
+lines.push(`- 死亡/重生：${n(d.deaths)} 次${typeof d.deathRatePerHour === 'number' ? '（' + d.deathRatePerHour + ' 次/小时）' : ''}`)
 lines.push(`- 自主决策：${au.aloneRate ?? '-'}%（玩家在场 ${pct((au.near || 0) / Math.max(1, au.total || 1))}，未知 ${n(au.unknown)}）`)
 lines.push('')
 lines.push('## 5. 结论（人工补）')

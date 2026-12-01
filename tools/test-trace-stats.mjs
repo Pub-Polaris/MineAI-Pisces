@@ -46,6 +46,7 @@ const rows = [
   bad(base + 2500, 'ATTACK', 'survive', 'no-path'),
   nightAtk(base + 2600),
   bad(base + 2700, 'ATTACK', 'survive', 'no-path'),
+  { k: 'event', v: 1, t: base + 3000, type: 'respawn', data: { hp: 20 } },
 ]
 fs.writeFileSync(path.join(traceDir, 'trace-test.jsonl'),
   rows.map((r) => JSON.stringify(r)).join('\n') + '\n', 'utf8')
@@ -64,7 +65,8 @@ if (s) {
   t('决策数 = 4', s.decisions === 4, String(s.decisions))
   t('结果数 = 4', s.results === 4, String(s.results))
   t('攻击质量：1 次不掉血', s.attack && s.attack.noEffect === 1, JSON.stringify(s.attack))
-  t('卡死：最长连续 no-path = 2', s.stuck && s.stuck.maxStreak === 2, JSON.stringify(s.stuck))
+  t('死亡/重生 = 1', s.deaths === 1, String(s.deaths))
+t('卡死：最长连续 no-path = 2', s.stuck && s.stuck.maxStreak === 2, JSON.stringify(s.stuck))
   t('no-path 总数 = 2', s.stuck && s.stuck.total === 2, String(s.stuck && s.stuck.total))
   t('夜里决策 = 3', s.dayNight && s.dayNight.night.decisions === 3, JSON.stringify(s.dayNight))
   t('白天的 1 条成功', s.dayNight && s.dayNight.day.results === 1, JSON.stringify(s.dayNight))

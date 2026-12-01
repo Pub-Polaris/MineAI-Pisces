@@ -52,7 +52,7 @@ bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs
 | `node tools/test-mcp.mjs [--url ...]` | MCP 冒烟（initialize/tools/list/status/say） |
 | `node tools/mc-hle-score.mjs --all` | MC-HLE 档位统计（像人率/可行率/0 档） |
 | `node tools/look-stats.mjs` | 统计真人视线采集（`%TEMP%\\dshmc-look.jsonl`） |
-| `node tools/trace-stats.mjs --json` | 语料统计：目标/失败/攻击质量/卡死/昼夜（P6） |
+| `node tools/trace-stats.mjs --json` | 语料统计：目标/失败/攻击质量/卡死/昼夜/**死亡/重生次数**（P6） |
 | `node tools/trace-dataset.mjs [--out f]` | 语料 → 单步样本 JSONL（P5 学习闭环数据集） |
 | `node tools/test-trace-stats.mjs` | trace 两工具 fixture 自测（CI 可跑，18 项） |
 | `node tools/trace-train.mjs [--dir ...]` | trace → 时间切分 + 逻辑回归；规则基线与 `--fail-if-worse` 上线门禁 |

@@ -32,6 +32,7 @@
 | `node tools/test-talk-stats.mjs` | talk-stats fixture（7 项） | `talk-stats: 7 passed` |
 | `node tools/test-eval-sheet.mjs` | eval-sheet fixture（11 项） | `eval-sheet: 11 passed` |
 | `node tools/test-longrun-report.mjs` | longrun-report fixture（10 项） | `longrun-report: 10 passed` |
+| `node tools/test-audit-diff.mjs` | audit-diff fixture（9 项） | `audit-diff: 9 passed` |
 
 ## 2. 自检场景（52 个）
 

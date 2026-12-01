@@ -20,6 +20,7 @@ const fixture = {
   stuck: { total: 4, maxStreak: 2, worstGoal: 'idle', byGoal: { idle: 4 } },
   dayNight: { day: { decisions: 30, results: 28, fail: 1 }, night: { decisions: 30, results: 27, fail: 3 } },
   autonomy: { total: 60, near: 0, alone: 60, unknown: 0, aloneRate: 100 },
+  deaths: 12, deathRatePerHour: 6,
 }
 const jf = path.join(tmp, 'audit.json')
 fs.writeFileSync(jf, JSON.stringify(fixture), 'utf8')

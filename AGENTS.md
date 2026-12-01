@@ -207,6 +207,8 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
   自检 `yard`（含 `homeSet=1`）；**收工时把 home anchor 设为院子中心**；`reset()` 不清 `placed`。见 `docs/DSH/院子_261201.md`。
 - **长期动机（2026-12-01）**：`motive-24h` 自检把执念 `adoptedAt` 改成一天前，存盘→重载后动机层仍认它
   （M2「动机能保留 24h 自主目标」的可验证证据；动机文件仍是 `<gameDir>/dshmc/motives.json`）。
+- **关系量化（2026-12-02）**：Say.familiarity 每回一句 +1，随 say_memory.json 持久化；`/dshmc talk status` 显示；
+  talk-persist 断言跨重启不丢。见 `docs/DSH/关系量化_261202.md`。
 - **聊天统计（2026-12-01）**：Say.chatStats() 记 seen/addressed/replied，随 say_memory.json 持久化；
   tools/talk-stats.mjs --dir P:\MCS 读回复率/误触发率（真实回复为"发出前乐观计数"；MCS 要部署后停服一次才落盘）。
 - **多轮对话（2026-12-01）**：`Say.dialog` 保留最近 6 条"他/樱"对话并拼进 prompt，`chatExchanges()` 记轮数；

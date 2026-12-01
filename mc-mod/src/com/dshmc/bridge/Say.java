@@ -74,6 +74,8 @@ public final class Say {
     private long chatSeen = 0;
     private long chatAddressed = 0;
     private long chatReplied = 0;
+    /** 关系量化：每回一句 +1（跨重启保留，M3） */
+    private long familiarity = 0;
     /** 是否回应"被点名/问句"（llm.json 的 replyToChat，默认开） */
     private volatile boolean replyChat = true;
     private final Deque<Long> sentTimes = new ArrayDeque<>();
@@ -164,6 +166,7 @@ public final class Say {
                     + " model=" + cfg.model() + " key=" + (key().isBlank() ? "unset" : "set")
                     + " endpoint=" + host + " cooldown=" + coolLeft + "s"
                     + (lastLine == null ? "" : " last=\"" + lastLine + "\"")
+                    + " familiarity=" + familiarity
                     + (lastError == null ? "" : " lastError=" + lastError);
         }
     }
@@ -575,7 +578,10 @@ public final class Say {
         ServerPlayer target = findPlayerByName(sender, from);
         if (target == null) return;
         noteDialog("他：" + text);
-        synchronized (lock) { chatReplied++; }
+        synchronized (lock) {
+                chatReplied++;
+                familiarity++;
+            }
         maybeSpeak(target, from, "他刚说：" + text + "。"
                 + dialogContext() + contextOf(target, from, null));
     }
@@ -675,6 +681,7 @@ public final class Say {
                 chatAddressed++;
                 chatReplied++;
                 chatSeen++;
+                familiarity++;
             }
         }
         return line;
@@ -745,6 +752,7 @@ public final class Say {
             o.addProperty("chatSeen", chatSeen);
             o.addProperty("chatAddressed", chatAddressed);
             o.addProperty("chatReplied", chatReplied);
+            o.addProperty("familiarity", familiarity);
             com.google.gson.JsonArray arr = new com.google.gson.JsonArray();
             synchronized (lock) {
                 for (String d : dialog) arr.add(d);
@@ -772,6 +780,7 @@ public final class Say {
             if (o.has("chatSeen")) chatSeen = o.get("chatSeen").getAsLong();
             if (o.has("chatAddressed")) chatAddressed = o.get("chatAddressed").getAsLong();
             if (o.has("chatReplied")) chatReplied = o.get("chatReplied").getAsLong();
+            if (o.has("familiarity")) familiarity = o.get("familiarity").getAsLong();
             synchronized (lock) {
                 dialog.clear();
                 if (o.has("dialog")) {
@@ -798,6 +807,13 @@ public final class Say {
     }
 
     /** M3 统计快照（chatSeen/Addressed/Replied） */
+    /** 关系量化（目前只按回复轮数累计；设计见 docs/DSH/关系量化_261202.md） */
+    public long familiarity() {
+        synchronized (lock) {
+            return familiarity;
+        }
+    }
+
     public long[] chatStats() {
         synchronized (lock) {
             return new long[]{chatSeen, chatAddressed, chatReplied};
@@ -836,6 +852,7 @@ public final class Say {
             chatSeen = 0;
             chatAddressed = 0;
             chatReplied = 0;
+            familiarity = 0;
             lastAt = 0;
             lastLine = null;
             lastError = null;

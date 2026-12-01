@@ -90,7 +90,7 @@ node tools/e2e.mjs --scenario pickup,walk                   # 只跑指定场景
 | `drown-escape` | 水下一格 + 头顶冰块 → 反复 `swimUp` | 头格不再是水（真正出来），≤15s |
 | `yard` | 7×7 平地 + 64 圆石 → `YardBuilder` 围 5×5 围墙 | 墙块 ≥28、南门洞 2 格仍空、placed ≥28 |
 | `motive-24h` | 执念 adoptedAt 改成 24h 前 → 存盘/重载 → 动机层评估 | 仍保留且 evaluate 返回 gather_wood |
-| `talk-persist` | 两轮对话 → `saveMemory` → reset → `loadMemory` | 读回成功、对话含第一句、轮数 ≥1 |
+| `talk-persist` | 两轮对话 → `saveMemory` → reset → `loadMemory` | 读回成功、对话含第一句、轮数 ≥1、familiarity ≥2 |
 | `talk-memory` | 注入 transport 记录 prompt；两轮"被点名"对话 | 第二次 prompt 含第一句内容、轮数 ≥2 |
 | `talk-reply` | 注入 transport：模拟被点名/闲聊/开关关闭 | 被点名回一句、闲聊不回、关闭后不回 |
 | `talk` | 注入 transport：completions/responses 解析 + 去重 + 冷却 | `l1` 短句、重复/连续被抑制、responses 能说；不联网/不改世界 |

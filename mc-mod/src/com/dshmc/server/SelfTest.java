@@ -1015,9 +1015,11 @@ public final class SelfTest {
                 s.resetForTest();
                 boolean loaded = s.loadMemory(talkPersistPath);
                 boolean remembered = s.dialogContext().contains("你在干嘛");
-                boolean ok = loaded && remembered && s.chatExchanges() >= 1;
+                boolean ok = loaded && remembered && s.chatExchanges() >= 1
+                        && s.familiarity() >= 2;
                 report(name, ok, "loaded=" + b2i(loaded) + " remembered=" + b2i(remembered)
-                        + " exchanges=" + s.chatExchanges());
+                        + " exchanges=" + s.chatExchanges()
+                        + " familiarity=" + s.familiarity());
                 try {
                     java.nio.file.Files.deleteIfExists(talkPersistPath);
                 } catch (Throwable ignored) {

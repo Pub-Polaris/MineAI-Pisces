@@ -39,6 +39,7 @@
 | [DSH/反射动作_261129.md](DSH/反射动作_261129.md) | FLEE/MOVE_AWAY/SURFACE 在服务端没实现 → 濒死时每 500ms 空转 |
 | [DSH/重生_261129.md](DSH/重生_261129.md) | 服务端没有自动重生：hp=0 时决策机还在空转 |
 | [DSH/生存修复_261201.md](DSH/生存修复_261201.md) | 溺水/死亡循环的修复记录与部署后观测（respawn 0、policy 4%） |
+| [DSH/关系量化_261202.md](DSH/关系量化_261202.md) | 熟悉度 familiarity（回复计数，跨重启；talk-persist 断言） |
 | [DSH/点灯_261202.md](DSH/点灯_261202.md) | 夜里给家里点火把（HomeLight，自检 home-light） |
 | [DSH/家锚点_261201.md](DSH/家锚点_261201.md) | home anchor 初始化/设置与 return_home 的意义（自检 home-anchor） |
 | [DSH/策略上线_261201.md](DSH/策略上线_261201.md) | M4 混合策略：PolicyRuntime 只接管 survive（白名单/可关/回退） |

@@ -278,9 +278,27 @@ public final class Goals {
      */
     public static Choice chooseGoal(Feat f, Map<String, Map<String, Double>> weights,
                                     String current, double hysteresis, Set<String> blocked) {
+        return chooseGoal(f, weights, current, hysteresis, blocked, null);
+    }
+
+    /**
+     * 带日程偏好的选目标：效用先乘 Schedule.weightMultiplier(时段, 目标)，
+     * 再走滞后/退避/并列规则。phase=null 时行为与旧版完全一致。
+     */
+    public static Choice chooseGoal(Feat f, Map<String, Map<String, Double>> weights,
+                                    String current, double hysteresis, Set<String> blocked,
+                                    Schedule.Phase phase) {
         if (weights == null) weights = DEFAULT_WEIGHTS;
         Map<String, Map<String, Double>> feats = goalFeatureVector(f);
         Map<String, Double> utilities = goalUtilities(feats, weights);
+        if (phase != null) {
+            Map<String, Double> biased = new LinkedHashMap<>();
+            for (Map.Entry<String, Double> e : utilities.entrySet()) {
+                biased.put(e.getKey(),
+                        e.getValue() * Schedule.weightMultiplier(phase, e.getKey()));
+            }
+            utilities = biased;
+        }
         Map<String, Double> scores = new LinkedHashMap<>(utilities);
 
         // ② 滞后奖励只给"效用本来就 > 0"的目标

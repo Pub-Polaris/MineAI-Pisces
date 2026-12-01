@@ -318,8 +318,11 @@ public final class BrainRunner {
                 d = farmD;
             } else {
                 try {
+                    // 日程时段影响目标层权重（夜里下矿 ×0.5、白天优先目标 ×1.25）
+                    Schedule.Phase phase = Schedule.phaseOf(((ServerLevel) p.level()).getDayTime() % 24000L);
                     d = Decide.decide(f, Goals.DEFAULT_WEIGHTS, currentGoal, 0.15, blockedNow, motive,
-                        now - goalSince, com.dshmc.config.UserConfig.get().behavior.minCommitMs);
+                        now - goalSince, com.dshmc.config.UserConfig.get().behavior.minCommitMs,
+                        phase);
                 } catch (Throwable t) {
                     Log.warn("决策异常（继续用上一个目标）：" + t);
                     return;

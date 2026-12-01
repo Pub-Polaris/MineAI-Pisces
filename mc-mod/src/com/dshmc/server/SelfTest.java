@@ -699,6 +699,20 @@ public final class SelfTest {
                         && !Schedule.outdoorSafe(Schedule.Phase.DAY, true, 999)
                         && Schedule.outdoorSafe(Schedule.Phase.DAY, false, 999)
                         && !Schedule.outdoorSafe(Schedule.Phase.DAY, false, 5);
+                // 目标层已接日程：同一份特征在 DAY/NIGHT 的 mine_iron 分数不同
+                var needMine = new com.dshmc.brain.Goals.Feat(20, 20, 4, 4, 2, 999, 999,
+                        false, 15, 1, 1, 1, 1, 1, 90, 2, 2, 0, 0, 0, 0, 70, 0, java.util.Map.of());
+                double rawM = com.dshmc.brain.Goals.chooseGoal(needMine,
+                        com.dshmc.brain.Goals.DEFAULT_WEIGHTS, null, 0, null)
+                        .scores().getOrDefault("mine_iron", 0.0);
+                double dayM = com.dshmc.brain.Goals.chooseGoal(needMine,
+                        com.dshmc.brain.Goals.DEFAULT_WEIGHTS, null, 0, null,
+                        Schedule.Phase.DAY).scores().getOrDefault("mine_iron", 0.0);
+                double nightM = com.dshmc.brain.Goals.chooseGoal(needMine,
+                        com.dshmc.brain.Goals.DEFAULT_WEIGHTS, null, 0, null,
+                        Schedule.Phase.NIGHT).scores().getOrDefault("mine_iron", 0.0);
+                ok = ok && Math.abs(dayM - rawM * 1.25) < 1e-9
+                        && Math.abs(nightM - rawM * 0.5) < 1e-9;
                 report(name, ok, "phase(0/1000/5000/9000/13000/23000)="
                         + Schedule.phaseOf(0) + "/" + Schedule.phaseOf(1000) + "/"
                         + Schedule.phaseOf(5000) + "/" + Schedule.phaseOf(9000) + "/"

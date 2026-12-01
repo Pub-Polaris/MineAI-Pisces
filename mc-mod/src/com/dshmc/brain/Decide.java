@@ -166,6 +166,18 @@ public final class Decide {
     public static Decision decide(Feature f, Map<String, Map<String, Double>> weights,
                                   String currentGoal, double hysteresis, Set<String> blocked,
                                   Motive.Input motive, long goalAgeMs, long minCommitMs) {
+        return decide(f, weights, currentGoal, hysteresis, blocked, motive,
+                goalAgeMs, minCommitMs, null);
+    }
+
+    /**
+     * 带日程时段的完整决策：phase 只影响目标层权重（反射/动机不变）。
+     * phase=null 时与旧版完全一致。
+     */
+    public static Decision decide(Feature f, Map<String, Map<String, Double>> weights,
+                                  String currentGoal, double hysteresis, Set<String> blocked,
+                                  Motive.Input motive, long goalAgeMs, long minCommitMs,
+                                  Schedule.Phase phase) {
         Feature w = f == null ? Feature.defaults() : f;
 
         // 1) 反射层：保命优先，永远最高
@@ -218,7 +230,7 @@ public final class Decide {
 
         // 3) 目标层：效用最大者
         Goals.Choice picked = Goals.chooseGoal(w.toGoalsFeat(), weights, currentGoal,
-                hysteresis, effectiveBlocked);
+                hysteresis, effectiveBlocked, phase);
         String note = null;
 
         // 3b) 法典否决目标层选择 → 屏蔽后重选一次
@@ -226,7 +238,7 @@ public final class Decide {
         if (veto != null) {
             Set<String> b2 = new LinkedHashSet<>(effectiveBlocked == null ? Set.of() : effectiveBlocked);
             b2.add(veto);
-            picked = Goals.chooseGoal(w.toGoalsFeat(), weights, currentGoal, hysteresis, b2);
+            picked = Goals.chooseGoal(w.toGoalsFeat(), weights, currentGoal, hysteresis, b2, phase);
             note = "code_veto:" + veto;
         }
 

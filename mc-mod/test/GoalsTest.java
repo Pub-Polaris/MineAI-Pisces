@@ -1,4 +1,5 @@
 import com.dshmc.brain.Goals;
+import com.dshmc.brain.Schedule;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -34,6 +35,22 @@ public final class GoalsTest {
         System.out.println("  Goals 单测");
 
         // 全都够 -> idle（不该假装有事做）
+        // 日程：同一份"缺矿"特征，白天/夜里 mine_iron 分数应被乘 1.25 / 0.5
+        Goals.Feat needMine = new Goals.Feat(
+                20, 20, 4, 4, 2, 999, 999, false, 15,
+                1, 1, 1, 1, 1, 90,
+                2, 2, 0, 0, 0, 0, 70, 0, Map.of());
+        double rawMine = Goals.chooseGoal(needMine, Goals.DEFAULT_WEIGHTS, null, 0, null)
+                .scores().getOrDefault("mine_iron", 0.0);
+        double dayMine = Goals.chooseGoal(needMine, Goals.DEFAULT_WEIGHTS, null, 0, null,
+                Schedule.Phase.DAY).scores().getOrDefault("mine_iron", 0.0);
+        double nightMine = Goals.chooseGoal(needMine, Goals.DEFAULT_WEIGHTS, null, 0, null,
+                Schedule.Phase.NIGHT).scores().getOrDefault("mine_iron", 0.0);
+        t("日程: DAY mine_iron ×1.25", Math.abs(dayMine - rawMine * 1.25) < 1e-9,
+                "raw=" + rawMine + " day=" + dayMine);
+        t("日程: NIGHT mine_iron ×0.5", Math.abs(nightMine - rawMine * 0.5) < 1e-9,
+                "raw=" + rawMine + " night=" + nightMine);
+
         t("什么都够 -> idle", choose(good()).equals("idle"), choose(good()));
 
         // 低血 -> survive

@@ -157,7 +157,7 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
   `brain/Exploration`（已访问区块+路标，`<gameDir>/dshmc/explored.json`，`/dshmc explored`）、
   `ServerActions.bridgeAhead/digStairDown`（`/dshmc bridge`）；学习/评估：`tools/trace-train.mjs`、`tools/eval-run.mjs`。
   自检 `daily-plan` / `bridge-ahead` / `stair-mine` / `explore-unknown`（38→39）。见 `docs/DSH/基础层_261201.md`。
-  注意：Schedule 权重还没接进 Decide（只接了 farm 时段门槛），别以为已经按日程决策。
+  Schedule 权重已接进 Decide（`Goals.chooseGoal` 带 phase；白天偏好 ×1.25、夜里禁项 ×0.5，反射/动机不变）。
 - **感知（墙面/坠落）**：`server/WallProbe` 每 150ms 采样（3×3×(2n+1) + 头部 16 条 ±60° 16 格扇形射线），
   计算在独立 daemon 线程；正面 ≥5 条命中判有墙，`/dshmc probe` 可看；走路卡住时墙高≥2 先垫上去。
   `bridge/FallProbe` 做 3×3 垂直落点探测与坠落伤害（水0/干草蜂蜜0.2/床0.5/细雪0.8），

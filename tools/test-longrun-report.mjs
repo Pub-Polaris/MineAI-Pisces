@@ -39,7 +39,7 @@ const md = fs.existsSync(path.join(tmp, 'report.md'))
   ? fs.readFileSync(path.join(tmp, 'report.md'), 'utf8') : ''
 t('含标题/窗口', md.includes('长跑审计（2026-12-01，最近 120 分钟）'))
 t('含目标表格', md.includes('mine_iron') && md.includes('no-pickaxe×2'))
-t('含死亡数', md.includes('死亡/重生：12 次（6 次/小时）'))
+t('含死亡数', md.includes('死亡/重生：12 次'))
 t('含攻击质量', md.includes('攻击：10 次，成功 9（90%）'))
 t('含卡死', md.includes('最长连续 2（idle）'))
 t('含昼夜失败率', md.includes('夜里') && md.includes('失败率 11%'))

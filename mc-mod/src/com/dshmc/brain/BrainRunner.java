@@ -328,6 +328,7 @@ public final class BrainRunner {
             Decide.Decision storeD = storeIfNeeded(p, now);
             Decide.Decision farmD = farmIfNeeded(p, now);
             Decide.Decision shelterD = shelterIfNeeded(p, now, f);
+            Decide.Decision lightD = lightIfNeeded(p, now, f);
             Set<String> blockedNow = BLOCKED;
             if (now < smeltBlockedUntil) {
                 blockedNow = new LinkedHashSet<>(BLOCKED);
@@ -339,6 +340,8 @@ public final class BrainRunner {
                 d = storeD;
             } else if (shelterD != null) {
                 d = shelterD;
+            } else if (lightD != null) {
+                d = lightD;
             } else if (farmD != null) {
                 d = farmD;
             } else {
@@ -619,6 +622,10 @@ public final class BrainRunner {
                     return went ? true : fail("no-path");
                 }
                 return ServerActions.attack(p, t) ? true : fail("attack-failed");
+            }
+            case "LIGHT": {
+                boolean ok = com.dshmc.server.HomeLight.get().start(p);
+                return ok ? true : fail("light-start-failed");
             }
             case "GOTO": {
                 if (a.x() == null || a.z() == null) return fail("bad-target");
@@ -1206,6 +1213,28 @@ public final class BrainRunner {
     private static long lastShelterAt = 0;
 
     /** 夜里、有怪/血少、没床 → 把自己围起来躲着 */
+    private static long nextLightCheck = 0;
+    private static long lastLightAt = 0;
+
+    /** 夜里在家附近、天太黑、有火把 → 点灯（M1 生存） */
+    private static Decide.Decision lightIfNeeded(ServerPlayer p, long now, Feature f) {
+        if (com.dshmc.server.HomeLight.get().isBusy()) return null;
+        if (now < nextLightCheck) return null;
+        nextLightCheck = now + 60_000;
+        if (!f.isNight()) return null;
+        if (now - lastLightAt < 10 * 60_000) return null;
+        var anchor = com.dshmc.brain.MotiveStore.get().homeAnchor();
+        if (anchor == null) return null;
+        int hx = anchor.x(), hy = anchor.y(), hz = anchor.z();
+        if (p.blockPosition().distSqr(new BlockPos(hx, hy, hz)) > 32 * 32) return null;
+        if (com.dshmc.server.ServerInteract.countItemBare(p, "torch") < 2) return null;
+        var level = (net.minecraft.server.level.ServerLevel) p.level();
+        if (level.getMaxLocalRawBrightness(new BlockPos(hx, hy, hz)) >= 7) return null;
+        lastLightAt = now;
+        return new Decide.Decision("act", "maintenance:light", "light", null,
+                Action.lightHome(), "给家里点灯", null, false, "rule", null);
+    }
+
     private static Decide.Decision shelterIfNeeded(ServerPlayer p, long now, Feature f) {
         if (com.dshmc.server.Shelter.get().isBusy()) return null;
         if (now < nextShelterCheck) return null;

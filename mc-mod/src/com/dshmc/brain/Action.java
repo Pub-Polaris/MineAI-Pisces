@@ -76,6 +76,11 @@ public record Action(String type, String kind, int count, String item,
         return new Action("MINE", null, count, item, null, null, null, 0);
     }
 
+    /** 给家里点火把（夜间维护） */
+    public static Action lightHome() {
+        return new Action("LIGHT", null, 0, null, null, null, "home", 0);
+    }
+
     public static Action farm() {
         return new Action("FARM", null, 0, null, null, null, "看田", 0);
     }

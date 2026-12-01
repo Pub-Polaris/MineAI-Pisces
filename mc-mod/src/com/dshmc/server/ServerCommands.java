@@ -107,7 +107,15 @@ public final class ServerCommands {
                                             false);
                                     return ok ? 1 : 0;
                                 })))
-                .then(Commands.literal("home")
+                .then(Commands.literal("light").executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            boolean ok = HomeLight.get().start(p);
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    ok ? "开始给家里点火把" : "点灯失败：" + HomeLight.get().status()), false);
+                            return ok ? 1 : 0;
+                        }))
+                        .then(Commands.literal("home")
                         .executes(ctx -> {
                             FakePlayer p = requirePlayer(ctx.getSource());
                             if (p == null) return 0;
@@ -624,7 +632,15 @@ public final class ServerCommands {
                                             false);
                                     return ok ? 1 : 0;
                                 })))
-                .then(Commands.literal("home")
+                .then(Commands.literal("light").executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            boolean ok = HomeLight.get().start(p);
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    ok ? "开始给家里点火把" : "点灯失败：" + HomeLight.get().status()), false);
+                            return ok ? 1 : 0;
+                        }))
+                        .then(Commands.literal("home")
                         .executes(ctx -> {
                             FakePlayer p = requirePlayer(ctx.getSource());
                             if (p == null) return 0;
@@ -918,6 +934,14 @@ public final class ServerCommands {
                                     ctx.getSource().sendSuccess(() -> Component.literal(sb.toString()), false);
                                     return 1;
                                 }))
+                        .then(Commands.literal("light").executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            boolean ok = HomeLight.get().start(p);
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    ok ? "开始给家里点火把" : "点灯失败：" + HomeLight.get().status()), false);
+                            return ok ? 1 : 0;
+                        }))
                         .then(Commands.literal("home")
                                 .executes(ctx -> {
                                     FakePlayer p = requirePlayer(ctx.getSource());

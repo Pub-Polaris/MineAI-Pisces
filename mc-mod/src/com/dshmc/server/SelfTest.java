@@ -98,6 +98,10 @@ public final class SelfTest {
     /** yard 场景：院子中心 / 开始时间 */
     private static BlockPos yardCenter = null;
     private static long yardAt = 0;
+    /** home-light 场景 */
+    private static BlockPos lightHome = null;
+    private static long lightAt = 0;
+
     /** ride-boat 场景 */
     private static BlockPos boatBase = null;
     private static boolean boatStarted = false;
@@ -709,6 +713,32 @@ public final class SelfTest {
                     cleanupPit(p);
                     current = null;
                 }
+            }
+            case "home-light" -> {
+                // M1：夜里给家里点火把（4 个方向）
+                ServerLevel level = (ServerLevel) p.level();
+                lightHome = p.blockPosition();
+                for (int dx = -3; dx <= 3; dx++) {
+                    for (int dz = -3; dz <= 3; dz++) {
+                        level.setBlockAndUpdate(lightHome.offset(dx, -1, dz),
+                                Blocks.DIRT.defaultBlockState());
+                        for (int dy = 0; dy <= 2; dy++) {
+                            level.setBlockAndUpdate(lightHome.offset(dx, dy, dz),
+                                    Blocks.AIR.defaultBlockState());
+                        }
+                    }
+                }
+                com.dshmc.brain.MotiveStore.get().setHome(
+                        lightHome.getX(), lightHome.getY(), lightHome.getZ());
+                giveTestItem(p, new ItemStack(Items.TORCH, 8));
+                boolean started = com.dshmc.server.HomeLight.get().start(p);
+                Log.info("[SELFTEST] home-light：start=" + started + " "
+                        + com.dshmc.server.HomeLight.get().status());
+                if (!started) {
+                    report(name, false, "reason=light-start " + com.dshmc.server.HomeLight.get().status());
+                    current = null;
+                }
+                lightAt = System.currentTimeMillis();
             }
             case "ride-boat" -> {
                 // M2 补充：船（水面 24 格，骑上去开 12 格）
@@ -2230,6 +2260,32 @@ public final class SelfTest {
                 report(name, ok, "built=" + Shelter.get().statsBuilt()
                         + " roof=" + b2i(roof) + " done=" + b2i(!Shelter.get().isBusy()));
                 cleanupShelter(p);
+                current = null;
+            }
+            case "home-light" -> {
+                if (com.dshmc.server.HomeLight.get().isBusy()) {
+                    if (now - lightAt > 60000) {
+                        report(name, false, "reason=timeout "
+                                + com.dshmc.server.HomeLight.get().status());
+                        com.dshmc.server.HomeLight.get().stop(p);
+                        current = null;
+                    }
+                    return;
+                }
+                int placed = com.dshmc.server.HomeLight.get().statsPlaced();
+                ServerLevel lvl = (ServerLevel) p.level();
+                int torches = 0;
+                if (lightHome != null) {
+                    for (int dx = -3; dx <= 3; dx++) {
+                        for (int dz = -3; dz <= 3; dz++) {
+                            if ("torch".equals(ServerActions.idAt(lvl,
+                                    lightHome.offset(dx, 0, dz)))) torches++;
+                        }
+                    }
+                }
+                boolean ok = placed >= 2 && torches >= 2;
+                report(name, ok, "placed=" + placed + " torchesInWorld=" + torches);
+                com.dshmc.server.HomeLight.get().stop(p);
                 current = null;
             }
             case "ride-boat" -> {

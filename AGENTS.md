@@ -19,7 +19,7 @@
 ```
 server/FakePlayer     假玩家（ServerPlayer 子类，自己驱动 tick）
 server/ServerActions  走/爬/挖/放/用/打 + 最后两格精走 + 保命动作
-server/SelfTest       /dshmc selftest 场景（59 个）
+server/SelfTest       /dshmc selftest 场景（63 个）
 brain/BrainRunner     每 500ms 决策；AI 死亡复活；无资源时探索
 brain/{Reflex,Goals,Decide,Plan,Pickup}
 brain/{Motive,MotiveStore}  动机层：anchor/code/obsession（不进效用求和，见 docs/THESIS.md §11）
@@ -46,7 +46,7 @@ bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs
 | `node tools/setup-testserver.mjs [--dir ...]` | 装 headless NeoForge 测试服（幂等） |
 | `node tools/testserver.mjs start\|stop\|status\|console\|reset [--dir ...]` | 启停/RCON（PID 文件，绝不批量杀 javaw） |
 | `node tools/e2e.mjs --quick` | L1 安全回归（8 场景，不改世界；默认 testserver） |
-| `node tools/e2e.mjs` | L2 全量（59 场景，会改世界；testserver）；**默认跳过 smelt/mine/farm 系 6 个慢场景，跑 53 个约 170s**；`--slow` 才含全部 59 个 |
+| `node tools/e2e.mjs` | L2 全量（63 场景，会改世界；testserver）；**默认跳过 smelt/mine/farm 系 6 个慢场景，跑 57 个约 180s**；`--slow` 才含全部 63 个 |
 | `node tools/e2e.mjs --fast --scenario x` | 服务器已在跑时直接复用（不构建/不部署/不重启），单场景约 2s |
 | `node tools/e2e.mjs --quick --no-restart --yes --dir P:\MCS` | 对运行中的真服发安全集（不重启） |
 | `node tools/world-restore.mjs --list / --restore ...` | 世界快照列表/回滚（L2 前自动快照） |
@@ -80,7 +80,7 @@ node tests/run-all.mjs         # 插件侧 6 套（LEGACY 代码的测试，仍�
 node tools/check-linkage.mjs   # 联动 8 项（版本/配置键/词汇/动作契约/字段/import/SELFTEST/端口）
 node tools/test-trace-stats.mjs # trace-stats / trace-dataset 的 fixture 自测
 node tools/e2e.mjs --quick --fresh                 # L1 安全集（干净世界；测试世界被场景改脏时用 --fresh）
-node tools/e2e.mjs                                # L2 全量 59 场景（会改世界，只 testserver；默认跳过 6 个慢场景）
+node tools/e2e.mjs                                # L2 全量 63 场景（会改世界，只 testserver；默认跳过 6 个慢场景）
 node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 ```
 
@@ -183,6 +183,13 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
   自检 `drown-escape`：水下一格 + 头顶冰块，要求真的出来（头格不是水），约 3s PASS。
 - **战斗节奏（2026-12-02）**：`server/Combat` 按武器表选剑>斧>空手，`ready` 等冷却满（剑 1.6 攻速 ≈0.62s）
   才 `p.attack()`（满伤害+横扫）；冷却没好返回 wait，不再每 500ms 空挥。ATTACK/HUNT 都走 `attackPaced`；自检 `combat-pacing`。
+- **战斗走位（2026-12-02）**：冷却没好且近战怪贴脸（≤2.6 格）→ `Combat.shouldKite` + `retreatStep` 后撤 2 格等冷却；
+  骷髅/苦力怕不套用（远程要贴、苦力怕先逃）。自检 `combat-kite`（纯判据）。
+- **自动穿甲（2026-12-02）**：`ServerInteract.equipArmor` 按材质换每槽最佳，死亡复活后 30s 内自动穿回；
+  **扫描只取主背包 0–35 槽**（`getInventory` 容器包含 36–39 装备槽，扫全量会反复“穿同一件”）。自检 `armor-equip`。
+- **床与睡眠（2026-12-02）**：3 羊毛 + 3 木板可合成任意颜色床（`ServerCraft` 羊毛归一 `wool`、按羊毛颜色选 `<color>_bed`）；
+  夜里 `computeSleep` 用 **dayTime 判夜**（`Feature.isNight` 在 flat 世界恒 false 的坑）；缺羊毛时 HUNT 优先找羊。
+  自检 `bed-craft` / `sleep-night`。
 - **人类式露天基地（2026-12-02 用户口径）**：`server/BaseCamp` 在 home 附近摆**大箱子(2)+熔炉+工作台+床+篝火**，
   完全露天不盖墙；缺材料先合成；完成后 home 设为基地中心。`maintenance:camp`（白天/材料够/家里没有设施）+
   `/dshmc camp [status|stop]`；自检 `base-camp`。见 `docs/DSH/战斗与基地_261202.md`。

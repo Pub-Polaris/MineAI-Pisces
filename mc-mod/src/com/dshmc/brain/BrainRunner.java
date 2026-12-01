@@ -360,6 +360,14 @@ public final class BrainRunner {
             // 🔴 自检期间暂停决策机（否则每个场景会被脑的 GOTO/WANDER 抢路，状态机永远走不动）
             if (paused) return;
             purgeExpiredBackoffs(now);
+            // 被动维护：有甲就穿（死亡会掉装备，复活后要重新穿）
+            if (now >= nextEquipCheck) {
+                nextEquipCheck = now + 30_000;
+                try {
+                    com.dshmc.server.ServerInteract.equipArmor(p);
+                } catch (Throwable ignored) {
+                }
+            }
             // 陪伴第二课：展示完把手上的东西换回去
             if (showUntil > 0 && now > showUntil) {
                 if (showPrevSlot >= 0 && showPrevSlot < 9) p.getInventory().selected = showPrevSlot;
@@ -659,6 +667,12 @@ public final class BrainRunner {
                 // 人类会等攻击冷却满了再砍（剑 1.6 攻速 ≈0.62s）；没满就继续等/贴住
                 int atk = com.dshmc.server.Combat.attackPaced(p, t);
                 if (atk == 0) {
+                    // 冷却没好、近战怪又贴脸：后撤 2 格等冷却（人类不会站桩挨打）
+                    if (com.dshmc.server.Combat.shouldKite(p, t)
+                            && com.dshmc.server.Combat.retreatStep(p, t)) {
+                        Log.info("[COMBAT] kite 等冷却 进度="
+                                + String.format("%.2f", com.dshmc.server.Combat.progress(p)));
+                    }
                     return true;                     // 等冷却，不算失败
                 }
                 if (atk < 0) return fail("attack-failed");
@@ -668,7 +682,13 @@ public final class BrainRunner {
                 return true;
             }
             case "HUNT": {
-                Entity t = nearest(p, level, Animal.class, 24);
+                // 缺床/羊毛时优先杀羊（羊毛能做床）
+                boolean needWool = com.dshmc.server.ServerInteract.countItemEnding(p, "_wool") < 3
+                        && com.dshmc.server.ServerInteract.countItemEnding(p, "_bed") < 1;
+                Entity sheep = needWool
+                        ? nearest(p, level, net.minecraft.world.entity.animal.Sheep.class, 32)
+                        : null;
+                Entity t = sheep != null ? sheep : nearest(p, level, Animal.class, 24);
                 // 🔴 审计：get_food 36 次 no-animal（夜里/水边附近没动物）。先扩到 48 格再判失败。
                 if (t == null) t = nearest(p, level, Animal.class, 48);
                 if (t == null) return fail("no-animal");
@@ -1145,8 +1165,13 @@ public final class BrainRunner {
         }
         if (now < nextSleepCheck) return null;
         nextSleepCheck = now + 3000;
-        if (f == null || !f.isNight()) return null;
-        if (f.hostileDist() < 10) return null;
+        return computeSleep(p, f);
+    }
+
+    /** 只读判据（自检/监控用）：现在会去睡吗（不看 3s 节流） */
+    public static Decide.Decision computeSleep(ServerPlayer p, Feature f) {
+        if (!isNightNow(p)) return null;
+        if (f != null && f.hostileDist() < 10) return null;
         BlockPos bed = Memory.get().nearestBed(p, 64);
         if (bed == null) bed = com.dshmc.server.ServerInteract.nearestBed(p, 24);
         if (bed == null) return null;
@@ -1366,6 +1391,7 @@ public final class BrainRunner {
                 "回死亡点捡装备", null, false, "rule", null);
     }
 
+    private static long nextEquipCheck = 0;
     private static long nextCampCheck = 0;
     private static long lastCampAt = 0;
 

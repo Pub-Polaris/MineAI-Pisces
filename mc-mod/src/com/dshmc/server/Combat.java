@@ -86,4 +86,38 @@ public final class Combat {
     public static boolean isLiving(Entity e) {
         return e instanceof LivingEntity le && le.isAlive() && le.getHealth() > 0;
     }
+
+    /* ------------------------- 走位：冷却没好时后撤等 ------------------------- */
+
+    /**
+     * 纯判据（可离线单测）：冷却没好 + 近战怪贴脸 → 后撤等冷却。
+     * 骷髅（远程）不后撤（应该贴上去）；苦力怕由调用方先撤（爆炸）。
+     */
+    public static boolean shouldKite(float progress, double distSqr, boolean meleeHostile) {
+        return progress < 0.85f && distSqr <= 6.76 && meleeHostile;
+    }
+
+    public static boolean shouldKite(ServerPlayer p, Entity target) {
+        if (p == null || target == null) return false;
+        if (!(target instanceof net.minecraft.world.entity.monster.Monster)) return false;
+        if (target instanceof net.minecraft.world.entity.monster.Skeleton) return false;
+        if (target instanceof net.minecraft.world.entity.monster.Creeper) return false;
+        return shouldKite(progress(p), target.distanceToSqr(p), true);
+    }
+
+    /** 往后撤 2 格（不给目标白嫖血量）；成功走起来返回 true */
+    public static boolean retreatStep(ServerPlayer p, Entity target) {
+        if (p == null || target == null) return false;
+        try {
+            double dx = p.getX() - target.getX();
+            double dz = p.getZ() - target.getZ();
+            double len = Math.hypot(dx, dz);
+            if (len < 0.05) return false;
+            int x = (int) Math.round(p.getX() + dx / len * 2.0);
+            int z = (int) Math.round(p.getZ() + dz / len * 2.0);
+            return ServerActions.walkTo(p, x, p.blockPosition().getY(), z, 48);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
 }

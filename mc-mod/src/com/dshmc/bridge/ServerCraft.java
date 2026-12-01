@@ -66,7 +66,7 @@ public final class ServerCraft {
         // 依赖在表里的插入顺序不保证可逆（实测 wooden_pickaxe 反转后先做 stick，
         // 而 stick 要木板 → 每轮 craft-failed）。按依赖关系做拓扑排序。
         java.util.List<String> order = topoOrder(plan.steps());
-        int before = countBare(player, bareItem);
+        int before = countAbstract(player, bareItem);
         for (String step : order) {
             int n = plan.steps().getOrDefault(step, 0);
             if (n <= 0 || !com.dshmc.brain.Plan.RECIPES.containsKey(step)) continue;
@@ -79,7 +79,7 @@ public final class ServerCraft {
                 break;
             }
         }
-        int after = countBare(player, bareItem);
+        int after = countAbstract(player, bareItem);
         Log.info("[CRAFT] 完成 " + bareItem + " x" + times + "：" + before + " → " + after);
         return after - before;
     }
@@ -93,6 +93,7 @@ public final class ServerCraft {
             if (st.isEmpty()) continue;
             String id = BuiltInRegistries.ITEM.getKey(st.getItem()).getPath();
             if (id.endsWith("_planks")) out.merge("planks", st.getCount(), Integer::sum);
+            else if (id.endsWith("_wool")) out.merge("wool", st.getCount(), Integer::sum);
             else if (id.endsWith("_log")) out.merge("oak_log", st.getCount(), Integer::sum);
             else out.merge(id, st.getCount(), Integer::sum);
         }
@@ -144,6 +145,20 @@ public final class ServerCraft {
      * 仍选 oak_planks，第二块木板就 craft-failed（语料里 craft_tools 12 次全败的根因之一）。
      */
     private static String concreteId(String planItem, ServerPlayer player) {
+        if (planItem.equals("bed")) {
+            // 床按现有羊毛颜色选：red_wool → red_bed；没有就 white_bed
+            var invB = player.getInventory();
+            for (int i = 0; i < invB.getContainerSize(); i++) {
+                ItemStack st = invB.getItem(i);
+                if (st.isEmpty()) continue;
+                String id = BuiltInRegistries.ITEM.getKey(st.getItem()).getPath();
+                if (id.endsWith("_wool")) {
+                    String bed = id.substring(0, id.length() - "_wool".length()) + "_bed";
+                    if (itemExists(bed)) return bed;
+                }
+            }
+            return "white_bed";
+        }
         if (!planItem.equals("planks")) return planItem;
         var inv = player.getInventory();
         String best = null;
@@ -189,6 +204,12 @@ public final class ServerCraft {
         } catch (Throwable t) {
             return false;
         }
+    }
+
+    /** 抽象物品计数：床按 *_bed 后缀数（具体颜色不同） */
+    private static int countAbstract(ServerPlayer p, String bareItem) {
+        if ("bed".equals(bareItem)) return com.dshmc.server.ServerInteract.countItemEnding(p, "_bed");
+        return countBare(p, bareItem);
     }
 
     /** 数背包里某个裸名物品有多少 */

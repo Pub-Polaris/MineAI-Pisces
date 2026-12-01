@@ -354,6 +354,94 @@ public final class ServerInteract {
         return slot >= 0 && holdItem(p, slot);
     }
 
+    /* ------------------------------------------------------ 装备/盔甲 --- */
+
+    /** 材质等级（越高越好）；不是盔甲返回 0 */
+    private static int armorRank(String id) {
+        if (id == null || id.isEmpty()) return 0;
+        if (!(id.endsWith("_helmet") || id.endsWith("_chestplate")
+                || id.endsWith("_leggings") || id.endsWith("_boots"))) {
+            return 0;
+        }
+        if (id.startsWith("netherite_")) return 6;
+        if (id.startsWith("diamond_")) return 5;
+        if (id.startsWith("iron_")) return 4;
+        if (id.startsWith("chainmail_")) return 3;
+        if (id.startsWith("golden_")) return 2;
+        if (id.startsWith("leather_")) return 1;
+        if (id.equals("turtle_helmet")) return 4;
+        return 1;
+    }
+
+    /**
+     * 自动穿最好的盔甲：按槽位（头/胸/腿/脚）比较材质，换下来的放回背包。
+     * 只在假玩家身上用（死亡后装备会掉，复活后要能重新穿）。
+     *
+     * @return 实际换上的件数
+     */
+    public static int equipArmor(ServerPlayer p) {
+        if (p == null) return 0;
+        int worn = 0;
+        var inv = p.getInventory();
+        net.minecraft.world.entity.EquipmentSlot[] slots = {
+                net.minecraft.world.entity.EquipmentSlot.HEAD,
+                net.minecraft.world.entity.EquipmentSlot.CHEST,
+                net.minecraft.world.entity.EquipmentSlot.LEGS,
+                net.minecraft.world.entity.EquipmentSlot.FEET};
+        for (var slot : slots) {
+            String cur = "";
+            ItemStack curStack = p.getItemBySlot(slot);
+            if (!curStack.isEmpty()) {
+                cur = net.minecraft.core.registries.BuiltInRegistries.ITEM
+                        .getKey(curStack.getItem()).getPath();
+            }
+            int bestRank = armorRank(cur);
+            int bestSlot = -1;
+            int mainSlots = Math.min(36, inv.getContainerSize());
+            for (int i = 0; i < mainSlots; i++) {
+                ItemStack st = inv.getItem(i);
+                if (st.isEmpty()) continue;
+                String id = net.minecraft.core.registries.BuiltInRegistries.ITEM
+                        .getKey(st.getItem()).getPath();
+                int r = armorRank(id);
+                if (r > bestRank) {
+                    bestRank = r;
+                    bestSlot = i;
+                }
+            }
+            if (bestSlot < 0) continue;
+            ItemStack st = inv.getItem(bestSlot);
+            inv.setItem(bestSlot, ItemStack.EMPTY);
+            p.setItemSlot(slot, st);
+            if (!curStack.isEmpty()) {
+                if (!inv.add(curStack.copy())) {
+                    p.drop(curStack.copy(), false);
+                }
+            }
+            worn++;
+        }
+        if (worn > 0) {
+            Log.info("[ARMOR] 换上 " + worn + " 件：" + summarizeArmor(p));
+        }
+        return worn;
+    }
+
+    private static String summarizeArmor(ServerPlayer p) {
+        StringBuilder sb = new StringBuilder();
+        for (var slot : new net.minecraft.world.entity.EquipmentSlot[]{
+                net.minecraft.world.entity.EquipmentSlot.HEAD,
+                net.minecraft.world.entity.EquipmentSlot.CHEST,
+                net.minecraft.world.entity.EquipmentSlot.LEGS,
+                net.minecraft.world.entity.EquipmentSlot.FEET}) {
+            ItemStack st = p.getItemBySlot(slot);
+            if (st.isEmpty()) continue;
+            if (sb.length() > 0) sb.append(',');
+            sb.append(net.minecraft.core.registries.BuiltInRegistries.ITEM
+                    .getKey(st.getItem()).getPath());
+        }
+        return sb.length() == 0 ? "(空)" : sb.toString();
+    }
+
     /* ------------------------------------------------------ 方块交互 --- */
 
     /** 空手右键就有用的方块（门/拉杆/按钮/床/工作台/箱子…），按 Block 类型判断 */
@@ -404,6 +492,21 @@ public final class ServerInteract {
             Log.warn("[USE] 交互失败 " + pos + "：" + t);
             return false;
         }
+    }
+
+    /** 数背包里 ID 以某后缀结尾的物品（羊毛任意颜色等） */
+    public static int countItemEnding(ServerPlayer p, String suffix) {
+        if (p == null) return 0;
+        int n = 0;
+        var inv = p.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack st = inv.getItem(i);
+            if (st.isEmpty()) continue;
+            String id = net.minecraft.core.registries.BuiltInRegistries.ITEM
+                    .getKey(st.getItem()).getPath();
+            if (id.endsWith(suffix)) n += st.getCount();
+        }
+        return n;
     }
 
     /** 找物品槽（给 Farmer 的水桶兜底用） */

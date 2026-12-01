@@ -57,6 +57,13 @@ public final class SelfTest {
 
     private SelfTest() {}
 
+    /** 物品 id 的裸名（装甲断言用） */
+    private static String idOf(ItemStack st) {
+        if (st == null || st.isEmpty()) return "";
+        return net.minecraft.core.registries.BuiltInRegistries.ITEM
+                .getKey(st.getItem()).getPath();
+    }
+
     /** 待跑的场景（队列） */
     private static final Deque<String> QUEUE = new ArrayDeque<>();
     private static String current = null;
@@ -793,6 +800,73 @@ public final class SelfTest {
                 boolean ok = made >= 1 && after > before && held;
                 report(name, ok, "made=" + made + " before=" + before + " after=" + after
                         + " held=" + b2i(held));
+                current = null;
+            }
+            case "combat-kite" -> {
+                // 走位：冷却没好 + 近战怪贴脸 → 后撤；冷却满/距离远/非怪 → 不后撤
+                boolean kite = Combat.shouldKite(0.30f, 4.0, true);
+                boolean ready = Combat.shouldKite(0.95f, 4.0, true);
+                boolean far = Combat.shouldKite(0.30f, 9.0, true);
+                boolean notMonster = Combat.shouldKite(0.30f, 4.0, false);
+                boolean ok = kite && !ready && !far && !notMonster;
+                report(name, ok, "kite=" + b2i(kite) + " readyNo=" + b2i(!ready)
+                        + " farNo=" + b2i(!far) + " cowNo=" + b2i(!notMonster));
+                current = null;
+            }
+            case "armor-equip" -> {
+                giveTestItem(p, new ItemStack(Items.IRON_HELMET, 1));
+                giveTestItem(p, new ItemStack(Items.IRON_CHESTPLATE, 1));
+                giveTestItem(p, new ItemStack(Items.IRON_LEGGINGS, 1));
+                giveTestItem(p, new ItemStack(Items.IRON_BOOTS, 1));
+                int n1 = ServerInteract.equipArmor(p);
+                giveTestItem(p, new ItemStack(Items.DIAMOND_HELMET, 1));
+                int n2 = ServerInteract.equipArmor(p);
+                boolean headDiamond = "diamond_helmet".equals(idOf(
+                        p.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD)));
+                boolean feetIron = "iron_boots".equals(idOf(
+                        p.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.FEET)));
+                boolean ok = n1 == 4 && n2 == 1 && headDiamond && feetIron;
+                report(name, ok, "worn=" + n1 + " upgrade=" + n2
+                        + " head=" + idOf(p.getItemBySlot(
+                                net.minecraft.world.entity.EquipmentSlot.HEAD))
+                        + " feet=" + idOf(p.getItemBySlot(
+                                net.minecraft.world.entity.EquipmentSlot.FEET)));
+                current = null;
+            }
+            case "bed-craft" -> {
+                // 3 羊毛 + 3 木板 → 床（任意颜色）；先清掉旧床保证可复现
+                var inv = p.getInventory();
+                for (int i = 0; i < inv.getContainerSize(); i++) {
+                    var st = inv.getItem(i);
+                    if (!st.isEmpty() && idOf(st).endsWith("_bed")) {
+                        inv.setItem(i, ItemStack.EMPTY);
+                    }
+                }
+                giveTestItem(p, new ItemStack(Items.WHITE_WOOL, 3));
+                giveTestItem(p, new ItemStack(Items.OAK_PLANKS, 3));
+                int before = ServerInteract.countItemEnding(p, "_bed");
+                int made = com.dshmc.bridge.ServerCraft.craftWithDeps(
+                        p.getServer(), p, "bed", 1);
+                int beds = ServerInteract.countItemEnding(p, "_bed");
+                boolean ok = made >= 1 && beds > before;
+                report(name, ok, "made=" + made + " before=" + before + " beds=" + beds);
+                current = null;
+            }
+            case "sleep-night" -> {
+                // 夜里 + 有床 + 无怪 → 会去睡；白天不睡（验证 dayTime 判夜而非 Feature.isNight）
+                ServerLevel level = (ServerLevel) p.level();
+                long oldTime = level.getDayTime();
+                level.setDayTime(6000);
+                boolean dayNo = BrainRunner.computeSleep(p, null) == null;
+                level.setDayTime(18000);
+                BlockPos bedPos = p.blockPosition().offset(1, 0, 0);
+                level.setBlockAndUpdate(bedPos, Blocks.RED_BED.defaultBlockState());
+                var d = BrainRunner.computeSleep(p, null);
+                boolean nightYes = d != null && "sleep".equals(d.goal());
+                level.setBlockAndUpdate(bedPos, Blocks.AIR.defaultBlockState());
+                level.setDayTime(oldTime);
+                report(name, dayNo && nightYes,
+                        "dayNo=" + b2i(dayNo) + " nightYes=" + b2i(nightYes));
                 current = null;
             }
             case "base-camp" -> {

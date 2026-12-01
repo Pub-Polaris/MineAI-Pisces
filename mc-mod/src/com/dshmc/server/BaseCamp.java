@@ -74,6 +74,18 @@ public final class BaseCamp {
         return n;
     }
 
+    private static String bedItemStatic(ServerPlayer p) {
+        var inv = p.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            var st = inv.getItem(i);
+            if (st.isEmpty()) continue;
+            String id = net.minecraft.core.registries.BuiltInRegistries.ITEM
+                    .getKey(st.getItem()).getPath();
+            if (id.endsWith("_bed")) return id;
+        }
+        return null;
+    }
+
     /** 现在能不能搭（材料或现成物品够 3 样以上） */
     public static boolean canBuild(ServerPlayer p) {
         int stations = 0;
@@ -81,8 +93,7 @@ public final class BaseCamp {
         if (ServerInteract.countItemBare(p, "furnace") >= 1
                 || ServerInteract.countItemBare(p, "cobblestone") >= 8) stations++;
         if (ServerInteract.countItemBare(p, "crafting_table") >= 1 || planks(p) >= 4) stations++;
-        if (ServerInteract.countItemBare(p, "red_bed") >= 1
-                || ServerInteract.countItemBare(p, "white_bed") >= 1) stations++;
+        if (bedItemStatic(p) != null || (wool(p) >= 3 && planks(p) >= 3)) stations++;
         if (ServerInteract.countItemBare(p, "campfire") >= 1) stations++;
         return stations >= 3;
     }
@@ -102,6 +113,9 @@ public final class BaseCamp {
             }
             if (ServerInteract.countItemBare(p, "crafting_table") < 1 && planks(p) >= 4) {
                 com.dshmc.bridge.ServerCraft.craft(server, p, "crafting_table", 1);
+            }
+            if (bedItem(p) == null && wool(p) >= 3 && planks(p) >= 3) {
+                com.dshmc.bridge.ServerCraft.craftWithDeps(server, p, "bed", 1);
             }
             if (ServerInteract.countItemBare(p, "campfire") < 1
                     && ServerInteract.countItemBare(p, "oak_log") >= 3
@@ -135,10 +149,29 @@ public final class BaseCamp {
     }
 
     private String bedItem(ServerPlayer p) {
-        for (String id : new String[]{"red_bed", "white_bed", "blue_bed", "green_bed"}) {
-            if (ServerInteract.countItemBare(p, id) > 0) return id;
+        var inv = p.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            var st = inv.getItem(i);
+            if (st.isEmpty()) continue;
+            String id = net.minecraft.core.registries.BuiltInRegistries.ITEM
+                    .getKey(st.getItem()).getPath();
+            if (id.endsWith("_bed")) return id;
         }
         return null;
+    }
+
+    /** 背包里的羊毛总数（任意颜色） */
+    private static int wool(ServerPlayer p) {
+        int n = 0;
+        var inv = p.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            var st = inv.getItem(i);
+            if (st.isEmpty()) continue;
+            String id = net.minecraft.core.registries.BuiltInRegistries.ITEM
+                    .getKey(st.getItem()).getPath();
+            if (id.endsWith("_wool")) n += st.getCount();
+        }
+        return n;
     }
 
     /** 打算摆什么（只读，供维护决策/状态用） */

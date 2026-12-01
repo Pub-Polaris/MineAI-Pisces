@@ -34,12 +34,12 @@
 | `node tools/test-longrun-report.mjs` | longrun-report fixture（10 项） | `longrun-report: 10 passed` |
 | `node tools/test-audit-diff.mjs` | audit-diff fixture（9 项） | `audit-diff: 9 passed` |
 
-## 2. 自检场景（56 个）
+## 2. 自检场景（57 个）
 
 ```bash
 node tools/e2e.mjs --quick --fresh   # 建议：干净测试世界（--fresh 删 testworld 重建）                                  # L1：8 个安全场景，默认 testserver
 node tools/e2e.mjs --quick --fresh   # 建议：干净测试世界（--fresh 删 testworld 重建） --no-restart --yes --dir P:\MCS   # L1：不重启，直接对运行中的服发
-node tools/e2e.mjs                                          # L2：全量 56 个（testserver）
+node tools/e2e.mjs                                          # L2：全量 57 个（testserver）
 node tools/e2e.mjs --scenario pickup,walk                   # 只跑指定场景
 ```
 
@@ -82,6 +82,7 @@ node tools/e2e.mjs --scenario pickup,walk                   # 只跑指定场景
 | `wall-probe` | 正前 4 格砌 5 宽 3 高石墙 → 探针采样 | 正面命中 ≥5、墙高 ≥2 |
 | `fall-guard` | 抬到 10 格高台，测同列落点伤害/预算 | fall=10 damage=7；hp10 无安全落点、hp20 有 |
 | `shelter` | 平地 + 24 圆石 + 夜里 → 启动避难所（测试短等待） | 8 面墙都放出来（built≥7），状态机正常收工 |
+| `wander-unstick` | 3 格深坑 + 8 圆石 → `tryWanderUnstick` | 30s 内 y 至少上升 1 格 |
 | `respawn-safe` | 调 `findSafeSpot(p,40)` | 落点存在、脚/头都是空气 |
 | `phantom-shelter` | 夜里 24 格内放幻翼（>10 格） | `wouldShelter=true` |
 | `auto-build` | 无材料 vs 16 原木 + 白天 + 家附近 | 无材料不想盖、有材料想盖 |

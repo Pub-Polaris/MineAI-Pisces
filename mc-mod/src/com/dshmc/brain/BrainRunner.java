@@ -83,6 +83,9 @@ public final class BrainRunner {
     private static double wanderHeading = Double.NaN;
     private static long wanderRestUntil = 0;
     private static BlockPos wanderLegTarget = null;
+    /** 这一段散步开始时她在哪 / 连续几次「走了但没动」 */
+    private static BlockPos wanderLegStart = null;
+    private static int wanderStuck = 0;
     /** 玩家移动/静止判定 */
     private static java.util.UUID lastOtherId = null;
     private static double lastOtherX = 0, lastOtherZ = 0;
@@ -700,7 +703,21 @@ public final class BrainRunner {
                 if (ServerActions.isWalking()) return true;
                 // 上一段走完了：站 2~5 秒再继续（真人散步不会每 0.5 秒换方向）
                 if (wanderLegTarget != null) {
+                    boolean moved = wanderLegStart == null
+                            || p.blockPosition().distSqr(wanderLegStart) >= 1;
                     wanderLegTarget = null;
+                    wanderLegStart = null;
+                    if (moved) {
+                        wanderStuck = 0;
+                    } else {
+                        wanderStuck++;
+                        if (wanderStuck >= 3) {
+                            wanderStuck = 0;
+                            if (tryWanderUnstick(p)) {
+                                Log.info("[WANDER] 连续走不动 → 自救（垫高/挖开）");
+                            }
+                        }
+                    }
                     wanderRestUntil = nowMs + 2000 + RNG.nextInt(3000);
                     return true;
                 }
@@ -761,6 +778,7 @@ public final class BrainRunner {
                     wanderHeading = ang;
                     wanderGoal = target;
                     wanderLegTarget = target;
+                    wanderLegStart = p.blockPosition();
                     wanderUntil = nowMs + 20000;
                     wanderFail = 0;
                     Log.info("[WANDER] 去 " + target.getX() + "," + target.getZ()
@@ -1382,6 +1400,30 @@ public final class BrainRunner {
         lastFarmAt = now;
         return new Decide.Decision("act", "maintenance:farm", "farm", null,
                 Action.farm(), "去看看田", null, false, "rule", null);
+    }
+
+    /**
+     * 走不动时的自救：有方块就垫高；没方块就把头顶/前方挖开。
+     * 公开给自检用（wander-unstick）。
+     */
+    public static boolean tryWanderUnstick(ServerPlayer p) {
+        if (p == null) return false;
+        if (ServerActions.isPillarActive()) return true;
+        int blocks = 0;
+        for (String id : new String[]{"cobblestone", "dirt", "oak_planks", "oak_log",
+                "stone", "gravel", "sand"}) {
+            blocks += com.dshmc.server.ServerInteract.countItemBare(p, id);
+        }
+        if (blocks > 0 && ServerActions.startPillar(p)) return true;
+        var level = (net.minecraft.server.level.ServerLevel) p.level();
+        BlockPos up = p.blockPosition().above(2);
+        String upId = ServerActions.idAt(level, up);
+        if (!"air".equals(upId) && ServerActions.dig(p, up)) return true;
+        var dir = p.getDirection();
+        BlockPos front = p.blockPosition().relative(dir);
+        if (!"air".equals(ServerActions.idAt(level, front))
+                && ServerActions.dig(p, front)) return true;
+        return false;
     }
 
     /** 闲逛/探索的方向轮换，避免一直撞同一面墙 */

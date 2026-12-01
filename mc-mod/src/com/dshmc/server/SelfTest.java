@@ -107,6 +107,10 @@ public final class SelfTest {
     /** ride-boat 场景 */
     private static BlockPos boatBase = null;
     private static boolean boatStarted = false;
+    /** wander-unstick 场景 */
+    private static BlockPos unstickBase = null;
+    private static double unstickStartY = 0;
+    private static long unstickAt = 0;
 
     /** home-stock 场景 */
     private static BlockPos stockChest = null;
@@ -713,6 +717,20 @@ public final class SelfTest {
                 if (!started) {
                     report(name, false, "reason=start-failed");
                     cleanupPit(p);
+                    current = null;
+                }
+            }
+            case "wander-unstick" -> {
+                // 走不动自救：站在平地上给 8 圆石 → 应该开始垫高
+                unstickBase = p.blockPosition();
+                giveTestItem(p, new ItemStack(Items.COBBLESTONE, 8));
+                unstickStartY = p.getY();
+                unstickAt = System.currentTimeMillis();
+                boolean started = BrainRunner.tryWanderUnstick(p);
+                Log.info("[SELFTEST] wander-unstick：started=" + started
+                        + " y=" + unstickStartY);
+                if (!started) {
+                    report(name, false, "reason=no-unstick-action");
                     current = null;
                 }
             }
@@ -2365,6 +2383,16 @@ public final class SelfTest {
                 report(name, ok, "placed=" + placed + " torchesInWorld=" + torches);
                 com.dshmc.server.HomeLight.get().stop(p);
                 current = null;
+            }
+            case "wander-unstick" -> {
+                boolean up = p.getY() >= unstickStartY + 1;
+                if (up || now - unstickAt > 30000) {
+                    report(name, up, "startY=" + String.format("%.1f", unstickStartY)
+                            + " nowY=" + String.format("%.1f", p.getY())
+                            + " up=" + b2i(up));
+                    ServerActions.stop(p);
+                    current = null;
+                }
             }
             case "ride-boat" -> {
                 if (boatStarted && com.dshmc.server.Riding.get().isBusy()) {

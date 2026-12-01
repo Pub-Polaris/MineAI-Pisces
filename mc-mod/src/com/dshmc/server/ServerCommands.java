@@ -107,7 +107,15 @@ public final class ServerCommands {
                                             false);
                                     return ok ? 1 : 0;
                                 })))
-                .then(Commands.literal("tidy").executes(ctx -> {
+                .then(Commands.literal("yard").executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            boolean ok = YardBuilder.get().startAt(p, p.blockPosition());
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    ok ? "开始围 5x5 院子（南面留门洞）" : "材料不够或已在围"), false);
+                            return ok ? 1 : 0;
+                        }))
+                        .then(Commands.literal("tidy").executes(ctx -> {
                             FakePlayer p = requirePlayer(ctx.getSource());
                             if (p == null) return 0;
                             boolean ok = Tidy.get().start(p);
@@ -554,7 +562,15 @@ public final class ServerCommands {
                                             false);
                                     return ok ? 1 : 0;
                                 })))
-                .then(Commands.literal("tidy").executes(ctx -> {
+                .then(Commands.literal("yard").executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            boolean ok = YardBuilder.get().startAt(p, p.blockPosition());
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    ok ? "开始围 5x5 院子（南面留门洞）" : "材料不够或已在围"), false);
+                            return ok ? 1 : 0;
+                        }))
+                        .then(Commands.literal("tidy").executes(ctx -> {
                             FakePlayer p = requirePlayer(ctx.getSource());
                             if (p == null) return 0;
                             boolean ok = Tidy.get().start(p);

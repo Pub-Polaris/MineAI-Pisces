@@ -95,6 +95,9 @@ public final class SelfTest {
     /** house 场景：是否成功开工 / 工地区域角 */
     private static boolean houseStarted = false;
     private static BlockPos houseCorner = null;
+    /** yard 场景：院子中心 / 开始时间 */
+    private static BlockPos yardCenter = null;
+    private static long yardAt = 0;
     /** talk-persist 场景 */
     private static java.nio.file.Path talkPersistPath = null;
 
@@ -302,6 +305,7 @@ public final class SelfTest {
         HouseBuilder.get().reset();
         Riding.get().reset();
         Shelter.get().reset();
+        YardBuilder.get().reset();
         Tidy.get().reset();
         BrainRunner.setPaused(true);
         // 每个场景从空背包开始：场景会自己给需要的东西，避免"前面攒满背包"导致拾取/给物品失败
@@ -695,6 +699,30 @@ public final class SelfTest {
                     cleanupPit(p);
                     current = null;
                 }
+            }
+            case "yard" -> {
+                // 建造扩展：围 5×5 围墙（南面门洞），材料 64 圆石
+                ServerLevel level = (ServerLevel) p.level();
+                yardCenter = p.blockPosition();
+                for (int dx = -3; dx <= 3; dx++) {
+                    for (int dz = -3; dz <= 3; dz++) {
+                        level.setBlockAndUpdate(yardCenter.offset(dx, -1, dz),
+                                Blocks.DIRT.defaultBlockState());
+                        for (int dy = 0; dy <= 3; dy++) {
+                            level.setBlockAndUpdate(yardCenter.offset(dx, dy, dz),
+                                    Blocks.AIR.defaultBlockState());
+                        }
+                    }
+                }
+                giveTestItem(p, new ItemStack(Items.COBBLESTONE, 64));
+                boolean started = YardBuilder.get().startAt(p, yardCenter);
+                if (!started) {
+                    report(name, false, "reason=yard-start");
+                    current = null;
+                    return;
+                }
+                yardAt = System.currentTimeMillis();
+                Log.info("[SELFTEST] yard：中心 @" + yardCenter.toShortString());
             }
             case "motive-24h" -> {
                 // 24 小时自主目标：把执念的 adoptedAt 改成一天前，存盘→重载→动机层仍然认它
@@ -1788,6 +1816,41 @@ public final class SelfTest {
                     cleanupPit(p);
                     current = null;
                 }
+            }
+            case "yard" -> {
+                if (YardBuilder.get().isBusy() && now - yardAt < 150000) return;
+                ServerLevel level = (ServerLevel) p.level();
+                int wall = 0;
+                for (int dx = -2; dx <= 2; dx++) {
+                    for (int dz = -2; dz <= 2; dz++) {
+                        boolean edge = Math.abs(dx) == 2 || Math.abs(dz) == 2;
+                        if (!edge || (dx == 0 && dz == -2)) continue;
+                        for (int dy = 0; dy < 2; dy++) {
+                            if (!level.getBlockState(yardCenter.offset(dx, dy, dz)).isAir()) wall++;
+                        }
+                    }
+                }
+                boolean gateOpen = level.getBlockState(yardCenter.offset(0, 0, -2)).isAir()
+                        && level.getBlockState(yardCenter.offset(0, 1, -2)).isAir();
+                boolean ok = yardCenter != null && wall >= 28 && gateOpen
+                        && YardBuilder.get().statsPlaced() >= 28;
+                report(name, ok, "wall=" + wall + " gateOpen=" + b2i(gateOpen)
+                        + " placed=" + YardBuilder.get().statsPlaced());
+                YardBuilder.get().stop(p);
+                if (yardCenter != null) {
+                    for (int dx = -2; dx <= 2; dx++) {
+                        for (int dz = -2; dz <= 2; dz++) {
+                            for (int dy = 0; dy <= 1; dy++) {
+                                level.setBlockAndUpdate(yardCenter.offset(dx, dy, dz),
+                                        Blocks.AIR.defaultBlockState());
+                            }
+                        }
+                    }
+                    p.teleportTo(yardCenter.getX() + 0.5, yardCenter.getY(),
+                            yardCenter.getZ() + 0.5);
+                    p.setDeltaMovement(0, 0, 0);
+                }
+                current = null;
             }
             case "talk-memory" -> {
                 var s = com.dshmc.bridge.Say.get();

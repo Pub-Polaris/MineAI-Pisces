@@ -180,6 +180,8 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
   `reflex=drowning` 卡在 (16,61,-20) 反复溺水（187 次）。`ServerActions.swimUp` 现在
   **先挖头顶 1~4 格的实心（冰/叶子/船底）→ 上浮 → 横向找上方能透气的列**，不再只 `move(0,0.35,0)`。
   自检 `drown-escape`：水下一格 + 头顶冰块，要求真的出来（头格不是水），约 3s PASS。
+- **低血找吃的（2026-12-02）**：hp<14 且 food<18、背包没吃的、怪>8、白天 → 反射 `low_hp_hunt` 直接 HUNT
+  （食物<18 不会自然回血，光站着好不了）。
 - **走不动自救（2026-12-02 03:25 实测）**：她卡在 4 格深的坑里 30+ 分钟，WANDER 每段都 ok=true 但 moved=0，
   return_home no-path。现在 WANDER 记录每段起点，连续 3 段没动 → `tryWanderUnstick`：有方块先垫高，
   没方块挖开头顶/前方；自检 `wander-unstick`（3 格深坑+8 圆石 → 垫高出来）。

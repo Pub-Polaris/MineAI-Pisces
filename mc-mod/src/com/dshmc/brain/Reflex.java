@@ -60,6 +60,11 @@ public final class Reflex {
 
         // 饿到影响回血了，且身上有食物 → 立刻吃（生理反射，不该跟砍树比分数）
         add("hungry", f -> f.food() <= 10 && f.foodItems() > 0, f -> Action.eat());
+
+        // 血低但没吃的、也不饿：白天先去打点吃的（食物>=18 才会自然回血）
+        add("low_hp_hunt", f -> f.hp() < 14 && f.food() < 18 && f.foodItems() == 0
+                        && f.hostileDist() > 8 && !f.isNight(),
+                f -> Action.hunt());
     }
 
     private static void add(String name, java.util.function.Predicate<Feature> when,

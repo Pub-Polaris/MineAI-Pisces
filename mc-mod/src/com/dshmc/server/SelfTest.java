@@ -111,9 +111,6 @@ public final class SelfTest {
     private static BlockPos unstickBase = null;
     private static double unstickStartY = 0;
     private static long unstickAt = 0;
-    /** shelter-scarce 场景 */
-    private static BlockPos scarceBase = null;
-    private static long scarceAt = 0;
 
     /** home-stock 场景 */
     private static BlockPos stockChest = null;
@@ -723,31 +720,6 @@ public final class SelfTest {
                     current = null;
                 }
             }
-            case "shelter-scarce" -> {
-                // 只有 8 个方块：允许只围墙、不盖顶（夜里最常见的情况）
-                ServerLevel level = (ServerLevel) p.level();
-                scarceBase = p.blockPosition();
-                for (int dx = -2; dx <= 2; dx++) {
-                    for (int dz = -2; dz <= 2; dz++) {
-                        level.setBlockAndUpdate(scarceBase.offset(dx, -1, dz),
-                                Blocks.DIRT.defaultBlockState());
-                        for (int dy = 0; dy <= 3; dy++) {
-                            level.setBlockAndUpdate(scarceBase.offset(dx, dy, dz),
-                                    Blocks.AIR.defaultBlockState());
-                        }
-                    }
-                }
-                giveTestItem(p, new ItemStack(Items.COBBLESTONE, 8));
-                level.setDayTime(18000);
-                boolean started = Shelter.get().start(p, true);
-                scarceAt = System.currentTimeMillis();
-                Log.info("[SELFTEST] shelter-scarce：start=" + started
-                        + " " + Shelter.get().status());
-                if (!started) {
-                    report(name, false, "reason=scarce-start " + Shelter.get().status());
-                    current = null;
-                }
-            }
             case "death-recover" -> {
                 // 回死亡点捡装备：设 8 格外的死亡点 → 决策必须是 recover
                 BrainRunner.clearRecover();
@@ -785,41 +757,6 @@ public final class SelfTest {
                         && "air".equals(ServerActions.idAt(level, safe))
                         && "air".equals(ServerActions.idAt(level, safe.above()));
                 report(name, standable, "safe=" + (safe == null ? "null" : safe.toShortString()));
-                current = null;
-            }
-            case "phantom-shelter" -> {
-                // 幻翼在 24 格内（>10 格，旧逻辑不会触发避难）→ 现在应该想围庇护所
-                ServerLevel level = (ServerLevel) p.level();
-                level.setDayTime(18000);
-                com.dshmc.brain.MotiveStore.get().setHome(
-                        p.getBlockX(), p.getBlockY(), p.getBlockZ());
-                giveTestItem(p, new ItemStack(Items.COBBLESTONE, 20));
-                var phantom = (net.minecraft.world.entity.monster.Phantom)
-                        net.minecraft.world.entity.EntityType.PHANTOM.create(level);
-                if (phantom != null) {
-                    phantom.moveTo(p.getX() + 18, p.getY() + 8, p.getZ(), 0, 0);
-                    level.addFreshEntity(phantom);
-                }
-                Feature f = Snapshot.read(p, 0, java.util.Map.of());
-                boolean wants = BrainRunner.wouldShelter(p, f);
-                if (phantom != null) phantom.discard();
-                report(name, wants, "phantomWantsShelter=" + b2i(wants)
-                        + " hostileDist=" + f.hostileDist());
-                current = null;
-            }
-            case "auto-build" -> {
-                // M2 自主建造判据：没材料不想盖；给了原木就想盖（白天、家附近没房子）
-                ServerLevel level = (ServerLevel) p.level();
-                level.setDayTime(6000);
-                p.getInventory().clearContent();
-                com.dshmc.brain.MotiveStore.get().setHome(
-                        p.getBlockX(), p.getBlockY(), p.getBlockZ());
-                Feature f = Snapshot.read(p, 0, java.util.Map.of());
-                boolean noMats = !BrainRunner.wouldBuildHome(p, f);
-                giveTestItem(p, new ItemStack(Items.OAK_LOG, 16));
-                boolean withMats = BrainRunner.wouldBuildHome(p, f);
-                boolean ok = noMats && withMats;
-                report(name, ok, "noMatsWants=" + b2i(!noMats) + " withMatsWants=" + b2i(withMats));
                 current = null;
             }
             case "stats" -> {
@@ -861,7 +798,7 @@ public final class SelfTest {
                 }
                 com.dshmc.brain.MotiveStore.get().setHome(
                         lightHome.getX(), lightHome.getY(), lightHome.getZ());
-                giveTestItem(p, new ItemStack(Items.TORCH, 8));
+                giveTestItem(p, new ItemStack(Items.TORCH, 12));
                 boolean started = com.dshmc.server.HomeLight.get().start(p);
                 Log.info("[SELFTEST] home-light：start=" + started + " "
                         + com.dshmc.server.HomeLight.get().status());
@@ -2436,20 +2373,6 @@ public final class SelfTest {
                     ServerActions.stop(p);
                     current = null;
                 }
-            }
-            case "shelter-scarce" -> {
-                if (Shelter.get().isBusy()) {
-                    if (now - scarceAt > 40000) {
-                        report(name, false, "reason=timeout " + Shelter.get().status());
-                        Shelter.get().stop(p);
-                        current = null;
-                    }
-                    return;
-                }
-                int built = Shelter.get().statsBuilt();
-                report(name, built >= 7, "built=" + built + " (walls-only ok)");
-                Shelter.get().stop(p);
-                current = null;
             }
             case "ride-boat" -> {
                 if (boatStarted && com.dshmc.server.Riding.get().isBusy()) {

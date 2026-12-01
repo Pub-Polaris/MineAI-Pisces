@@ -64,12 +64,11 @@ public final class HomeLight {
         if (p != null) ServerActions.stop(p);
     }
 
-    /** 4 个方向距 home 2 格、可站、地面可放火把的格子 */
-    private static List<BlockPos> findSpots(ServerLevel level, BlockPos home) {
+    /** 距中心若干格、可站、地面可放火把的格子 */
+    private static List<BlockPos> findSpots(ServerLevel level, BlockPos center, int[][] dirs) {
         List<BlockPos> out = new ArrayList<>();
-        int[][] dirs = {{2, 0}, {-2, 0}, {0, 2}, {0, -2}};
         for (int[] d : dirs) {
-            BlockPos base = home.offset(d[0], 0, d[1]);
+            BlockPos base = center.offset(d[0], 0, d[1]);
             for (int dy = -2; dy <= 2; dy++) {
                 BlockPos feet = base.above(dy);
                 BlockPos ground = feet.below();
@@ -86,10 +85,28 @@ public final class HomeLight {
     }
 
     public boolean start(ServerPlayer p) {
-        if (busy || p == null) return false;
+        if (p == null) return false;
         var anchor = com.dshmc.brain.MotiveStore.get().homeAnchor();
         BlockPos h = anchor == null ? p.blockPosition()
                 : new BlockPos(anchor.x(), anchor.y(), anchor.z());
+        return startAt(p, h, new int[][]{{2, 0}, {-2, 0}, {0, 2}, {0, -2}});
+    }
+
+    /**
+     * 在玩家/指定区域附近点灯。
+     * 1.21.1：敌对生物只在方块光照为 0 时生成；火把亮度 14、按曼哈顿距离每格减 1，
+     * 所以单支火把在曼哈顿距离 ≤13 的范围内都保证方块光 ≥1（地面层 ≤12 格）。
+     * 这里的偏移取 6/12 格（四条正方向），覆盖约 25×25 的地面安全区。
+     */
+    public boolean startAround(ServerPlayer p, BlockPos center) {
+        if (p == null || center == null) return false;
+        return startAt(p, center, new int[][]{
+                {6, 0}, {-6, 0}, {0, 6}, {0, -6},
+                {12, 0}, {-12, 0}, {0, 12}, {0, -12}});
+    }
+
+    private boolean startAt(ServerPlayer p, BlockPos h, int[][] dirs) {
+        if (busy) return false;
         ServerLevel level = (ServerLevel) p.level();
         int count = ServerInteract.countItemBare(p, "torch");
         if (count < 1) {
@@ -97,7 +114,7 @@ public final class HomeLight {
             return false;
         }
         spots.clear();
-        spots.addAll(findSpots(level, h));
+        spots.addAll(findSpots(level, h, dirs));
         if (spots.isEmpty()) {
             lastError = "no-spot";
             return false;
@@ -108,7 +125,7 @@ public final class HomeLight {
         deadline = System.currentTimeMillis() + 90_000;
         busy = true;
         ServerActions.stop(p);
-        Log.info("[LIGHT] 开始点灯 home=" + h.toShortString() + " 位置=" + spots.size()
+        Log.info("[LIGHT] 开始点灯 中心=" + h.toShortString() + " 位置=" + spots.size()
                 + " 火把=" + count);
         return true;
     }

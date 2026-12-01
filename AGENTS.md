@@ -19,7 +19,7 @@
 ```
 server/FakePlayer     假玩家（ServerPlayer 子类，自己驱动 tick）
 server/ServerActions  走/爬/挖/放/用/打 + 最后两格精走 + 保命动作
-server/SelfTest       /dshmc selftest 场景（59 个）
+server/SelfTest       /dshmc selftest 场景（56 个）
 brain/BrainRunner     每 500ms 决策；AI 死亡复活；无资源时探索
 brain/{Reflex,Goals,Decide,Plan,Pickup}
 brain/{Motive,MotiveStore}  动机层：anchor/code/obsession（不进效用求和，见 docs/THESIS.md §11）
@@ -46,7 +46,7 @@ bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs
 | `node tools/setup-testserver.mjs [--dir ...]` | 装 headless NeoForge 测试服（幂等） |
 | `node tools/testserver.mjs start\|stop\|status\|console\|reset [--dir ...]` | 启停/RCON（PID 文件，绝不批量杀 javaw） |
 | `node tools/e2e.mjs --quick` | L1 安全回归（8 场景，不改世界；默认 testserver） |
-| `node tools/e2e.mjs` | L2 全量（59 场景，会改世界；testserver） |
+| `node tools/e2e.mjs` | L2 全量（56 场景，会改世界；testserver） |
 | `node tools/e2e.mjs --quick --no-restart --yes --dir P:\MCS` | 对运行中的真服发安全集（不重启） |
 | `node tools/world-restore.mjs --list / --restore ...` | 世界快照列表/回滚（L2 前自动快照） |
 | `node tools/test-mcp.mjs [--url ...]` | MCP 冒烟（initialize/tools/list/status/say） |
@@ -79,7 +79,7 @@ node tests/run-all.mjs         # 插件侧 6 套（LEGACY 代码的测试，仍�
 node tools/check-linkage.mjs   # 联动 8 项（版本/配置键/词汇/动作契约/字段/import/SELFTEST/端口）
 node tools/test-trace-stats.mjs # trace-stats / trace-dataset 的 fixture 自测
 node tools/e2e.mjs --quick --fresh                 # L1 安全集（干净世界；测试世界被场景改脏时用 --fresh）
-node tools/e2e.mjs                                # L2 全量 59 场景（会改世界，只 testserver）
+node tools/e2e.mjs                                # L2 全量 56 场景（会改世界，只 testserver）
 node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 ```
 
@@ -180,8 +180,12 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
   `reflex=drowning` 卡在 (16,61,-20) 反复溺水（187 次）。`ServerActions.swimUp` 现在
   **先挖头顶 1~4 格的实心（冰/叶子/船底）→ 上浮 → 横向找上方能透气的列**，不再只 `move(0,0.35,0)`。
   自检 `drown-escape`：水下一格 + 头顶冰块，要求真的出来（头格不是水），约 3s PASS。
-- **少材料避难（2026-12-02）**：真实线上她常常只有 5~10 个方块，旧 Shelter 直接要求 13 块 → shelter 成功率仅 35%。
-  现在 ≥8 块就能开工（只围墙、顶是加分项），材料用尽提前进 WAIT；自检 `shelter-scarce`（8 块 → built≥7）。
+- **不做自动建设（2026-12-02 用户口径）**：人类不会自己盖要塞；她**不再自动围庇护所/盖屋**（手动命令保留给调试）。
+  夜间靠：① 跟着人（24 格内优先跟随，见 followIfNeeded）；② 插火把。见 `docs/DSH/火把与跟随_261202.md`。
+- **火把安全区（2026-12-02，wiki 实测）**：方块光按**曼哈顿距离**每格 -1；火把亮度 14。
+  Java 1.18+ 敌对生物生成要求**方块光照 = 0**（且内部光照 ≤7），所以单支火把在曼哈顿距离 ≤13 的范围内
+  （地面层 ≤12 格）都安全；保守按"内部光照 ≥8"算则半径 6 格（地面 5 格）。
+  `HomeLight.startAround` 在玩家周围 6/12 格四方向放 8 支，覆盖约 25×25 地面。
 - **死亡回收（2026-12-02）**：死后记下死亡点（`Memory.lastDeath`），16 格无怪且 ≤64 格时
   `maintenance:recover` 回去捡掉落装备（掉落物 5 分钟消失）；`startRecover/clearRecover/recoverIfNeeded` 供自检；
   自检 `death-recover`。
@@ -195,19 +199,16 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
   传送到安全点，并把家挪过去；自检 `respawn-safe`。
 - **夜间判定别用 Feature.isNight**（2026-12-02）：测试服 flat 世界 `level.isNight()` 在 dayTime=18000 时仍返回 false，
   导致维护决策（避难/点灯/盖屋）永远不触发。修法：维护决策统一用 `isNightNow(p)`（`ServerLevel.getDayTime()%24000` 判 13000~23000）。
-- **幻翼（2026-12-02 真服死亡归因）**：凌晨 3 次死亡由 phantom+zombie 造成；`FLEE` 搜索半径从 12 扩到 24，
-  且 24 格内有 phantom 也算夜间危险 → 触发带顶庇护所。自检 `phantom-shelter`。
-- **自主盖屋（2026-12-02）**：`maintenance:build-home` —— 白天、hp>16/food>14、家 12 格内、
-  原木×4+木板 ≥55、家附近没木头/木板/门（<6 块）→ `HouseBuilder.start`；`BrainRunner.wouldBuildHome` 供自检/监控；
-  自检 `auto-build`。**门限是 55 木板**（上次算成 30 的坑已修）。
+- **幻翼（2026-12-02 真服死亡归因）**：凌晨 3 次死亡由 phantom+zombie 造成；`FLEE` 搜索半径从 12 扩到 24。
+  夜间不再自动围庇护所，靠跟随人 + 火把（见 `docs/DSH/火把与跟随_261202.md`）。
 - **状态摘要（2026-12-02）**：`/dshmc stats` 一行输出 hp/food/pos/home/policy/sword/torch/cobble/log/shelter/light；
   自检 `stats`。长跑监控用，不改世界。
 - **做剑（2026-12-02）**：没铁/石/木剑时，有 ≥2 圆石 + ≥1 木棍 → `maintenance:craft-sword` 直接合成石剑；
   战斗中空手会先换剑（attack 伤害 1 → 石剑 4）。自检 `craft-sword`；**MCS 真服实测 00:48**
   `[CRAFT] stone_sword x1 made=1 before=0 after=1`（给 4 圆石 + 2 木棍后自动触发）。
-- **点灯（2026-12-02）**：`server/HomeLight` 围绕 home 四方向插火把（`/dshmc light`）；
-  自主触发 `maintenance:light`（夜里/家 32 格内/亮度<7/有火把，10 分钟一次）；自检 `home-light`。
-  见 `docs/DSH/点灯_261202.md`。
+- **点灯（2026-12-02）**：`server/HomeLight` 支持 home 四方向（`/dshmc light`）与
+  `startAround(玩家周围 6/12 格 8 支)`；`maintenance:light` 夜里优先在**玩家附近**点灯；自检 `home-light`。
+  安全区计算见 `docs/DSH/火把与跟随_261202.md`。
 - **home anchor（2026-12-01）**：启动时若 motives 没有 anchor → 自动设到世界出生点；`/dshmc home [set]`；
   自检 `home-anchor`。没有 anchor 时 `return_home` 实际没有目标（审计发现的死亡循环背景之一）。
 - **M4 混合策略（2026-12-01）**：`server/PolicyRuntime` 读 `dshmc/policy.json`，只接管 `survive`，
@@ -224,9 +225,8 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 - **shelter 放墙"方向性失败"根因=站位贴边**（2026-12-01）：她站在方块边缘时，自己的 AABB 与相邻要放的墙块相交，
   `useItemOn` 放方块失败（built 在 6~8 抖动、看起来像方向问题）。修法：`Shelter.start` 先 `teleportTo` 方块中心再放。
   修复后可稳定搭 8 面墙 + 5 块顶（13 格，12/13 已够用）。
-- **夜间避难所**：`server/Shelter.java`（夜里 + 怪 10 格/hp<16 + 没床 → 围 8 面墙 + **4 边顶 + 1 中心顶**，
-  白天/4 分钟后拆墙出来；开始前先站到方块中心，否则自己 AABB 会挡住放墙）。`/dshmc shelter [status|stop]`。
-  背景：MCS 40 分钟死了 49 次。自检 `shelter`。
+- **避难所（改为手动调试）**：`server/Shelter.java` 仍在，但**不再自动触发**（用户口径：真人不会自己盖要塞）。
+  只保留 `/dshmc shelter [status|stop]` 与自检 `shelter`。夜间靠跟随+火把，见 `docs/DSH/火把与跟随_261202.md`。
 - **观测 / 数据集**：`trace-stats` 有攻击质量/卡死 streak/昼夜/每目标 Top3 失败/`--json`；`trace-dataset` 把语料导成单步样本（state/action/result）。`test-trace-stats.mjs` 用临时 fixture 自测，CI 可跑。语料口径：`ok` 只是动作返回成功；决策每 500ms 一条而 result 只在动作结束出（大量未配对）。
 - **院子（2026-12-01）**：`server/YardBuilder` 5×5 围墙 + 南面门洞（23 列×2 层，`/dshmc yard`），
   自检 `yard`（含 `homeSet=1`）；**收工时把 home anchor 设为院子中心**；`reset()` 不清 `placed`。见 `docs/DSH/院子_261201.md`。

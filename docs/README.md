@@ -44,6 +44,7 @@
 | [DSH/家锚点_261201.md](DSH/家锚点_261201.md) | home anchor 初始化/设置与 return_home 的意义（自检 home-anchor） |
 | [DSH/策略上线_261201.md](DSH/策略上线_261201.md) | M4 混合策略：PolicyRuntime 只接管 survive（白名单/可关/回退） |
 | [DSH/库存_261201.md](DSH/库存_261201.md) | `/dshmc stock` 与 M1 家里库存的可观测入口（自检 home-stock） |
+| [DSH/火把与跟随_261202.md](DSH/火把与跟随_261202.md) | 火把安全区（曼哈顿半径 13/地面 12）+ 跟随人类；不自动建设 |
 | [DSH/自主建造_261202.md](DSH/自主建造_261202.md) | 白天材料够时自己盖小屋（maintenance:build-home，自检 auto-build） |
 | [DSH/院子_261201.md](DSH/院子_261201.md) | 建造扩展：5×5 围墙 + 门洞（YardBuilder，自检 yard） |
 | [DSH/动机24h_261201.md](DSH/动机24h_261201.md) | 长期动机：24 小时前的执念存盘重载后仍被动机层采用（自检 motive-24h） |

@@ -371,11 +371,10 @@ public final class BrainRunner {
             Decide.Decision sleepD = sleepIfNeeded(p, now, f);
             Decide.Decision storeD = storeIfNeeded(p, now);
             Decide.Decision farmD = farmIfNeeded(p, now);
-            Decide.Decision shelterD = shelterIfNeeded(p, now, f);
             Decide.Decision lightD = lightIfNeeded(p, now, f);
             Decide.Decision swordD = craftSwordIfNeeded(p, now);
             Decide.Decision recoverD = recoverIfNeeded(p, now);
-            Decide.Decision buildD = buildHomeIfNeeded(p, now, f);
+            Decide.Decision followD = followIfNeeded(p, now);
             Set<String> blockedNow = BLOCKED;
             if (now < smeltBlockedUntil) {
                 blockedNow = new LinkedHashSet<>(BLOCKED);
@@ -385,16 +384,14 @@ public final class BrainRunner {
                 d = sleepD;
             } else if (storeD != null) {
                 d = storeD;
-            } else if (shelterD != null) {
-                d = shelterD;
             } else if (lightD != null) {
                 d = lightD;
             } else if (swordD != null) {
                 d = swordD;
             } else if (recoverD != null) {
                 d = recoverD;
-            } else if (buildD != null) {
-                d = buildD;
+            } else if (followD != null) {
+                d = followD;
             } else if (farmD != null) {
                 d = farmD;
             } else {
@@ -687,7 +684,11 @@ public final class BrainRunner {
                 return ServerActions.attack(p, t) ? true : fail("attack-failed");
             }
             case "LIGHT": {
-                boolean ok = com.dshmc.server.HomeLight.get().start(p);
+                // 人在附近：在人周围点灯（他不盖房，但夜里要有光）；否则照旧给家点灯
+                var human = com.dshmc.server.ServerInteract.nearestPlayer(p, 32);
+                boolean ok = human != null
+                        ? com.dshmc.server.HomeLight.get().startAround(p, human.blockPosition())
+                        : com.dshmc.server.HomeLight.get().start(p);
                 return ok ? true : fail("light-start-failed");
             }
             case "BUILD_HOME": {
@@ -1009,6 +1010,27 @@ public final class BrainRunner {
         }
     }
 
+    private static long nextFollowCheck = 0;
+
+    /**
+     * 用户口径（2026-12-02）：别自己盖房/围庇护所，跟着人走、顺手插火把就行。
+     * 玩家在 24 格内、她没有危险时，优先跟着玩家（5 格内就看着/待着）。
+     */
+    private static Decide.Decision followIfNeeded(ServerPlayer p, long now) {
+        if (now < nextFollowCheck) return null;
+        nextFollowCheck = now + 1000;
+        var other = com.dshmc.server.ServerInteract.nearestPlayer(p, 24);
+        if (other == null) return null;
+        if (p.getHealth() < 12) return null;
+        var level = (net.minecraft.server.level.ServerLevel) p.level();
+        if (nearest(p, level,
+                net.minecraft.world.entity.monster.Monster.class, 12) != null) return null;
+        double dist = p.position().distanceTo(other.position());
+        if (dist <= 4.0) return null;             // 已经在旁边
+        return new Decide.Decision("act", "social:follow-human", "companion", null,
+                Action.followCasual(), "跟着人", null, false, "social", null);
+    }
+
     /**
      * 陪伴第一课：注意到人。
      *
@@ -1291,8 +1313,6 @@ public final class BrainRunner {
         return farmLoopEnabled;
     }
 
-    private static long nextShelterCheck = 0;
-    private static long lastShelterAt = 0;
 
     /** 夜里、有怪/血少、没床 → 把自己围起来躲着 */
     private static long nextSwordCheck = 0;
@@ -1313,48 +1333,6 @@ public final class BrainRunner {
     /** 回死亡点捡装备 */
     private static BlockPos recoverPoint = null;
     private static long recoverUntil = 0;
-    private static long nextHouseCheck = 0;
-    private static long lastHouseAt = 0;
-
-    /** 白天、材料够、家 12 格内没有房子 → 盖小屋（M2 自主建造）。 */
-    private static Decide.Decision buildHomeIfNeeded(ServerPlayer p, long now, Feature f) {
-        if (com.dshmc.server.HouseBuilder.get().isBusy()) return null;
-        if (now < nextHouseCheck) return null;
-        if (isNightNow(p)) return null;
-        if (now - lastHouseAt < 55 * 60_000) return null;
-        if (p.getHealth() < 16 || p.getFoodData().getFoodLevel() < 14) return null;
-        var anchor = com.dshmc.brain.MotiveStore.get().homeAnchor();
-        if (anchor == null) return null;
-        BlockPos home = new BlockPos(anchor.x(), anchor.y(), anchor.z());
-        if (p.blockPosition().distSqr(home) > 12 * 12) return null;
-        if (com.dshmc.server.ServerInteract.countItemBare(p, "oak_log") * 4
-                + com.dshmc.server.ServerInteract.countItemBare(p, "oak_planks") < 55) return null;
-        var level = (net.minecraft.server.level.ServerLevel) p.level();
-        int structure = 0;
-        for (int dx = -12; dx <= 12 && structure < 6; dx++) {
-            for (int dz = -12; dz <= 12 && structure < 6; dz++) {
-                for (int dy = -3; dy <= 3; dy++) {
-                    String id = com.dshmc.server.ServerActions.idAt(level,
-                            home.offset(dx, dy, dz));
-                    if (id.endsWith("_planks") || id.endsWith("_door") || id.endsWith("_log")) {
-                        structure++;
-                        if (structure >= 6) break;
-                    }
-                }
-            }
-        }
-        if (structure >= 6) return null;
-        nextHouseCheck = now + 5 * 60_000;
-        lastHouseAt = now;
-        return new Decide.Decision("act", "maintenance:build-home", "build_home", null,
-                Action.buildHome(), "盖个家", null, false, "rule", null);
-    }
-
-    /** 只读判据（自检/监控用）：现在会不会想盖屋。 */
-    public static boolean wouldBuildHome(ServerPlayer p, Feature f) {
-        return buildHomeIfNeeded(p, System.currentTimeMillis(), f) != null;
-    }
-
     public static void startRecover(int x, int y, int z) {
         recoverPoint = new BlockPos(x, y, z);
         recoverUntil = System.currentTimeMillis() + 120_000;
@@ -1394,15 +1372,22 @@ public final class BrainRunner {
         if (com.dshmc.server.HomeLight.get().isBusy()) return null;
         if (now < nextLightCheck) return null;
         nextLightCheck = now + 60_000;
-        if (!f.isNight()) { Log.info("[SH?] day"); return null; }
+        if (!isNightNow(p)) return null;
         if (now - lastLightAt < 10 * 60_000) return null;
-        var anchor = com.dshmc.brain.MotiveStore.get().homeAnchor();
-        if (anchor == null) return null;
-        int hx = anchor.x(), hy = anchor.y(), hz = anchor.z();
-        if (p.blockPosition().distSqr(new BlockPos(hx, hy, hz)) > 32 * 32) return null;
+        BlockPos center = null;
+        var other = com.dshmc.server.ServerInteract.nearestPlayer(p, 32);
+        if (other != null) {
+            center = other.blockPosition();
+        } else {
+            var anchor = com.dshmc.brain.MotiveStore.get().homeAnchor();
+            if (anchor != null) center = new BlockPos(anchor.x(), anchor.y(), anchor.z());
+        }
+        if (center == null) return null;
+        if (p.blockPosition().distSqr(center) > 32 * 32) return null;
         if (com.dshmc.server.ServerInteract.countItemBare(p, "torch") < 2) return null;
         var level = (net.minecraft.server.level.ServerLevel) p.level();
-        if (level.getMaxLocalRawBrightness(new BlockPos(hx, hy, hz)) >= 7) return null;
+        // 1.21.1：敌对生物需要方块光照=0 才会生成；方块光 >=1 就安全。
+        if (level.getMaxLocalRawBrightness(center) >= 7) return null;
         lastLightAt = now;
         return new Decide.Decision("act", "maintenance:light", "light", null,
                 Action.lightHome(), "给家里点灯", null, false, "rule", null);
@@ -1412,29 +1397,6 @@ public final class BrainRunner {
     private static boolean isNightNow(ServerPlayer p) {
         long tod = ((net.minecraft.server.level.ServerLevel) p.level()).getDayTime() % 24000L;
         return tod >= 13000 && tod < 23000;
-    }
-
-    /** 只读判据（自检/监控用）：现在会不会想围庇护所。 */
-    public static boolean wouldShelter(ServerPlayer p, Feature f) {
-        return shelterIfNeeded(p, System.currentTimeMillis(), f) != null;
-    }
-
-    private static Decide.Decision shelterIfNeeded(ServerPlayer p, long now, Feature f) {
-        if (com.dshmc.server.Shelter.get().isBusy()) return null;
-        if (now < nextShelterCheck) return null;
-        if (!isNightNow(p)) return null;
-        nextShelterCheck = now + 30_000;
-        if (now - lastShelterAt < 4 * 60_000) return null;
-        boolean danger = f.hostileDist() < 10 || f.hp() < 16
-                || !p.level().getEntitiesOfClass(net.minecraft.world.entity.monster.Phantom.class,
-                        p.getBoundingBox().inflate(24)).isEmpty();
-        if (!danger) return null;
-        // 有床/有屋子就先不自己围（睡觉/回家由别的维护决策负责）
-        if (Memory.get().nearestBed(p, 32) != null) return null;
-        if (com.dshmc.server.ServerInteract.firstNonFlammable(p) == null) return null;
-        lastShelterAt = now;
-        return new Decide.Decision("act", "maintenance:shelter", "shelter", null,
-                Action.shelter(), "夜里躲一下", null, false, "rule", null);
     }
 
     /** 白天、状态好、记得田、有种子 → 每 10 分钟去巡一次 */

@@ -18,6 +18,7 @@
 
 | 文档 | 一句话 |
 | --- | --- |
+| [KERNEL_BOUNDARY.md](KERNEL_BOUNDARY.md) | 内核/手/工具边界：DSH 只做身体，领域逻辑外置；改动足迹与绞杀清单 |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | 分层与模块边界：server / client / brain / bridge，各跑在哪一侧 |
 | [TESTING.md](TESTING.md) | 验证矩阵：每个判据由哪条命令证明，失败看哪个日志 |
 | [TESTSERVER.md](TESTSERVER.md) | headless NeoForge 测试服 / MCS 替换：安装源、端口、属性、重置 |

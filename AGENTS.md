@@ -242,6 +242,7 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 | `docs/EVAL.md` | MC-HLE：专家情境题 + 盲评 |
 | `docs/TRACE.md` | 策略语料 schema（待实现） |
 | `docs/ARCHITECTURE.md` / `TESTING.md` / `TESTSERVER.md` / `PROTOCOL.md` | 架构 / 测试矩阵（三层）/ 测试服 / 契约 |
+| `docs/KERNEL_BOUNDARY.md` | 内核/手/工具边界：DSH 只做身体，领域逻辑外置；改动足迹规则 |
 | `docs/ALIGNMENT.md` | 四根柱子（地基/理解/学习/陪伴）+ HID 映射 + 颗粒度约定 |
 | `docs/DSH/测试分层_261129.md` | 三层测试/世界快照/状态泄漏修复 |
 | `docs/DSH/*_YYMMDD.md` | 每轮排查与思路记录 |

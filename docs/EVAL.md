@@ -148,3 +148,14 @@ node tools/test-eval-run.mjs                       # 78 条 fixture 自测（CI 
 当前报告：`docs/eval/report-20261201-2116.md`（4 个文件 / 31 题）：
 像人率 **51.6%（16/31）**、可行率 **93.5%（29/31）**、0 档 **2**、坏行 0。
 每个功能批次后用同一条命令重跑，数字进报告，保证 M5「每轮功能后 MC-HLE 分数可复现」。
+
+
+## 10. 盲评工作表（M5，2026-12-01）
+
+```bash
+node tools/eval-sheet.mjs --dir docs/eval --out docs/eval/blind-sheet.md   # 生成
+node tools/eval-sheet.mjs --score verdicts.jsonl --dir docs/eval --json    # 统计人工档位
+```
+
+工作表只给题面、不暴露版本；填 0/1/2 后统计像人率/可行率/0 档，并与 AI 草稿对照。
+当前工作表：`docs/eval/blind-sheet.md`（31 题）。自测：`node tools/test-eval-sheet.mjs`。

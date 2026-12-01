@@ -30,6 +30,7 @@
 | `node tools/test-trace-train.mjs` | trace-train 合成语料（36 项） | 时间切分/model>baseline 断言 |
 | `node tools/test-eval-run.mjs` | eval-run fixture（78 项） | `eval-run: 78 passed` |
 | `node tools/test-talk-stats.mjs` | talk-stats fixture（7 项） | `talk-stats: 7 passed` |
+| `node tools/test-eval-sheet.mjs` | eval-sheet fixture（11 项） | `eval-sheet: 11 passed` |
 
 ## 2. 自检场景（45 个）
 

@@ -7,7 +7,7 @@
  *
  * 用法：
  *   node tools/trace-train.mjs [--dir <目录>] [--split 0.8] [--epochs 200] [--lr 0.05]
- *                              [--class-weighted] [--goal-weighted] [--fail-if-worse]
+ *                              [--class-weighted] [--goal-weighted] [--filter-goals a,b] [--fail-if-worse]
  *                              [--seed 42] [--json] [--out <目录>]
  *
  * 口径（配对逻辑与 tools/trace-dataset.mjs 一致）：
@@ -69,6 +69,8 @@ const failIfWorse = process.argv.includes('--fail-if-worse')
 const classWeighted = process.argv.includes('--class-weighted')
 const goalWeighted = process.argv.includes('--goal-weighted')
 const hybridGoals = new Set(String(arg('hybrid-goals', 'survive')).split(',').map((s) => s.trim()).filter(Boolean))
+const filterGoals = arg('filter-goals', null) === null ? null
+  : new Set(String(arg('filter-goals', '')).split(',').map((s) => s.trim()).filter(Boolean))
 const policyOut = arg('policy-out', null) === null ? null : strArg('policy-out', null)
 const outDir = arg('out', null) === null ? null : strArg('out', null)
 
@@ -144,6 +146,15 @@ for (const r of rows) {
 if (pending) unpaired++
 
 if (!paired.length) die(`${dir} 里没有可配对的决策样本（decision.feature + 同日标/动作的 result）`, 1)
+
+// 可选：只保留某些 goal（做"专职 survive 策略"实验）
+if (filterGoals && filterGoals.size > 0) {
+  const before = paired.length
+  for (let i = paired.length - 1; i >= 0; i--) {
+    if (!filterGoals.has(paired[i].goal || '(none)')) paired.splice(i, 1)
+  }
+  console.error('filter-goals: ' + before + ' -> ' + paired.length)
+}
 
 // 时间切分：先按 t 升序（显式排序，不依赖分片文件名），再按比例切；绝不随机切。
 paired.sort((a, b) => a.t - b.t)
@@ -485,6 +496,7 @@ const payload = {
   gate: { failIfWorse: failIfWorse, worseThanRule: worseThanRule, onlineAllowed: !worseThanRule,
     basis: 'macroF1' },
   classWeighted: classWeighted,
+  filterGoals: filterGoals ? [...filterGoals] : null,
   goalWeighted: goalWeighted,
   hybrid: { goals: [...hybridGoals], valAccuracy: r4(hybridAcc),
     macroF1: r4(hybridMacro.macroF1), balancedAccuracy: r4(hybridMacro.balancedAccuracy) },

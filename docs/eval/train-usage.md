@@ -154,3 +154,20 @@ node tools/trace-train.mjs --dir P:\MCS\dshmc\trace\world --policy-out .data/pol
 - goal 加权把 macroF1 从 36.6% 拉到 43.5%，少数目标从"全 0"变成 16~30%，但仍远低于规则 60.9%；
 - 两种加权叠加会把整体准确率打到 25%（少数目标涨、多数塌），**不是可上线配置**；
 - **模型唯一稳定赢规则的是 survive（+25pp）** —— 这支持"混合门禁"而不是"整体替换规则"。
+
+
+## 专职策略实验：--filter-goals（2026-12-01）
+
+```bash
+node tools/trace-train.mjs --dir P:\MCS\dshmc\trace\world --filter-goals survive
+```
+
+只保留某些 goal 的样本再训练（例如只学 survive）。实测（当前 11.9 万样本 → 9,887 survive 样本）：
+
+| 策略 | 准确率 | macroF1 |
+| --- | --- | --- |
+| 规则 | 46.0% | 15.8% |
+| 模型（只学 survive） | **73.5%** | **41.1%** |
+
+结论：和全量训练出来的 survive 表现（74.3%）基本相同——**数据量不是瓶颈，特征/标签噪声才是**；
+所以线上继续用全量模型 + 混合门禁（survive 用模型），不需要单独训一个 survive 专用模型。

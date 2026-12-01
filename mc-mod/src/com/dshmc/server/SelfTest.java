@@ -706,6 +706,38 @@ public final class SelfTest {
                     current = null;
                 }
             }
+            case "policy-hybrid" -> {
+                // M4：离线策略加载 + 只对 survive 给建议；无文件/异常时必须回退规则（predict=null）
+                java.nio.file.Path pf = com.dshmc.server.PolicyRuntime.defaultPath()
+                        .getParent().resolve("policy.selftest.json");
+                String json = """
+                        {"v":1,"featureKeys":["hp"],"mins":[0],"maxs":[20],
+                         "classes":["EAT","IDLE"],"dims":2,
+                         "weights":[1,-2,0,0]}
+                        """;
+                try {
+                    java.nio.file.Files.createDirectories(pf.getParent());
+                    java.nio.file.Files.writeString(pf, json);
+                    boolean loaded = com.dshmc.server.PolicyRuntime.get().load(pf);
+                    String low = com.dshmc.server.PolicyRuntime.get().predict(java.util.Map.of("hp", 5.0));
+                    String high = com.dshmc.server.PolicyRuntime.get().predict(java.util.Map.of("hp", 20.0));
+                    com.dshmc.server.PolicyRuntime.get().setEnabled(false);
+                    String off = com.dshmc.server.PolicyRuntime.get().predict(java.util.Map.of("hp", 5.0));
+                    boolean ok = loaded && "EAT".equals(low) && "IDLE".equals(high) && off == null;
+                    report(name, ok, "low=" + low + " high=" + high + " off=" + off);
+                } catch (Throwable t) {
+                    report(name, false, "reason=" + t);
+                } finally {
+                    try {
+                        java.nio.file.Files.deleteIfExists(pf);
+                    } catch (Throwable ignored) {
+                    }
+                    // 还原真实策略（没有文件 → 停用）
+                    com.dshmc.server.PolicyRuntime.get().load(
+                            com.dshmc.server.PolicyRuntime.defaultPath());
+                }
+                current = null;
+            }
             case "home-stock" -> {
                 // M1：家里库存可查（/dshmc stock 的底层 summary）
                 ServerLevel level = (ServerLevel) p.level();

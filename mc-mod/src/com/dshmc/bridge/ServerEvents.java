@@ -116,6 +116,12 @@ public final class ServerEvents {
         } catch (Throwable t) {
             Log.warn("动机层加载失败：" + t);
         }
+        // M4 混合策略：有 policy.json 才加载并接管 survive（没有就纯规则）
+        try {
+            com.dshmc.server.PolicyRuntime.get().loadIfPresent();
+        } catch (Throwable t) {
+            Log.warn("策略加载失败：" + t);
+        }
         // 对话记忆：从 <gameDir>/dshmc/say_memory.json 读回（没有就不存在）
         try {
             Say.get().loadMemory(Say.defaultMemoryPath());

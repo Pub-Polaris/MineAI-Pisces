@@ -107,7 +107,31 @@ public final class ServerCommands {
                                             false);
                                     return ok ? 1 : 0;
                                 })))
-                .then(Commands.literal("stock").executes(ctx -> {
+                .then(Commands.literal("policy")
+                        .executes(ctx -> {
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    "策略：" + PolicyRuntime.get().status()), false);
+                            return 1;
+                        })
+                        .then(Commands.literal("reload").executes(ctx -> {
+                            boolean ok = PolicyRuntime.get().load(PolicyRuntime.defaultPath());
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    ok ? "策略已重载" : "策略加载失败：" + PolicyRuntime.get().status()), false);
+                            return ok ? 1 : 0;
+                        }))
+                        .then(Commands.literal("on").executes(ctx -> {
+                            PolicyRuntime.get().setEnabled(true);
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    "策略：" + PolicyRuntime.get().status()), false);
+                            return 1;
+                        }))
+                        .then(Commands.literal("off").executes(ctx -> {
+                            PolicyRuntime.get().setEnabled(false);
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    "策略：" + PolicyRuntime.get().status()), false);
+                            return 1;
+                        })))
+                        .then(Commands.literal("stock").executes(ctx -> {
                             FakePlayer p = requirePlayer(ctx.getSource());
                             if (p == null) return 0;
                             BlockPos pos = ServerInteract.nearestContainer(p, 16);
@@ -581,7 +605,31 @@ public final class ServerCommands {
                                             false);
                                     return ok ? 1 : 0;
                                 })))
-                .then(Commands.literal("stock").executes(ctx -> {
+                .then(Commands.literal("policy")
+                        .executes(ctx -> {
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    "策略：" + PolicyRuntime.get().status()), false);
+                            return 1;
+                        })
+                        .then(Commands.literal("reload").executes(ctx -> {
+                            boolean ok = PolicyRuntime.get().load(PolicyRuntime.defaultPath());
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    ok ? "策略已重载" : "策略加载失败：" + PolicyRuntime.get().status()), false);
+                            return ok ? 1 : 0;
+                        }))
+                        .then(Commands.literal("on").executes(ctx -> {
+                            PolicyRuntime.get().setEnabled(true);
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    "策略：" + PolicyRuntime.get().status()), false);
+                            return 1;
+                        }))
+                        .then(Commands.literal("off").executes(ctx -> {
+                            PolicyRuntime.get().setEnabled(false);
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    "策略：" + PolicyRuntime.get().status()), false);
+                            return 1;
+                        })))
+                        .then(Commands.literal("stock").executes(ctx -> {
                             FakePlayer p = requirePlayer(ctx.getSource());
                             if (p == null) return 0;
                             BlockPos pos = ServerInteract.nearestContainer(p, 16);

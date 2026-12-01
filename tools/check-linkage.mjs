@@ -203,7 +203,7 @@ function checkSelftestContract() {
   const e2eDone = e2e.includes('[SELFTEST] DONE')
   if (!modDone || !e2eDone) return fail('SELFTEST 契约', `mod 产出=${modDone} e2e 解析=${e2eDone}`)
   const names = [...new Set([...st.matchAll(/case "([a-z-]+)" ->/g)].map((m) => m[1]))].filter((n) =>
-    ['pickup', 'walk', 'astar-budget', 'nofreeze', 'craft-chain', 'flee', 'respawn', 'explore', 'motives', 'trace', 'smelt', 'chest', 'place', 'store', 'memory', 'lowhp-eat', 'bridge', 'run', 'freelook', 'use', 'sleep', 'door-walk', 'companion', 'together', 'house', 'farm', 'talk', 'pit-escape', 'farm-loop', 'mine', 'ride', 'talk-reply', 'shelter', 'wall-probe', 'fall-guard', 'daily-plan', 'bridge-ahead', 'stair-mine', 'explore-unknown', 'mine-down', 'tidy', 'talk-memory', 'talk-persist', 'motive-24h', 'yard', 'drown-escape', 'home-stock'].includes(n),
+    ['pickup', 'walk', 'astar-budget', 'nofreeze', 'craft-chain', 'flee', 'respawn', 'explore', 'motives', 'trace', 'smelt', 'chest', 'place', 'store', 'memory', 'lowhp-eat', 'bridge', 'run', 'freelook', 'use', 'sleep', 'door-walk', 'companion', 'together', 'house', 'farm', 'talk', 'pit-escape', 'farm-loop', 'mine', 'ride', 'talk-reply', 'shelter', 'wall-probe', 'fall-guard', 'daily-plan', 'bridge-ahead', 'stair-mine', 'explore-unknown', 'mine-down', 'tidy', 'talk-memory', 'talk-persist', 'motive-24h', 'yard', 'drown-escape', 'home-stock', 'policy-hybrid'].includes(n),
   )
   if (!names.length) return fail('SELFTEST 契约', 'SelfTest 里一个已知场景都没解析到')
   if (testing) {

@@ -342,7 +342,17 @@ public final class BrainRunner {
             currentGoal = d.goal();
 
             // 语料：决策
-            Trace.decision(p, f, d);
+            // M4 混合策略：仅 goal=survive 且策略启用时，用模型动作替换（白名单动作，失败回退规则）
+        if ("survive".equals(d.goal()) && com.dshmc.server.PolicyRuntime.get().isEnabled()) {
+            String pred = com.dshmc.server.PolicyRuntime.get().predict(f.toMap());
+            com.dshmc.brain.Action pa = policyAction(pred);
+            if (pa != null) {
+                d = new Decide.Decision(d.kind(), "policy:hybrid:" + pred, d.goal(), d.reflex(),
+                        pa, "policy", d.scores(), d.switched(), "policy", pred);
+                Log.info("[POLICY] survive → 模型动作 " + pred);
+            }
+        }
+        Trace.decision(p, f, d);
             // 执念进度（用当前世界状态推进；完成时写事件）
             updateObsessions(p, motive);
             if (now - lastBeatAt >= Math.max(1, cfg.debug.traceBeatSec) * 1000L) {
@@ -435,6 +445,18 @@ public final class BrainRunner {
     }
 
     /** @return 有没有真的做成（看世界变化，不看返回值） */
+    /** 策略输出 → 白名单动作；不认识的返回 null（回退规则） */
+    private static Action policyAction(String label) {
+        if (label == null) return null;
+        return switch (label) {
+            case "ATTACK" -> Action.attack();
+            case "EAT" -> Action.eat();
+            case "FLEE" -> Action.flee("policy");
+            case "IDLE" -> Action.idle();
+            default -> null;
+        };
+    }
+
     private static boolean execute(ServerPlayer p, Action a) {
         lastFailureReason = null;
         if (a == null) { Log.info("[EXEC] action=null"); return fail("null-action"); }

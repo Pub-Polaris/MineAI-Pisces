@@ -118,3 +118,5 @@ trace-train 增加宏指标（macroF1 / 平衡准确率 / 每类 precision,recal
 M4 门禁从 accuracy 改为 **macroF1**（accuracy 被 WANDER 主导，没有意义）。当前：
 规则 75.2% macroF1 vs 模型 45.2%（类别加权后 44.9%，平衡准确率 57.3%）。
 → 仍不达标。下一步：分层采样 / 把 goal 作为特征喂给模型，再比。
+
+- 策略导出：`--policy-out <file>` 写出特征/归一化/权重/指标（供离线重放与上线评估）；fixture 断言权重维度自洽。

@@ -156,6 +156,27 @@ if (fs.existsSync(metricsFile)) {
   t('metrics.json 记录输出路径', m && typeof m.out === 'string' && m.out.endsWith('metrics.json'), m && m.out)
 }
 
+// --policy-out <文件>：导出可重放的策略（weights/mins/maxs/classes/featureKeys）
+const policyFile = path.join(tmp, 'policy.json')
+const r6 = run(['--dir', traceDir, '--json', '--policy-out', policyFile])
+const j6 = parseOut(r6)
+t('--policy-out 能跑', r6.code === 0, r6.err.slice(0, 200))
+t('--policy-out 写策略文件', fs.existsSync(policyFile))
+if (fs.existsSync(policyFile)) {
+  let p = null
+  try {
+    p = JSON.parse(fs.readFileSync(policyFile, 'utf8'))
+  } catch {}
+  t('策略 JSON 合法', p !== null)
+  t('策略维度自洽',
+    p && Array.isArray(p.classes) && Array.isArray(p.weights) &&
+    p.weights.length === p.classes.length * (p.featureKeys.length + 1),
+    JSON.stringify(p && { classes: p.classes.length, features: p.featureKeys.length, weights: p.weights.length }))
+  t('策略带 metrics/gate', p && p.metrics && typeof p.metrics.macroF1 === 'number' &&
+    p.gate && p.gate.basis === 'macroF1', JSON.stringify(p && { metrics: p.metrics, gate: p.gate }))
+  t('策略与本次 metrics 一致', p && j6 && p.metrics.valAccuracy === j6.model.valAccuracy)
+}
+
 // 无数据：退出码 1
 const r4 = run(['--dir', emptyDir, '--json'])
 t('无数据目录退出码 = 1', r4.code === 1, `code=${r4.code} ${r4.err.slice(0, 120)}`)

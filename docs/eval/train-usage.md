@@ -105,3 +105,16 @@ node tools/trace-train.mjs --dir P:\MCS\dshmc\trace\world --json --fail-if-worse
 
 结论：类别加权把平衡准确率从 44.3% 拉到 57.3%，但 macroF1 仍远低于规则基线 → **继续不上线**。
 下一步：按目标/时段分层采样，或把 goal 本身作为特征喂给模型。
+
+
+## 导出策略（2026-12-01）
+
+```bash
+node tools/trace-train.mjs --dir P:\MCS\dshmc\trace\world --policy-out .data/policy.json
+```
+
+导出 `{v, featureKeys, mins, maxs, classes, weights(扁平), dims, metrics, gate}`：
+- 权重按 softmax 线性层展开（含偏置），特征顺序 = featureKeys；
+- 归一化用训练集 mins/maxs（超出截到 0..1）；
+- 带本次 metrics 与 gate 结果，便于"离线重放/上线评估"对照；
+- `--json` 时提示走 stderr，stdout 保持纯 JSON。

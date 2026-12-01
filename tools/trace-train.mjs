@@ -67,6 +67,7 @@ const dir = strArg('dir', path.join(ROOT, '.data', 'trace'))
 const asJson = process.argv.includes('--json')
 const failIfWorse = process.argv.includes('--fail-if-worse')
 const classWeighted = process.argv.includes('--class-weighted')
+const policyOut = arg('policy-out', null) === null ? null : strArg('policy-out', null)
 const outDir = arg('out', null) === null ? null : strArg('out', null)
 
 const split = numArg('split', 0.8)
@@ -456,6 +457,30 @@ const payload = {
   epochs,
   lr,
   trainMs,
+}
+
+if (policyOut) {
+  const pf = path.resolve(policyOut)
+  fs.mkdirSync(path.dirname(pf), { recursive: true })
+  fs.writeFileSync(pf, JSON.stringify({
+    v: 1,
+    createdAt: new Date().toISOString(),
+    featureKeys: keepIdx.map((j) => featureKeys[j]),
+    mins: keepIdx.map((j) => mins[j]),
+    maxs: keepIdx.map((j) => maxs[j]),
+    classes: classLabels,
+    weights: Array.from(W),
+    dims: D,
+    classCount: C,
+    metrics: {
+      valAccuracy: r4(modelValAcc),
+      macroF1: r4(modelMacro.macroF1),
+      balancedAccuracy: r4(modelMacro.balancedAccuracy),
+      ruleMacroF1: r4(ruleMacro.macroF1),
+    },
+    gate: { basis: 'macroF1', onlineAllowed: !worseThanRule },
+  }, null, 2) + '\n', 'utf8')
+  console.error('✅ 策略已写 ' + pf)
 }
 
 if (outDir) {

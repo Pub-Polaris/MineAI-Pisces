@@ -2034,9 +2034,12 @@ public final class SelfTest {
                     current = null;
                     return;
                 }
-                boolean ok = Shelter.get().statsBuilt() >= 7;
+                ServerLevel slevel = (ServerLevel) p.level();
+                boolean roof = shelterBase != null
+                        && !slevel.getBlockState(shelterBase.above(2)).isAir();
+                boolean ok = Shelter.get().statsBuilt() >= 12 && roof;
                 report(name, ok, "built=" + Shelter.get().statsBuilt()
-                        + " done=" + b2i(!Shelter.get().isBusy()));
+                        + " roof=" + b2i(roof) + " done=" + b2i(!Shelter.get().isBusy()));
                 cleanupShelter(p);
                 current = null;
             }

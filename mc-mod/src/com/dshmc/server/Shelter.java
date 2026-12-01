@@ -29,6 +29,9 @@ public final class Shelter {
     private enum Phase { BUILD, WAIT, LEAVE, DONE }
 
     private static final int[][] DIRS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+    /** 8 面墙（4 方向 × 2 高） + 4 块边顶（墙顶上一层） + 1 块中心顶 */
+    private static final int WALL_CELLS = 8;
+    private static final int TOTAL_CELLS = 13;
 
     private boolean busy = false;
     private Phase phase = Phase.DONE;
@@ -46,7 +49,8 @@ public final class Shelter {
 
     public String status() {
         if (!busy) return "空闲" + (lastError == null ? "" : "（上次：" + lastError + "）");
-        return "庇护所 " + phase + " 已放=" + built + "/8 @" + base.toShortString();
+        return "庇护所 " + phase + " 已放=" + built + "/" + TOTAL_CELLS
+                + " @" + base.toShortString();
     }
 
     public void reset() {
@@ -78,11 +82,20 @@ public final class Shelter {
                 return false;
             }
         }
-        if (ServerInteract.firstNonFlammable(p) == null) {
+        String mat = ServerInteract.firstNonFlammable(p);
+        if (mat == null) {
             lastError = "没有可用的方块";
             return false;
         }
+        if (ServerInteract.countItemBare(p, mat) < TOTAL_CELLS) {
+            lastError = "方块不够（需要 " + TOTAL_CELLS + " 个 " + mat + "）";
+            return false;
+        }
         ServerActions.stop(p);
+        // 🔴 必须站在方块中心：如果站在方块边缘（如 x=base+0.1），
+        //    自己的 AABB 会与相邻格（墙）相交，useItemOn 放墙会失败（实测 built 6~8 抖动）。
+        p.teleportTo(b.getX() + 0.5, b.getY(), b.getZ() + 0.5);
+        p.setDeltaMovement(0, 0, 0);
         base = b;
         idx = 0;
         built = 0;
@@ -120,22 +133,38 @@ public final class Shelter {
                         return;
                     }
                     ServerInteract.holdBlock(p, block);
-                    if (idx >= 8) {
-                        Log.info("[SHELTER] 墙搭完了（" + built + "/8），等天亮");
+                    if (idx >= TOTAL_CELLS) {
+                        Log.info("[SHELTER] 墙+顶搭完了（" + built + "/" + TOTAL_CELLS + "），等天亮");
                         phase = Phase.WAIT;
                         waitUntil = now + (testShort ? 3000 : 240_000);
                         return;
                     }
-                    int dirI = idx / 2;
-                    int dy = idx % 2;
-                    int[] d = DIRS[dirI];
-                    BlockPos pos = base.offset(d[0], dy, d[1]);
+                    BlockPos pos;
+                    Direction face;
+                    if (idx < WALL_CELLS) {
+                        int dirI = idx / 2;
+                        int dy = idx % 2;
+                        int[] d = DIRS[dirI];
+                        pos = base.offset(d[0], dy, d[1]);
+                        face = Direction.UP;
+                    } else if (idx < WALL_CELLS + 4) {
+                        // 4 块边顶：放在墙顶正上方，靠墙顶支撑
+                        int[] d = DIRS[idx - WALL_CELLS];
+                        pos = base.offset(d[0], 2, d[1]);
+                        face = Direction.UP;
+                    } else {
+                        // 中心顶：贴着西侧边顶横放（头顶上方）
+                        pos = base.above(2);
+                        face = Direction.EAST;
+                    }
                     if (!level.getBlockState(pos).isAir()) {
                         // 已经有方块/被占：算完成一格
                         idx++;
                         return;
                     }
                     boolean ok = ServerActions.place(p, pos, Direction.UP);
+                    if (!ok) Log.info("[SHELTER] 放置失败 " + pos.toShortString()
+                            + " 手=" + p.getMainHandItem() + " pos=" + p.blockPosition());
                     if (ok) built++;
                     idx++;
                     Log.info("[SHELTER] 放墙 " + pos.toShortString() + " ok=" + ok

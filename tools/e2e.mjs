@@ -14,6 +14,7 @@
  *   node tools/e2e.mjs --scenario pickup,walk           # 只跑指定场景
  *   node tools/e2e.mjs --no-build --keep                # 用现有 jar / 跑完不停服
  *   node tools/e2e.mjs --fast --scenario pickup         # 迭代：服务器在跑就直接复用（不构建/不重启）
+ *   node tools/e2e.mjs --slow                          # 额外跑烧炼/下矿/种田等慢场景（默认跳过）
  *   node tools/e2e.mjs --dir P:\MCS --quick --yes        # 真服只跑安全集（仍需 --yes）
  *   node tools/e2e.mjs --dir P:\MCS --allow-world-changes --yes  # 真服全量（自动快照）
  *
@@ -43,6 +44,9 @@ const ALL = 'pickup,walk,astar-budget,nofreeze,craft-chain,flee,respawn,explore,
 /** 不改世界的场景（只走路/只读文件，或改完会还原）：日常回归用这一组 */
 const QUICK = 'walk,astar-budget,nofreeze,trace,run,freelook,motives,memory'
 const QUICK_SET = new Set(QUICK.split(','))
+/** 慢场景：烧炼/下矿/种田（2026-12-02 用户口径：这些先不测，默认跳过；--slow 才跑） */
+const SLOW = 'smelt,mine,stair-mine,mine-down,farm,farm-loop'
+const SLOW_SET = new Set(SLOW.split(','))
 
 function arg(name, fallback) {
   const i = process.argv.indexOf('--' + name)
@@ -51,7 +55,11 @@ function arg(name, fallback) {
   return v && !v.startsWith('--') ? v : true
 }
 
-const SCENARIO = String(arg('scenario', arg('quick', false) ? QUICK : ALL))
+const SLOW_TOO = Boolean(arg('slow', false))
+const DEFAULT_SET = SLOW_TOO
+  ? ALL
+  : ALL.split(',').filter((s) => s && !SLOW_SET.has(s)).join(',')
+const SCENARIO = String(arg('scenario', arg('quick', false) ? QUICK : DEFAULT_SET))
 const ALLOW_WORLD = Boolean(arg('allow-world-changes', false))
 const DIR = path.resolve(String(arg('dir', path.join(ROOT, '.data', 'testserver'))))
 const TIMEOUT_MS = Number(arg('timeout', 360)) * 1000

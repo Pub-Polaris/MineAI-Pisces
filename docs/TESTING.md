@@ -39,7 +39,7 @@
 ```bash
 node tools/e2e.mjs --quick --fresh   # 建议：干净测试世界（--fresh 删 testworld 重建）                                  # L1：8 个安全场景，默认 testserver
 node tools/e2e.mjs --quick --fresh   # 建议：干净测试世界（--fresh 删 testworld 重建） --no-restart --yes --dir P:\MCS   # L1：不重启，直接对运行中的服发
-node tools/e2e.mjs                                          # L2：全量 57 个（testserver）—— 2026-12-02 优化后实测 232s（冷启动含构建/部署/启动）；
+node tools/e2e.mjs                                          # L2：默认 51 个（跳过 smelt/mine/stair-mine/mine-down/farm/farm-loop）—— 实测 160s；--slow 跑全部 57 个（232s）。
 # 已部署好的服务器上迭代单场景：--fast --scenario <名>（不构建/不重启，约 2s/场景）
 node tools/e2e.mjs --fast --scenario pickup
 node tools/e2e.mjs --scenario pickup,walk                   # 只跑指定场景

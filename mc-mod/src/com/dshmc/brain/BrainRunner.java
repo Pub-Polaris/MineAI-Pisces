@@ -568,6 +568,8 @@ public final class BrainRunner {
             }
             case "HUNT": {
                 Entity t = nearest(p, level, Animal.class, 24);
+                // 🔴 审计：get_food 36 次 no-animal（夜里/水边附近没动物）。先扩到 48 格再判失败。
+                if (t == null) t = nearest(p, level, Animal.class, 48);
                 if (t == null) return fail("no-animal");
                 if (t.distanceToSqr(p) > 9) {
                     boolean went = ServerActions.walkTo(p, (int) t.getX(), (int) t.getY(),

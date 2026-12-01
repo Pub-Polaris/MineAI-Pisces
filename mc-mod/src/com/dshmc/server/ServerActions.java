@@ -692,6 +692,21 @@ public final class ServerActions {
                 return true;
             }
         }
+        // 长距离都不行（被墙/坑围住）：试 5 格短逃
+        for (int i = -2; i <= 2; i++) {
+            double ang = base + i * (Math.PI / 6);
+            int tx = (int) Math.round(p.getX() + Math.cos(ang) * 5);
+            int tz = (int) Math.round(p.getZ() + Math.sin(ang) * 5);
+            if (walkTo(p, tx, (int) p.getY(), tz, 32, 12)) {
+                Log.info("[FLEE] 短逃 → " + tx + "," + tz);
+                return true;
+            }
+        }
+        // 最后兜底：贴脸威胁且背包有方块 → 垫高（近战怪打不到）
+        if (threat.distanceToSqr(p) < 16 && startPillar(p)) {
+            Log.info("[FLEE] 无路可逃，垫高躲怪");
+            return true;
+        }
         Log.info("[FLEE] 找不到逃跑路线");
         return false;
     }

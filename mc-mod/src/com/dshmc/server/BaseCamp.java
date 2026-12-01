@@ -193,6 +193,17 @@ public final class BaseCamp {
         return found >= 4;
     }
 
+    /** 已经摆过、但现在设施缺了 → 需要补 */
+    public static boolean repairNeeded(ServerPlayer p) {
+        if (p == null) return false;
+        var anchor = com.dshmc.brain.MotiveStore.get().homeAnchor();
+        if (anchor == null) return false;
+        var level = (ServerLevel) p.level();
+        BlockPos home = new BlockPos(anchor.x(), anchor.y(), anchor.z());
+        return com.dshmc.brain.Memory.get().campBuilt()
+                && !stationsNear(level, home, 6);
+    }
+
     public boolean start(ServerPlayer p) {
         if (busy || p == null) return false;
         try {
@@ -301,6 +312,7 @@ public final class BaseCamp {
                 + (lastError == null ? "" : "（" + lastError + "）"));
         if (center != null && placed >= 3) {
             try {
+                com.dshmc.brain.Memory.get().setCampBuilt(true);
                 com.dshmc.brain.MotiveStore.get().setHome(
                         center.getX(), center.getY(), center.getZ());
                 Log.info("[CAMP] home 设为基地中心 " + center.toShortString());

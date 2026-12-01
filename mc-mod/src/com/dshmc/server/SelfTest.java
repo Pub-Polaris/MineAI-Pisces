@@ -107,6 +107,10 @@ public final class SelfTest {
     private static long yardAt = 0;
     /** craft-sword 场景 */
 
+    /** cook-meat / torch-player 场景 */
+    private static BlockPos cookFurnace = null;
+    private static int cookBefore = 0;
+
     /** base-camp 场景（露天基地） */
     private static BlockPos baseCampCenter = null;
     private static long baseCampAt = 0;
@@ -867,6 +871,91 @@ public final class SelfTest {
                 level.setDayTime(oldTime);
                 report(name, dayNo && nightYes,
                         "dayNo=" + b2i(dayNo) + " nightYes=" + b2i(nightYes));
+                current = null;
+            }
+            case "cook-meat" -> {
+                // 生肉 + 燃料 + 熔炉 → 烤成熟肉（走 Smelt 状态机）
+                ServerLevel level = (ServerLevel) p.level();
+                BlockPos spot = findSpotNextTo(p);
+                if (spot == null) {
+                    report(name, false, "reason=no-space");
+                    current = null;
+                    break;
+                }
+                level.setBlockAndUpdate(spot, Blocks.FURNACE.defaultBlockState());
+                cookFurnace = spot;
+                giveTestItem(p, new ItemStack(Items.BEEF, 2));
+                giveTestItem(p, new ItemStack(Items.COAL, 2));
+                boolean started = com.dshmc.brain.Smelt.get().start(p, "cooked_beef", 2);
+                boolean can = BrainRunner.canCookNow(p);
+                cookBefore = Pickup.countItem(p, "cooked_beef");
+                Log.info("[SELFTEST] cook-meat：start=" + started + " can=" + can
+                        + " before=" + cookBefore);
+                if (!started) {
+                    report(name, false, "start=" + b2i(started) + " can=" + b2i(can));
+                    current = null;
+                }
+            }
+            case "camp-repair" -> {
+                // 摆过基地（campBuilt）但设施被拆 → repairNeeded=true；补齐后 false
+                ServerLevel level = (ServerLevel) p.level();
+                com.dshmc.brain.MotiveStore.get().setHome(
+                        p.getBlockX(), p.getBlockY(), p.getBlockZ());
+                BlockPos base = p.blockPosition();
+                for (int dx = -6; dx <= 6; dx++) {
+                    for (int dz = -6; dz <= 6; dz++) {
+                        level.setBlockAndUpdate(base.offset(dx, -1, dz),
+                                Blocks.DIRT.defaultBlockState());
+                        // 清掉前面场景留下的基地设施，保证"缺设施"可复现
+                        for (int dy = 0; dy <= 2; dy++) {
+                            String id = ServerActions.idAt(level, base.offset(dx, dy, dz));
+                            if (id.equals("chest") || id.equals("furnace")
+                                    || id.equals("crafting_table") || id.contains("bed")
+                                    || id.equals("campfire")) {
+                                level.setBlockAndUpdate(base.offset(dx, dy, dz),
+                                        Blocks.AIR.defaultBlockState());
+                            }
+                        }
+                    }
+                }
+                level.setBlockAndUpdate(base.offset(2, 0, 0), Blocks.CHEST.defaultBlockState());
+                com.dshmc.brain.Memory.get().setCampBuilt(true);
+                boolean needRepair = com.dshmc.server.BaseCamp.repairNeeded(p);
+                giveTestItem(p, new ItemStack(Items.COBBLESTONE, 8));
+                giveTestItem(p, new ItemStack(Items.OAK_PLANKS, 16));
+                giveTestItem(p, new ItemStack(Items.WHITE_WOOL, 3));
+                boolean canBuild = com.dshmc.server.BaseCamp.canBuild(p);
+                level.setBlockAndUpdate(base.offset(-2, 0, 0), Blocks.FURNACE.defaultBlockState());
+                level.setBlockAndUpdate(base.offset(0, 0, 2), Blocks.CRAFTING_TABLE.defaultBlockState());
+                level.setBlockAndUpdate(base.offset(2, 0, 2), Blocks.RED_BED.defaultBlockState());
+                boolean fixed = !com.dshmc.server.BaseCamp.repairNeeded(p);
+                boolean ok = needRepair && canBuild && fixed;
+                report(name, ok, "needRepair=" + b2i(needRepair) + " canBuild=" + b2i(canBuild)
+                        + " fixed=" + b2i(fixed));
+                current = null;
+            }
+            case "torch-player" -> {
+                // 夜里给玩家旁边补光：单点 placeTorchAt → 方块光 ≥1
+                ServerLevel level = (ServerLevel) p.level();
+                long oldTime = level.getDayTime();
+                level.setDayTime(18000);
+                BlockPos base = p.blockPosition();
+                for (int dx = -3; dx <= 3; dx++) {
+                    for (int dz = -3; dz <= 3; dz++) {
+                        level.setBlockAndUpdate(base.offset(dx, -1, dz),
+                                Blocks.DIRT.defaultBlockState());
+                        level.setBlockAndUpdate(base.offset(dx, 0, dz), Blocks.AIR.defaultBlockState());
+                        level.setBlockAndUpdate(base.offset(dx, 1, dz), Blocks.AIR.defaultBlockState());
+                    }
+                }
+                giveTestItem(p, new ItemStack(Items.TORCH, 4));
+                BlockPos target = base.offset(2, 0, 0);
+                boolean placed = com.dshmc.server.HomeLight.placeTorchAt(p, target);
+                int light = level.getBrightness(net.minecraft.world.level.LightLayer.BLOCK, target);
+                boolean isTorch = "torch".equals(ServerActions.idAt(level, target));
+                level.setDayTime(oldTime);
+                report(name, placed && isTorch && light >= 1,
+                        "placed=" + b2i(placed) + " torch=" + b2i(isTorch) + " light=" + light);
                 current = null;
             }
             case "base-camp" -> {
@@ -2521,6 +2610,29 @@ public final class SelfTest {
                 report(name, ok, "placed=" + placed + " torchesInWorld=" + torches);
                 com.dshmc.server.HomeLight.get().stop(p);
                 current = null;
+            }
+            case "cook-meat" -> {
+                if (com.dshmc.brain.Smelt.get().isBusy()) {
+                    if (System.currentTimeMillis() - phaseAt > 40000) {
+                        report(name, false, "reason=timeout busy="
+                                + com.dshmc.brain.Smelt.get().isBusy());
+                        com.dshmc.brain.Smelt.get().reset();
+                        current = null;
+                    }
+                    return;
+                }
+                if (cookFurnace != null) {
+                    ServerInteract.furnaceTakeAt(p, cookFurnace, "cooked_beef", 2);
+                }
+                int after = Pickup.countItem(p, "cooked_beef");
+                if (after > cookBefore) {
+                    report(name, true, "cooked_beef " + cookBefore + "->" + after
+                            + " ms=" + (now - phaseAt));
+                    current = null;
+                } else if (now - phaseAt > 45000) {
+                    report(name, false, "reason=no-cooked after=" + after);
+                    current = null;
+                }
             }
             case "base-camp" -> {
                 if (com.dshmc.server.BaseCamp.get().isBusy()) {

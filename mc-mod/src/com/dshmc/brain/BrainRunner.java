@@ -360,6 +360,14 @@ public final class BrainRunner {
             // 🔴 自检期间暂停决策机（否则每个场景会被脑的 GOTO/WANDER 抢路，状态机永远走不动）
             if (paused) return;
             purgeExpiredBackoffs(now);
+            // 被动维护：夜里跟着人时，玩家附近没光就补火把
+            if (now >= nextTorchAt) {
+                nextTorchAt = now + 8_000;
+                try {
+                    torchNearPlayer(p, now);
+                } catch (Throwable ignored) {
+                }
+            }
             // 被动维护：有甲就穿（死亡会掉装备，复活后要重新穿）
             if (now >= nextEquipCheck) {
                 nextEquipCheck = now + 30_000;
@@ -384,6 +392,7 @@ public final class BrainRunner {
             Decide.Decision recoverD = recoverIfNeeded(p, now);
             Decide.Decision followD = followIfNeeded(p, now);
             Decide.Decision campD = campIfNeeded(p, now);
+            Decide.Decision cookD = cookIfNeeded(p, now);
             Set<String> blockedNow = BLOCKED;
             if (now < smeltBlockedUntil) {
                 blockedNow = new LinkedHashSet<>(BLOCKED);
@@ -403,6 +412,8 @@ public final class BrainRunner {
                 d = followD;
             } else if (campD != null) {
                 d = campD;
+            } else if (cookD != null) {
+                d = cookD;
             } else if (farmD != null) {
                 d = farmD;
             } else {
@@ -700,6 +711,20 @@ public final class BrainRunner {
                 int atk = com.dshmc.server.Combat.attackPaced(p, t);
                 if (atk == 0) return true;
                 return atk > 0 ? true : fail("attack-failed");
+            }
+            case "COOK": {
+                String raw = null;
+                for (String meat : new String[]{"beef", "porkchop", "mutton", "chicken", "rabbit"}) {
+                    if (com.dshmc.server.ServerInteract.countItemBare(p, meat) > 0) {
+                        raw = meat;
+                        break;
+                    }
+                }
+                if (raw == null) return fail("no-raw-meat");
+                int n = Math.min(3, com.dshmc.server.ServerInteract.countItemBare(p, raw));
+                boolean ok = com.dshmc.brain.Smelt.get().start(p,
+                        com.dshmc.brain.Plan.SMELT.get(raw), n);
+                return ok ? true : fail("cook-start-failed");
             }
             case "CAMP": {
                 boolean ok = com.dshmc.server.BaseCamp.get().start(p);
@@ -1290,9 +1315,17 @@ public final class BrainRunner {
         // 已经在吃就别重新开始 —— 每次决策都调 useItem 会把进食进度重置，永远吃不完
         if (p.isUsingItem()) return true;
         var inv = p.getInventory();
+        // 先吃熟食（烤肉/面包），再吃生的：人类会优先吃更好的
+        for (int pass = 0; pass < 2; pass++) {
         for (int i = 0; i < inv.getContainerSize(); i++) {
             ItemStack st = inv.getItem(i);
             if (st.isEmpty() || st.getFoodProperties(null) == null) continue;
+            String foodId = net.minecraft.core.registries.BuiltInRegistries.ITEM
+                    .getKey(st.getItem()).getPath();
+            boolean cooked = foodId.startsWith("cooked_") || foodId.equals("baked_potato")
+                    || foodId.equals("bread") || foodId.equals("golden_apple");
+            if (pass == 0 && !cooked) continue;
+            if (pass == 1 && cooked) continue;
             // 换到手上再吃
             p.getInventory().selected = i < 9 ? i : p.getInventory().selected;
             if (i >= 9) {
@@ -1305,6 +1338,7 @@ public final class BrainRunner {
                     .getKey(st.getItem()).getPath() + "（hp=" + p.getHealth()
                     + " food=" + p.getFoodData().getFoodLevel() + "）");
             return ok && p.getFoodData().getFoodLevel() > 0;
+        }
         }
         // 没有现成食物：有小麦就做面包再吃（3 小麦 → 1 面包）
         if (com.dshmc.server.ServerInteract.countItemBare(p, "wheat") >= 3) {
@@ -1392,6 +1426,65 @@ public final class BrainRunner {
     }
 
     private static long nextEquipCheck = 0;
+    private static long nextTorchAt = 0;
+
+    /** 夜里玩家附近方块光 =0 → 在玩家旁边插一支火把（人类会随手点灯） */
+    private static void torchNearPlayer(ServerPlayer p, long now) {
+        if (!isNightNow(p)) return;
+        if (com.dshmc.server.ServerInteract.countItemBare(p, "torch") < 1) return;
+        var other = com.dshmc.server.ServerInteract.nearestPlayer(p, 16);
+        if (other == null) return;
+        var level = (net.minecraft.server.level.ServerLevel) p.level();
+        BlockPos playerPos = other.blockPosition();
+        if (level.getBrightness(net.minecraft.world.level.LightLayer.BLOCK, playerPos) > 0) return;
+        int[][] offsets = {{2, 0}, {-2, 0}, {0, 2}, {0, -2}};
+        for (int[] o : offsets) {
+            BlockPos spot = playerPos.offset(o[0], 0, o[1]);
+            for (int dy = -2; dy <= 2; dy++) {
+                BlockPos feet = spot.above(dy);
+                if (!"air".equals(com.dshmc.server.ServerActions.idAt(level, feet))) continue;
+                if (!"air".equals(com.dshmc.server.ServerActions.idAt(level, feet.above())))
+                    continue;
+                if (!level.getBlockState(feet.below()).isSolid()) continue;
+                if (com.dshmc.server.HomeLight.placeTorchAt(p, feet)) return;
+                break;
+            }
+        }
+    }
+
+    /** 只读判据（自检用）：现在有生肉且附近有熔炉/燃料吗 */
+    public static boolean canCookNow(ServerPlayer p) {
+        if (p == null) return false;
+        int raw = 0;
+        for (String meat : new String[]{"beef", "porkchop", "mutton", "chicken", "rabbit"}) {
+            raw += com.dshmc.server.ServerInteract.countItemBare(p, meat);
+        }
+        if (raw < 1) return false;
+        return com.dshmc.server.ServerInteract.furnaceStatus(p).contains("熔炉");
+    }
+
+    private static long nextCookCheck = 0;
+    private static long lastCookAt = 0;
+
+    /** 背包里有生肉、附近有熔炉且有燃料 → 每天最多每 10 分钟烤一次 */
+    private static Decide.Decision cookIfNeeded(ServerPlayer p, long now) {
+        if (com.dshmc.brain.Smelt.get().isBusy()) return null;
+        if (now < nextCookCheck) return null;
+        nextCookCheck = now + 30_000;
+        if (now - lastCookAt < 10 * 60_000) return null;
+        if (p.getHealth() < 12) return null;
+        int raw = 0;
+        for (String meat : new String[]{"beef", "porkchop", "mutton", "chicken", "rabbit"}) {
+            raw += com.dshmc.server.ServerInteract.countItemBare(p, meat);
+        }
+        if (raw < 1) return null;
+        // 附近要有熔炉（Smelt.start 自己会再校验一次）
+        if (!com.dshmc.server.ServerInteract.furnaceStatus(p).contains("熔炉")) return null;
+        lastCookAt = now;
+        return new Decide.Decision("act", "maintenance:cook", "cook", null,
+                Action.cook(), "烤点肉", null, false, "rule", null);
+    }
+
     private static long nextCampCheck = 0;
     private static long lastCampAt = 0;
 
@@ -1410,7 +1503,8 @@ public final class BrainRunner {
         BlockPos home = new BlockPos(anchor.x(), anchor.y(), anchor.z());
         if (p.blockPosition().distSqr(home) > 16 * 16) return null;
         var level = (net.minecraft.server.level.ServerLevel) p.level();
-        if (com.dshmc.server.BaseCamp.stationsNear(level, home, 6)) return null;
+        boolean established = com.dshmc.server.BaseCamp.stationsNear(level, home, 6);
+        if (established && !com.dshmc.server.BaseCamp.repairNeeded(p)) return null;
         if (!com.dshmc.server.BaseCamp.canBuild(p)) return null;
         if (now - lastCampAt < 15 * 60_000) return null;
         lastCampAt = now;

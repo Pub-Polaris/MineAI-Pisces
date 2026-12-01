@@ -54,6 +54,8 @@ public final class Memory {
     public record Shared(String name, String what, long t) {}
     private final List<Shared> shared = new ArrayList<>();
     private boolean loaded = false;
+    /** 是否已经摆过露天基地（用于"被拆了要补"） */
+    private boolean campBuilt = false;
 
     private Memory() {}
 
@@ -82,6 +84,7 @@ public final class Memory {
                 containers.clear();
                 resources.clear();
                 fields.clear();
+                campBuilt = false;
                 return;
             }
             try {
@@ -95,6 +98,7 @@ public final class Memory {
                 for (JsonElement e : arr(o, "containers")) containers.add(read(e.getAsJsonObject()));
                 for (JsonElement e : arr(o, "resources")) resources.add(read(e.getAsJsonObject()));
                 for (JsonElement e : arr(o, "fields")) fields.add(read(e.getAsJsonObject()));
+                campBuilt = o.has("campBuilt") && o.get("campBuilt").getAsBoolean();
                 social.clear();
                 for (JsonElement e : arr(o, "social")) social.add(read(e.getAsJsonObject()));
                 shared.clear();
@@ -129,6 +133,7 @@ public final class Memory {
                 o.add("containers", write(containers));
                 o.add("resources", write(resources));
                 o.add("fields", write(fields));
+                o.addProperty("campBuilt", campBuilt);
                 o.add("social", write(social));
                 JsonArray sh = new JsonArray();
                 for (Shared s : shared) {
@@ -190,6 +195,13 @@ public final class Memory {
     }
 
     /* ---------------------------------------------------------- 记录 --- */
+
+    public boolean campBuilt() { return campBuilt; }
+
+    public void setCampBuilt(boolean v) {
+        campBuilt = v;
+        save();
+    }
 
     public void noteDeath(int x, int y, int z) {
         add(deaths, new Place("death", x, y, z, System.currentTimeMillis(), "death"), MAX_DEATHS);

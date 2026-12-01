@@ -19,7 +19,7 @@
 ```
 server/FakePlayer     假玩家（ServerPlayer 子类，自己驱动 tick）
 server/ServerActions  走/爬/挖/放/用/打 + 最后两格精走 + 保命动作
-server/SelfTest       /dshmc selftest 场景（63 个）
+server/SelfTest       /dshmc selftest 场景（66 个）
 brain/BrainRunner     每 500ms 决策；AI 死亡复活；无资源时探索
 brain/{Reflex,Goals,Decide,Plan,Pickup}
 brain/{Motive,MotiveStore}  动机层：anchor/code/obsession（不进效用求和，见 docs/THESIS.md §11）
@@ -46,7 +46,7 @@ bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs
 | `node tools/setup-testserver.mjs [--dir ...]` | 装 headless NeoForge 测试服（幂等） |
 | `node tools/testserver.mjs start\|stop\|status\|console\|reset [--dir ...]` | 启停/RCON（PID 文件，绝不批量杀 javaw） |
 | `node tools/e2e.mjs --quick` | L1 安全回归（8 场景，不改世界；默认 testserver） |
-| `node tools/e2e.mjs` | L2 全量（63 场景，会改世界；testserver）；**默认跳过 smelt/mine/farm 系 6 个慢场景，跑 57 个约 180s**；`--slow` 才含全部 63 个 |
+| `node tools/e2e.mjs` | L2 全量（66 场景，会改世界；testserver）；**默认跳过 smelt/mine/farm 系 6 个慢场景，跑 60 个约 190s**；`--slow` 才含全部 66 个 |
 | `node tools/e2e.mjs --fast --scenario x` | 服务器已在跑时直接复用（不构建/不部署/不重启），单场景约 2s |
 | `node tools/e2e.mjs --quick --no-restart --yes --dir P:\MCS` | 对运行中的真服发安全集（不重启） |
 | `node tools/world-restore.mjs --list / --restore ...` | 世界快照列表/回滚（L2 前自动快照） |
@@ -80,7 +80,7 @@ node tests/run-all.mjs         # 插件侧 6 套（LEGACY 代码的测试，仍�
 node tools/check-linkage.mjs   # 联动 8 项（版本/配置键/词汇/动作契约/字段/import/SELFTEST/端口）
 node tools/test-trace-stats.mjs # trace-stats / trace-dataset 的 fixture 自测
 node tools/e2e.mjs --quick --fresh                 # L1 安全集（干净世界；测试世界被场景改脏时用 --fresh）
-node tools/e2e.mjs                                # L2 全量 63 场景（会改世界，只 testserver；默认跳过 6 个慢场景）
+node tools/e2e.mjs                                # L2 全量 66 场景（会改世界，只 testserver；默认跳过 6 个慢场景）
 node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 ```
 
@@ -190,6 +190,11 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 - **床与睡眠（2026-12-02）**：3 羊毛 + 3 木板可合成任意颜色床（`ServerCraft` 羊毛归一 `wool`、按羊毛颜色选 `<color>_bed`）；
   夜里 `computeSleep` 用 **dayTime 判夜**（`Feature.isNight` 在 flat 世界恒 false 的坑）；缺羊毛时 HUNT 优先找羊。
   自检 `bed-craft` / `sleep-night`。
+- **熟食（2026-12-02）**：`Plan.SMELT` 加生肉→熟肉；`maintenance:cook` 每 10 分钟、有生肉+熔炉时烤肉，`eatSomething` 优先熟食/面包；自检 `cook-meat`。
+- **基地维护（2026-12-02）**：`Memory.campBuilt` 记住"摆过基地"，设施被拆后 `BaseCamp.repairNeeded` 触发 `maintenance:camp` 补摆；
+  自检 `camp-repair`。
+- **跟随时补光（2026-12-02）**：夜里玩家脚下**方块光=0** 且她有火把 → 在玩家旁边 2 格插一支（`HomeLight.placeTorchAt`，
+  8s 节流）；自检 `torch-player`。
 - **人类式露天基地（2026-12-02 用户口径）**：`server/BaseCamp` 在 home 附近摆**大箱子(2)+熔炉+工作台+床+篝火**，
   完全露天不盖墙；缺材料先合成；完成后 home 设为基地中心。`maintenance:camp`（白天/材料够/家里没有设施）+
   `/dshmc camp [status|stop]`；自检 `base-camp`。见 `docs/DSH/战斗与基地_261202.md`。

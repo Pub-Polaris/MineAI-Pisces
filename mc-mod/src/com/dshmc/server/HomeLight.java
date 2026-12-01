@@ -84,6 +84,34 @@ public final class HomeLight {
         return out;
     }
 
+    /**
+     * 在指定位置放一支火把（给玩家/黑暗处补光用）。
+     * 要求：脚下有实心支撑、目标格与上方是空气、够得着。
+     */
+    public static boolean placeTorchAt(ServerPlayer p, BlockPos pos) {
+        if (p == null || pos == null) return false;
+        if (ServerInteract.countItemBare(p, "torch") < 1) return false;
+        try {
+            ServerLevel level = (ServerLevel) p.level();
+            if (!level.getBlockState(pos.below()).isSolid()) return false;
+            if (!"air".equals(ServerActions.idAt(level, pos))) return false;
+            if (!"air".equals(ServerActions.idAt(level, pos.above()))) return false;
+            if (!ServerInteract.canReach(p, pos)) {
+                if (!ServerActions.walkTo(p, pos.getX(), pos.getY(), pos.getZ(), 96, 20)) {
+                    return false;
+                }
+                if (!ServerInteract.canReach(p, pos)) return false;
+            }
+            ServerInteract.holdBlock(p, "torch");
+            boolean ok = ServerActions.place(p, pos, Direction.UP)
+                    || "torch".equals(ServerActions.idAt(level, pos));
+            if (ok) Log.info("[TORCH] 补光 " + pos.toShortString());
+            return ok;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     public boolean start(ServerPlayer p) {
         if (p == null) return false;
         var anchor = com.dshmc.brain.MotiveStore.get().homeAnchor();

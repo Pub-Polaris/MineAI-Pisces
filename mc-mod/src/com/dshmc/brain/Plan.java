@@ -72,6 +72,15 @@ public final class Plan {
         SMELT.put("cobblestone", "stone");
         SMELT.put("oak_log", "charcoal");
         SMELT.put("clay_ball", "brick");
+        // 熟食（人类会烤肉再吃）
+        SMELT.put("beef", "cooked_beef");
+        SMELT.put("porkchop", "cooked_porkchop");
+        SMELT.put("mutton", "cooked_mutton");
+        SMELT.put("chicken", "cooked_chicken");
+        SMELT.put("rabbit", "cooked_rabbit");
+        SMELT.put("cod", "cooked_cod");
+        SMELT.put("salmon", "cooked_salmon");
+        SMELT.put("potato", "baked_potato");
 
         RAW.addAll(List.of(
                 "oak_log", "birch_log", "spruce_log", "jungle_log", "acacia_log", "dark_oak_log",

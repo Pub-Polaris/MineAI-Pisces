@@ -139,3 +139,9 @@ goal+class 双加权打到准确率 25%，不可上线。模型唯一稳定优�
 
 --hybrid-goals survive：规则 + 仅 survive 用模型 → 准确率 97.9%、macroF1 73.4%（规则 60.9%），
 门禁通过（hybridAllowed=true）。下一步：服务端 PolicyRuntime 加载导出策略，只接管 survive 决策，失败回退规则。
+
+
+## 重训（2026-12-02）
+
+修复后语料 122,895：规则 macroF1 62.6%，混合（survive 用模型）69.1% —— 门禁仍通过；
+但 survive 优势降到 +0.7%（规则自身变强）。policy.json 暂不替换，等审计 #2。

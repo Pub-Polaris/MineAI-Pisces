@@ -131,3 +131,20 @@ node tools/mc-hle-score.mjs --file ... --fail-on-zero          # 有 0 档则退
 | v1 | 10 | 60.0% | 100.0% | 0 |
 | v2 | 9 | 44.4% | 100.0% | 0 |
 | v3 | 7 | 71.4% | 100.0% | 0 |
+
+---
+
+## 9. 评估运行器（可复现，2026-12-01）
+
+一键跑全部版本、校验数据、写报告（口径复用 `mc-hle-score.mjs`，不另写统计）：
+
+```bash
+node tools/eval-run.mjs --check                    # 只校验 v0-v3 字段/坏行，退出码表达结果
+node tools/eval-run.mjs --json                     # 打印统计（CI 可用）
+node tools/eval-run.mjs --write                    # 写 docs/eval/report-<yyyymmdd-HHmm>.md/.json
+node tools/test-eval-run.mjs                       # 78 条 fixture 自测（CI 可跑）
+```
+
+当前报告：`docs/eval/report-20261201-2116.md`（4 个文件 / 31 题）：
+像人率 **51.6%（16/31）**、可行率 **93.5%（29/31）**、0 档 **2**、坏行 0。
+每个功能批次后用同一条命令重跑，数字进报告，保证 M5「每轮功能后 MC-HLE 分数可复现」。

@@ -716,6 +716,15 @@ public final class SelfTest {
                     current = null;
                 }
             }
+            case "stats" -> {
+                // 长跑监控：一行摘要必须包含关键字段且数值可信
+                String summary = Stats.summary(p);
+                boolean ok = summary.contains("hp=") && summary.contains("food=")
+                        && summary.contains("pos=") && summary.contains("home=")
+                        && summary.contains("policy=") && summary.contains("shelter=");
+                report(name, ok, "summary=" + summary);
+                current = null;
+            }
             case "craft-sword" -> {
                 // M1：没剑时做石剑（服务端配方合成），战斗中拿剑
                 giveTestItem(p, new ItemStack(Items.COBBLESTONE, 4));

@@ -107,7 +107,14 @@ public final class ServerCommands {
                                             false);
                                     return ok ? 1 : 0;
                                 })))
-                .then(Commands.literal("light").executes(ctx -> {
+                .then(Commands.literal("stats").executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            String s = Stats.summary(p);
+                            ctx.getSource().sendSuccess(() -> Component.literal(s), false);
+                            return 1;
+                        }))
+                        .then(Commands.literal("light").executes(ctx -> {
                             FakePlayer p = requirePlayer(ctx.getSource());
                             if (p == null) return 0;
                             boolean ok = HomeLight.get().start(p);
@@ -633,7 +640,14 @@ public final class ServerCommands {
                                             false);
                                     return ok ? 1 : 0;
                                 })))
-                .then(Commands.literal("light").executes(ctx -> {
+                .then(Commands.literal("stats").executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            String s = Stats.summary(p);
+                            ctx.getSource().sendSuccess(() -> Component.literal(s), false);
+                            return 1;
+                        }))
+                        .then(Commands.literal("light").executes(ctx -> {
                             FakePlayer p = requirePlayer(ctx.getSource());
                             if (p == null) return 0;
                             boolean ok = HomeLight.get().start(p);
@@ -935,6 +949,13 @@ public final class ServerCommands {
                                     ctx.getSource().sendSuccess(() -> Component.literal(sb.toString()), false);
                                     return 1;
                                 }))
+                        .then(Commands.literal("stats").executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            String s = Stats.summary(p);
+                            ctx.getSource().sendSuccess(() -> Component.literal(s), false);
+                            return 1;
+                        }))
                         .then(Commands.literal("light").executes(ctx -> {
                             FakePlayer p = requirePlayer(ctx.getSource());
                             if (p == null) return 0;

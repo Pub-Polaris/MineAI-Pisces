@@ -143,12 +143,16 @@ public final class BrainRunner {
         BlockPos base = p.blockPosition();
         BlockPos best = null;
         double bestScore = -1;
+        boolean nearAllVisited = true;
+        for (int pass = 0; pass < 2 && best == null; pass++) {
+        int baseDist = pass == 0 ? 24 : 48;
         for (int deg = 0; deg < 360; deg += 30) {
             double rad = Math.toRadians(deg);
-            int dist = 24 + (Math.abs(deg * 7) % 3) * 8;   // 24/32/40
+            int dist = baseDist + (Math.abs(deg * 7) % 3) * 8;   // 24/32/40 或 48/56/64
             int x = base.getX() + (int) Math.round(Math.cos(rad) * dist);
             int z = base.getZ() + (int) Math.round(Math.sin(rad) * dist);
-            if (ex.isVisited(x >> 4, z >> 4)) continue;
+            if (pass == 0 && !ex.isVisited(x >> 4, z >> 4)) nearAllVisited = false;
+            if (pass == 0 && ex.isVisited(x >> 4, z >> 4)) continue;
             BlockPos feet = AStar.findFeet(vox, x, z, base.getY());
             if (feet == null || Math.abs(feet.getY() - base.getY()) > 3) continue;
             if (feet.distSqr(base) < 100) continue;
@@ -158,6 +162,7 @@ public final class BrainRunner {
                 bestScore = score;
                 best = feet;
             }
+        }
         }
         if (best == null) return false;
         boolean ok = ServerActions.walkTo(p, best.getX(), best.getY(), best.getZ(), 192, 40);

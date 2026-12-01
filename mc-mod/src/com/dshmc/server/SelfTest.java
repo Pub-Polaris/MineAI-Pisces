@@ -95,6 +95,11 @@ public final class SelfTest {
     /** house 场景：是否成功开工 / 工地区域角 */
     private static boolean houseStarted = false;
     private static BlockPos houseCorner = null;
+    /** mine-down 场景 */
+    private static BlockPos mineDownBase = null;
+    private static int mineDownStartMined = 0;
+    private static long mineDownAt = 0;
+
     /** explore-unknown 场景 */
     private static BlockPos exploreStartPos = null;
     private static int exploreStartWaypoints = 0;
@@ -276,6 +281,12 @@ public final class SelfTest {
         ServerActions.stopApproach();
         Pickup.get().reset();
         com.dshmc.brain.Smelt.get().reset();
+        // 状态机也要归零：否则上一场景的 Farmer/Miner/House/Riding/Shelter 会抢路/报 busy
+        Farmer.get().reset();
+        Miner.get().reset();
+        HouseBuilder.get().reset();
+        Riding.get().reset();
+        Shelter.get().reset();
         BrainRunner.setPaused(true);
         // 每个场景从空背包开始：场景会自己给需要的东西，避免"前面攒满背包"导致拾取/给物品失败
         try {
@@ -668,6 +679,45 @@ public final class SelfTest {
                     cleanupPit(p);
                     current = null;
                 }
+            }
+            case "mine-down" -> {
+                // 阶梯矿道：把矿埋在脚下 3 格，Miner 必须往下挖台阶才能挖到
+                ServerLevel level = (ServerLevel) p.level();
+                mineDownBase = p.blockPosition();
+                for (int dx = -2; dx <= 4; dx++) {
+                    for (int dz = -2; dz <= 2; dz++) {
+                        level.setBlockAndUpdate(mineDownBase.offset(dx, -1, dz),
+                                Blocks.STONE.defaultBlockState());
+                        for (int dy = -2; dy >= -5; dy--) {
+                            level.setBlockAndUpdate(mineDownBase.offset(dx, dy, dz),
+                                    Blocks.STONE.defaultBlockState());
+                        }
+                        for (int dy = 0; dy <= 2; dy++) {
+                            level.setBlockAndUpdate(mineDownBase.offset(dx, dy, dz),
+                                    Blocks.AIR.defaultBlockState());
+                        }
+                    }
+                }
+                giveTestItem(p, new ItemStack(Items.IRON_ORE, 1));
+                giveTestItem(p, new ItemStack(Items.STONE_PICKAXE, 1));
+                giveTestItem(p, new ItemStack(Items.COAL, 2));
+                giveTestItem(p, new ItemStack(Items.STICK, 4));
+                // 测试服 flat 最低 -64：按当前位置动态选矿的深度（保证 ≥2 且不越界）
+                int oreY = Math.max(mineDownBase.getY() - 3, -63);
+                if (oreY > mineDownBase.getY() - 2) oreY = mineDownBase.getY() - 2;
+                oreY = Math.max(oreY, -63);   // 测试服最低 -64，再留一格余量
+                BlockPos orePos = new BlockPos(mineDownBase.getX() + 2, oreY,
+                        mineDownBase.getZ());
+                level.setBlockAndUpdate(orePos, Blocks.IRON_ORE.defaultBlockState());
+                Log.info("[SELFTEST] mine-down：矿 @" + orePos.toShortString());
+                boolean started = Miner.get().start(p, "iron_ore", 1);
+                if (!started) {
+                    report(name, false, "reason=mine-start");
+                    current = null;
+                    return;
+                }
+                mineDownStartMined = Miner.get().statsMined();
+                mineDownAt = System.currentTimeMillis();
             }
             case "explore-unknown" -> {
                 // 探索记忆驱动：朝最近未访问区块走一段，并记一个“探索”路标
@@ -1585,6 +1635,26 @@ public final class SelfTest {
                     current = null;
                 }
             }
+            case "mine-down" -> {
+                if (now - mineDownAt > 60000) {
+                    report(name, false, "timeout mined="
+                            + (Miner.get().statsMined() - mineDownStartMined)
+                            + " y=" + p.blockPosition().getY());
+                    Miner.get().stop(p);
+                    cleanupMineDown(p);
+                    current = null;
+                    return;
+                }
+                int mined = Miner.get().statsMined() - mineDownStartMined;
+                if (mined >= 1) {
+                    report(name, true, "mined=" + mined
+                            + " y=" + p.blockPosition().getY()
+                            + " started=" + (mineDownBase.getY() - p.blockPosition().getY()));
+                    Miner.get().stop(p);
+                    cleanupMineDown(p);
+                    current = null;
+                }
+            }
             case "explore-unknown" -> {
                 if (now - exploreAt > 30000) {
                     int wp = com.dshmc.brain.Exploration.get().recentWaypoints(16).size();
@@ -1963,6 +2033,33 @@ public final class SelfTest {
             }
         }
         p.getInventory().setItem(0, stack);
+    }
+
+    /** 清掉 mine-down 场景 */
+    private static void cleanupMineDown(ServerPlayer p) {
+        try {
+            ServerLevel level = (ServerLevel) p.level();
+            if (mineDownBase != null) {
+                for (int dx = -2; dx <= 4; dx++) {
+                    for (int dz = -2; dz <= 2; dz++) {
+                        for (int dy = -1; dy >= -5; dy--) {
+                            level.setBlockAndUpdate(mineDownBase.offset(dx, dy, dz),
+                                    Blocks.DIRT.defaultBlockState());
+                        }
+                        for (int dy = 0; dy <= 2; dy++) {
+                            level.setBlockAndUpdate(mineDownBase.offset(dx, dy, dz),
+                                    Blocks.AIR.defaultBlockState());
+                        }
+                    }
+                }
+                p.teleportTo(mineDownBase.getX() + 0.5, mineDownBase.getY(),
+                        mineDownBase.getZ() + 0.5);
+                p.setDeltaMovement(0, 0, 0);
+            }
+        } catch (Throwable t) {
+            Log.warn("[SELFTEST] 清理 mine-down 失败：" + t);
+        }
+        mineDownBase = null;
     }
 
     /** 清掉 bridge-ahead 场景 */

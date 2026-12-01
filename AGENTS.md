@@ -19,7 +19,7 @@
 ```
 server/FakePlayer     假玩家（ServerPlayer 子类，自己驱动 tick）
 server/ServerActions  走/爬/挖/放/用/打 + 最后两格精走 + 保命动作
-server/SelfTest       /dshmc selftest 场景（39 个）
+server/SelfTest       /dshmc selftest 场景（40 个）
 brain/BrainRunner     每 500ms 决策；AI 死亡复活；无资源时探索
 brain/{Reflex,Goals,Decide,Plan,Pickup}
 brain/{Motive,MotiveStore}  动机层：anchor/code/obsession（不进效用求和，见 docs/THESIS.md §11）
@@ -46,7 +46,7 @@ bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs
 | `node tools/setup-testserver.mjs [--dir ...]` | 装 headless NeoForge 测试服（幂等） |
 | `node tools/testserver.mjs start\|stop\|status\|console\|reset [--dir ...]` | 启停/RCON（PID 文件，绝不批量杀 javaw） |
 | `node tools/e2e.mjs --quick` | L1 安全回归（8 场景，不改世界；默认 testserver） |
-| `node tools/e2e.mjs` | L2 全量（39 场景，会改世界；testserver） |
+| `node tools/e2e.mjs` | L2 全量（40 场景，会改世界；testserver） |
 | `node tools/e2e.mjs --quick --no-restart --yes --dir P:\MCS` | 对运行中的真服发安全集（不重启） |
 | `node tools/world-restore.mjs --list / --restore ...` | 世界快照列表/回滚（L2 前自动快照） |
 | `node tools/test-mcp.mjs [--url ...]` | MCP 冒烟（initialize/tools/list/status/say） |
@@ -71,7 +71,7 @@ node tests/run-all.mjs         # 插件侧 6 套（LEGACY 代码的测试，仍�
 node tools/check-linkage.mjs   # 联动 8 项（版本/配置键/词汇/动作契约/字段/import/SELFTEST/端口）
 node tools/test-trace-stats.mjs # trace-stats / trace-dataset 的 fixture 自测
 node tools/e2e.mjs --quick --fresh                 # L1 安全集（干净世界；测试世界被场景改脏时用 --fresh）
-node tools/e2e.mjs                                # L2 全量 39 场景（会改世界，只 testserver）
+node tools/e2e.mjs                                # L2 全量 40 场景（会改世界，只 testserver）
 node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 ```
 
@@ -149,10 +149,13 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 - **拉杆要贴地放**（`FACE=FLOOR`）：默认 wall 拉杆挨着空气，旁边放门会把它弹掉（selftest 曾踩）。
 - **动机也要吃失败退避**：`Decide` 动机层检查 `blocked`（否则执念每 500ms 重选、失败 415 次）；
   `BrainRunner` 的退避按目标到期解除、时长 10s→20s→40s→80s→封顶 120s（`BLOCKED_UNTIL`）。
+- **walkTo 的「已经在目标位置」要带垂直判定**：目标低 1 格时水平 proximity 会误判到达，台阶永远走不下去；
+  现在要求 `|goal.y-p.y|<0.6`；下台阶后执行层再 `setPos` 把脚放下（服务端假玩家没有重力）。
 - **A* 相邻目标返回空路径**（2026-12-01 修）：起点本身就在到达半径（distSqr≤2）时 `buildPath` 去掉起点是空列表，
   调用方当成“找不到路”；已补一个目标节点。`stair-mine` 曾因此永远走不过去。
 - **探索（2026-12-01）**：`BrainRunner.exploreUnknown`（12 方向找最近未访问区块，写 `探索@x,z` 路标），
   WANDER 选点优先没去过的区块；`/dshmc explore`；自检 `explore-unknown`。见 `docs/DSH/探索_261201.md`。
+- **阶梯矿道（2026-12-01）**：`Miner` 支持挖台阶/竖井到脚下矿，见 `docs/DSH/阶梯矿道_261201.md`；自检 `mine-down`。
 - **基础层（2026-12-01）**：`brain/Schedule`（时段/目标槽/权重，`/dshmc plan`）、
   `brain/Exploration`（已访问区块+路标，`<gameDir>/dshmc/explored.json`，`/dshmc explored`）、
   `ServerActions.bridgeAhead/digStairDown`（`/dshmc bridge`）；学习/评估：`tools/trace-train.mjs`、`tools/eval-run.mjs`。
@@ -175,7 +178,9 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
   喂 `p.zza` / `Boat.setInput` 都无效（马/猪/船实测原地不动）。只能**每 tick 沿朝向直接 setPos
   驱动坐骑**（前方两格必须可通行，否则停下）；上下坐骑仍走真实 `startRiding/stopRiding`。
   自检 `ride`：带鞍的猪 + 胡萝卜钓竿走 16 格。
-- **下矿**：`server/Miner.java`（找矿→走→挖→火把→回起点，240s），`mine_iron` 改走 `Action.mine`；
+- **下矿**：`server/Miner.java`（找矿→走/挖台阶→挖→火把→回起点，240s），`mine_iron` 改走 `Action.mine`；
+  **矿在脚下 ≥2 格 → 先挖阶梯矿道**（`stairToward` + `digStairDown`/`digDownOne`）；
+  到点判定对"更低的节点"要求真的落下去（否则台阶永远走不动）。自检 `mine-down`。
   `/dshmc mine [ore|status|stop]`。**铁矿掉落是 `raw_iron` 不是 `iron_ore`**；自检 `mine` 要自己铺
   3×3 石台+走道并清掉附近残留矿（否则会找到旧矿卡住）。自检期间 `BrainRunner.setPaused(true)`
   暂停决策机，否则脑的 GOTO 会和状态机抢路。

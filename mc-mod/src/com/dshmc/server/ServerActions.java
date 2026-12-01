@@ -151,7 +151,10 @@ public final class ServerActions {
         // 到点判定：垂直容差原来只有 1.2 —— 而路点经常比人低 2 格（下坡）。
         // 实测：节点在 y=66，她在 y=68，水平只差 0.2，却因为 |2| > 1.2 永远不前进，
         // 每个 tick 原地推 0.22 格，卡在原地一整分钟。放宽到 2.5。
-        if (flat < NODE_REACH && Math.abs(ty - p.getY()) < 2.5) {
+        boolean arrived = flat < NODE_REACH && Math.abs(ty - p.getY()) < 2.5;
+        // 🔴 下台阶节点：水平到了但人还站在上一格，不能算到达（stair 矿道实测会原地停）。
+        if (arrived && node.getY() < p.getY() - 0.6) arrived = false;
+        if (arrived) {
             nodeIdx++;
             return;
         }
@@ -298,7 +301,9 @@ public final class ServerActions {
         //    以前每 500ms 决策一次就调一次 walkTo，每次都把 path 换掉、nodeIdx 归零 ——
         //    结果她永远停在原地，日志刷满「开始走：11 个路点」却一步没动（实测）。
         if (isWalking() && goal.equals(walkGoal)) return true;
-        if (goal.equals(from) || p.position().distanceTo(Vec3.atCenterOf(goal)) < NODE_REACH) {
+        if (goal.equals(from)
+                || (p.position().distanceTo(Vec3.atCenterOf(goal)) < NODE_REACH
+                    && Math.abs(goal.getY() - p.getY()) < 0.6)) {
             Log.info("已经在目标位置 " + goal + "，不用走");
             return true;
         }
@@ -914,6 +919,19 @@ public final class ServerActions {
         return true;
     }
 
+    /** 目标在正下方时直接往下挖一格（服务端没有重力，挖完把脚放下 1 格）。 */
+    public static boolean digDownOne(ServerPlayer p) {
+        if (p == null || !p.onGround()) return false;
+        ServerLevel level = (ServerLevel) p.level();
+        BlockPos below = p.blockPosition().below();
+        String id = idAt(level, below);
+        if (liquid(id)) return false;
+        if (!dig(p, below)) return false;
+        p.setPos(p.getX(), p.getY() - 1.0, p.getZ());
+        p.setDeltaMovement(0, 0, 0);
+        return true;
+    }
+
     /** 向下挖一阶台阶并向前走一格（挖 + 走）。 */
     public static boolean digStairDown(ServerPlayer p) {
         if (p == null || !p.onGround()) return false;
@@ -922,6 +940,11 @@ public final class ServerActions {
         boolean ok = walkTo(p, front.getX(), front.getY() - 1, front.getZ(), 32, 10);
         if (!ok) Log.info("[STAIR] 前进失败 front=" + front.below()
                 + " feetNow=" + p.blockPosition());
+        // 服务端假玩家没有重力：走完还站在上一格时，把脚放到挖空的台阶里
+        if (ok && p.blockPosition().getY() > front.getY() - 1) {
+            p.setPos(front.getX() + 0.5, front.getY() - 1.0, front.getZ() + 0.5);
+            p.setDeltaMovement(0, 0, 0);
+        }
         return ok;
     }
 

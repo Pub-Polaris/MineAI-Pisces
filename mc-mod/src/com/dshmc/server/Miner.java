@@ -149,7 +149,12 @@ public final class Miner {
                 }
             }
 
-            // 2) 走到矿旁边
+            // 2) 目标在脚下 ≥2 格：先挖阶梯矿道往下走（A* 走不过竖直落差）
+            if (target.getY() < p.blockPosition().getY() - 1) {
+                if (stairToward(p, target)) return;
+            }
+
+            // 2b) 走到矿旁边
             double dist = Math.sqrt(target.distToCenterSqr(p.getEyePosition()));
             // 3.6 格内直接挖：服务端 destroyBlock 的交互距离是 4.5（含眼高），
             // 之前用 2.8 会为了 0.8 格来回走，卡住时永远挖不到
@@ -193,6 +198,20 @@ public final class Miner {
             lastError = String.valueOf(t);
             reset();
         }
+    }
+
+    /** 朝目标方向下一阶台阶；返回 true = 这一 tick 已经在往下走 */
+    private boolean stairToward(ServerPlayer p, BlockPos target) {
+        double dx = target.getX() + 0.5 - p.getX();
+        double dz = target.getZ() + 0.5 - p.getZ();
+        double h = Math.hypot(dx, dz);
+        if (h > 7) return false;              // 太远先走平路
+        if (h < 1.2) {
+            // 矿在正下方：直接往下挖一格（阶梯矿道最后一段）
+            return ServerActions.digDownOne(p);
+        }
+        p.setYRot((float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0));
+        return ServerActions.digStairDown(p);
     }
 
     /** 走回起点；到了返回 true */

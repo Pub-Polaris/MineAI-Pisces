@@ -70,6 +70,10 @@ public final class Say {
     private final Deque<String> dialog = new ArrayDeque<>();
     private static final int DIALOG_MAX = 6;
     private int chatExchanges = 0;
+    /** M3 统计：收到的聊天 / 被点名(或问句) / 实际回出去的 */
+    private long chatSeen = 0;
+    private long chatAddressed = 0;
+    private long chatReplied = 0;
     /** 是否回应"被点名/问句"（llm.json 的 replyToChat，默认开） */
     private volatile boolean replyChat = true;
     private final Deque<Long> sentTimes = new ArrayDeque<>();
@@ -563,11 +567,15 @@ public final class Say {
         } catch (Throwable ignored) {
         }
         noteHeard(from, text);
+        synchronized (lock) { chatSeen++; }
+        boolean addressed = isAddressedToHer(text);
+        if (addressed) synchronized (lock) { chatAddressed++; }
         if (!replyChat || !enabled()) return;
-        if (!isAddressedToHer(text)) return;
+        if (!addressed) return;
         ServerPlayer target = findPlayerByName(sender, from);
         if (target == null) return;
         noteDialog("他：" + text);
+        synchronized (lock) { chatReplied++; }
         maybeSpeak(target, from, "他刚说：" + text + "。"
                 + dialogContext() + contextOf(target, from, null));
     }
@@ -661,7 +669,14 @@ public final class Say {
         noteDialog("他：" + text);
         String line = trySpeakForTest(p, from, "他刚说：" + text + "。"
                 + dialogContext() + contextOf(p, from, null));
-        if (line != null) chatExchanges++;
+        if (line != null) {
+            synchronized (lock) {
+                chatExchanges++;
+                chatAddressed++;
+                chatReplied++;
+                chatSeen++;
+            }
+        }
         return line;
     }
 
@@ -727,6 +742,9 @@ public final class Say {
             com.google.gson.JsonObject o = new com.google.gson.JsonObject();
             o.addProperty("v", 1);
             o.addProperty("exchanges", chatExchanges);
+            o.addProperty("chatSeen", chatSeen);
+            o.addProperty("chatAddressed", chatAddressed);
+            o.addProperty("chatReplied", chatReplied);
             com.google.gson.JsonArray arr = new com.google.gson.JsonArray();
             synchronized (lock) {
                 for (String d : dialog) arr.add(d);
@@ -751,6 +769,9 @@ public final class Say {
             com.google.gson.JsonObject o = com.google.gson.JsonParser
                     .parseString(text).getAsJsonObject();
             if (o.has("exchanges")) chatExchanges = o.get("exchanges").getAsInt();
+            if (o.has("chatSeen")) chatSeen = o.get("chatSeen").getAsLong();
+            if (o.has("chatAddressed")) chatAddressed = o.get("chatAddressed").getAsLong();
+            if (o.has("chatReplied")) chatReplied = o.get("chatReplied").getAsLong();
             synchronized (lock) {
                 dialog.clear();
                 if (o.has("dialog")) {
@@ -773,6 +794,13 @@ public final class Say {
         synchronized (lock) {
             if (dialog.isEmpty()) return "";
             return "最近对话：" + String.join("；", dialog) + "。";
+        }
+    }
+
+    /** M3 统计快照（chatSeen/Addressed/Replied） */
+    public long[] chatStats() {
+        synchronized (lock) {
+            return new long[]{chatSeen, chatAddressed, chatReplied};
         }
     }
 
@@ -805,6 +833,9 @@ public final class Say {
             testTransport = null;
             dialog.clear();
             chatExchanges = 0;
+            chatSeen = 0;
+            chatAddressed = 0;
+            chatReplied = 0;
             lastAt = 0;
             lastLine = null;
             lastError = null;

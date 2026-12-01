@@ -100,6 +100,10 @@ public final class SelfTest {
     private static long yardAt = 0;
     /** craft-sword 场景 */
 
+    /** torch-around 场景（玩家周围点灯） */
+    private static BlockPos torchCenter = null;
+    private static long torchAt = 0;
+
     /** home-light 场景 */
     private static BlockPos lightHome = null;
     private static long lightAt = 0;
@@ -781,6 +785,21 @@ public final class SelfTest {
                 report(name, ok, "made=" + made + " before=" + before + " after=" + after
                         + " held=" + b2i(held));
                 current = null;
+            }
+            case "torch-around" -> {
+                // 玩家周围点灯：8 个 6/12 格方向，至少成功 5 支且世界里有 6 支（地形/站位可能挡掉 1~2 个）
+                torchCenter = p.blockPosition();
+                giveTestItem(p, new ItemStack(Items.TORCH, 12));
+                boolean started = com.dshmc.server.HomeLight.get().startAround(
+                        p, torchCenter);
+                torchAt = System.currentTimeMillis();
+                Log.info("[SELFTEST] torch-around：start=" + started + " "
+                        + com.dshmc.server.HomeLight.get().status());
+                if (!started) {
+                    report(name, false, "reason=torch-start "
+                            + com.dshmc.server.HomeLight.get().status());
+                    current = null;
+                }
             }
             case "home-light" -> {
                 // M1：夜里给家里点火把（4 个方向）
@@ -2336,6 +2355,31 @@ public final class SelfTest {
                 report(name, ok, "built=" + Shelter.get().statsBuilt()
                         + " roof=" + b2i(roof) + " done=" + b2i(!Shelter.get().isBusy()));
                 cleanupShelter(p);
+                current = null;
+            }
+            case "torch-around" -> {
+                if (com.dshmc.server.HomeLight.get().isBusy()) {
+                    if (now - torchAt > 90000) {
+                        report(name, false, "reason=timeout "
+                                + com.dshmc.server.HomeLight.get().status());
+                        com.dshmc.server.HomeLight.get().stop(p);
+                        current = null;
+                    }
+                    return;
+                }
+                int placed = com.dshmc.server.HomeLight.get().statsPlaced();
+                ServerLevel lvl = (ServerLevel) p.level();
+                int torches = 0;
+                for (int dx = -13; dx <= 13; dx++) {
+                    for (int dz = -13; dz <= 13; dz++) {
+                        if (!"torch".equals(ServerActions.idAt(lvl,
+                                torchCenter.offset(dx, 0, dz)))) continue;
+                        torches++;
+                    }
+                }
+                boolean ok = placed >= 5 && torches >= 6;
+                report(name, ok, "placed=" + placed + " torchesInWorld=" + torches);
+                com.dshmc.server.HomeLight.get().stop(p);
                 current = null;
             }
             case "home-light" -> {

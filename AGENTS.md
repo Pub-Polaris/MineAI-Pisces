@@ -19,7 +19,7 @@
 ```
 server/FakePlayer     假玩家（ServerPlayer 子类，自己驱动 tick）
 server/ServerActions  走/爬/挖/放/用/打 + 最后两格精走 + 保命动作
-server/SelfTest       /dshmc selftest 场景（56 个）
+server/SelfTest       /dshmc selftest 场景（57 个）
 brain/BrainRunner     每 500ms 决策；AI 死亡复活；无资源时探索
 brain/{Reflex,Goals,Decide,Plan,Pickup}
 brain/{Motive,MotiveStore}  动机层：anchor/code/obsession（不进效用求和，见 docs/THESIS.md §11）
@@ -46,7 +46,8 @@ bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs
 | `node tools/setup-testserver.mjs [--dir ...]` | 装 headless NeoForge 测试服（幂等） |
 | `node tools/testserver.mjs start\|stop\|status\|console\|reset [--dir ...]` | 启停/RCON（PID 文件，绝不批量杀 javaw） |
 | `node tools/e2e.mjs --quick` | L1 安全回归（8 场景，不改世界；默认 testserver） |
-| `node tools/e2e.mjs` | L2 全量（56 场景，会改世界；testserver） |
+| `node tools/e2e.mjs` | L2 全量（57 场景，会改世界；testserver）；**2026-12-02 提速**：轮询改进程内 sleep + 增量读日志，冷跑 232s |
+| `node tools/e2e.mjs --fast --scenario x` | 服务器已在跑时直接复用（不构建/不部署/不重启），单场景约 2s |
 | `node tools/e2e.mjs --quick --no-restart --yes --dir P:\MCS` | 对运行中的真服发安全集（不重启） |
 | `node tools/world-restore.mjs --list / --restore ...` | 世界快照列表/回滚（L2 前自动快照） |
 | `node tools/test-mcp.mjs [--url ...]` | MCP 冒烟（initialize/tools/list/status/say） |
@@ -79,7 +80,7 @@ node tests/run-all.mjs         # 插件侧 6 套（LEGACY 代码的测试，仍�
 node tools/check-linkage.mjs   # 联动 8 项（版本/配置键/词汇/动作契约/字段/import/SELFTEST/端口）
 node tools/test-trace-stats.mjs # trace-stats / trace-dataset 的 fixture 自测
 node tools/e2e.mjs --quick --fresh                 # L1 安全集（干净世界；测试世界被场景改脏时用 --fresh）
-node tools/e2e.mjs                                # L2 全量 56 场景（会改世界，只 testserver）
+node tools/e2e.mjs                                # L2 全量 57 场景（会改世界，只 testserver）
 node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 ```
 
@@ -185,7 +186,7 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 - **火把安全区（2026-12-02，wiki 实测）**：方块光按**曼哈顿距离**每格 -1；火把亮度 14。
   Java 1.18+ 敌对生物生成要求**方块光照 = 0**（且内部光照 ≤7），所以单支火把在曼哈顿距离 ≤13 的范围内
   （地面层 ≤12 格）都安全；保守按"内部光照 ≥8"算则半径 6 格（地面 5 格）。
-  `HomeLight.startAround` 在玩家周围 6/12 格四方向放 8 支，覆盖约 25×25 地面。
+  `HomeLight.startAround` 在玩家周围 6/12 格四方向放 8 支，覆盖约 25×25 地面；自检 `torch-around`（8/8 放置）。
 - **死亡回收（2026-12-02）**：死后记下死亡点（`Memory.lastDeath`），16 格无怪且 ≤64 格时
   `maintenance:recover` 回去捡掉落装备（掉落物 5 分钟消失）；`startRecover/clearRecover/recoverIfNeeded` 供自检；
   自检 `death-recover`。

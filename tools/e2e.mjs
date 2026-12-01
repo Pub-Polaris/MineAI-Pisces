@@ -13,6 +13,7 @@
  *   node tools/e2e.mjs                                  # 全量（会先停服、备份 world、再跑）
  *   node tools/e2e.mjs --scenario pickup,walk           # 只跑指定场景
  *   node tools/e2e.mjs --no-build --keep                # 用现有 jar / 跑完不停服
+ *   node tools/e2e.mjs --fast --scenario pickup         # 迭代：服务器在跑就直接复用（不构建/不重启）
  *   node tools/e2e.mjs --dir P:\MCS --quick --yes        # 真服只跑安全集（仍需 --yes）
  *   node tools/e2e.mjs --dir P:\MCS --allow-world-changes --yes  # 真服全量（自动快照）
  *
@@ -38,7 +39,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.join(HERE, '..')
 const NODE = process.execPath
 
-const ALL = 'pickup,walk,astar-budget,nofreeze,craft-chain,flee,respawn,explore,motives,trace,smelt,chest,place,store,memory,lowhp-eat,bridge,run,freelook,use,sleep,door-walk,companion,together,house,farm,talk,pit-escape,farm-loop,mine,ride,talk-reply,shelter,wall-probe,fall-guard,daily-plan,bridge-ahead,stair-mine,explore-unknown,mine-down,tidy,talk-memory,talk-persist,motive-24h,yard,drown-escape,home-stock,policy-hybrid,home-anchor,ride-boat,home-light,craft-sword,stats,respawn-safe,wander-unstick,death-recover'
+const ALL = 'pickup,walk,astar-budget,nofreeze,craft-chain,flee,respawn,explore,motives,trace,smelt,chest,place,store,memory,lowhp-eat,bridge,run,freelook,use,sleep,door-walk,companion,together,house,farm,talk,pit-escape,farm-loop,mine,ride,talk-reply,shelter,wall-probe,fall-guard,daily-plan,bridge-ahead,stair-mine,explore-unknown,mine-down,tidy,talk-memory,talk-persist,motive-24h,yard,drown-escape,home-stock,policy-hybrid,home-anchor,ride-boat,home-light,torch-around,craft-sword,stats,respawn-safe,wander-unstick,death-recover'
 /** 不改世界的场景（只走路/只读文件，或改完会还原）：日常回归用这一组 */
 const QUICK = 'walk,astar-budget,nofreeze,trace,run,freelook,motives,memory'
 const QUICK_SET = new Set(QUICK.split(','))
@@ -59,6 +60,8 @@ const KEEP = Boolean(arg('keep', false))
 const DRY_RUN = Boolean(arg('dry-run', false))
 const NO_RESTART = Boolean(arg('no-restart', false))
 const FRESH = Boolean(arg('fresh', false))
+/** --fast：不构建、不部署、若服务器已在跑就直接挂上去跑（迭代单场景时最快） */
+const FAST = Boolean(arg('fast', false))
 const YES = Boolean(arg('yes', false))
 const KEEP_BACKUPS = Math.max(1, Number(arg('keep-backups', 5)) || 5)
 const CONSOLE_LOG = path.join(DIR, 'logs', 'console.log')
@@ -83,6 +86,17 @@ if (MUTATING.length > 0 && !IS_TEST_DIR && !ALLOW_WORLD) {
 }
 
 const log = (...a) => console.log('[e2e]', ...a)
+
+/** 进程内睡眠（之前每 1s spawn 一个 powershell Start-Sleep，光进程开销就很大） */
+function sleep(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+}
+
+/** 服务器当前是否在跑（--fast 用） */
+function serverRunning() {
+  const r = run('testserver.mjs', ['status', '--dir', DIR])
+  return /running/i.test(r.out)
+}
 
 /** 从 server.properties 读 level-name（测试服默认叫 testworld，不是 world！） */
 function levelNames(dir) {
@@ -150,19 +164,33 @@ function triggerAndWait() {
   const t0 = Date.now()
   let text = ''
   let done = false
+  let offset = 0
   while (Date.now() - t0 < TIMEOUT_MS) {
-    if (fs.existsSync(CONSOLE_LOG)) {
-      const all = fs.readFileSync(CONSOLE_LOG, 'utf8')
-      const startAt = all.lastIndexOf('[SELFTEST] 开始')
-      text = startAt >= 0 ? all.slice(startAt) : all
-      if (text.includes('[SELFTEST] DONE')) {
-        done = true
-        break
+    try {
+      const size = fs.statSync(CONSOLE_LOG).size
+      if (size < offset) offset = 0            // 日志被截断/轮转
+      if (size > offset) {
+        const fd = fs.openSync(CONSOLE_LOG, 'r')
+        try {
+          const buf = Buffer.alloc(size - offset)
+          fs.readSync(fd, buf, 0, buf.length, offset)
+          text += buf.toString('utf8')
+          offset = size
+        } finally {
+          fs.closeSync(fd)
+        }
+        const startAt = text.lastIndexOf('[SELFTEST] 开始')
+        const view = startAt >= 0 ? text.slice(startAt) : text
+        if (view.includes('[SELFTEST] DONE')) {
+          text = view
+          done = true
+          break
+        }
       }
-    }
-    spawnSync('powershell.exe', ['-NoProfile', '-Command', 'Start-Sleep -Milliseconds 1000'], { windowsHide: true })
+    } catch { /* 文件还没建好，等下一轮 */ }
+    sleep(250)
   }
-  return { text, done, rc: 0 }
+  return { text, done, rc: 0, elapsedMs: Date.now() - t0 }
 }
 
 function parse(text) {
@@ -174,6 +202,7 @@ function parse(text) {
 }
 
 function main() {
+  const tMain0 = Date.now()
   const needsBackup = MUTATING.length > 0 && !NO_RESTART
 
   if (DRY_RUN) {
@@ -183,6 +212,32 @@ function main() {
     log('[dry-run] 世界快照=' + (needsBackup ? '是（.data/world-backups/，保留 ' + KEEP_BACKUPS + ' 份）' : '否'))
     log('[dry-run] 跑完停服=' + (KEEP || NO_RESTART ? '否' : '是'))
     return 0
+  }
+
+  if (FAST) {
+    if (FRESH) {
+      console.error('[e2e] --fast 不能和 --fresh 一起用（--fresh 必须重启服务器）')
+      return 2
+    }
+    if (serverRunning()) {
+      log('--fast：服务器已在跑，直接跑场景（不构建/不部署/不重启）')
+      const r = triggerAndWait()
+      const { pass, fail } = parse(r.text)
+      if (!r.done) {
+        const dir = saveFailure('timeout', r.text)
+        console.error('[e2e] ❌ 超时：没等到 [SELFTEST] DONE（' + TIMEOUT_MS / 1000 + 's）。日志：' + dir)
+        return 1
+      }
+      log('场景耗时 ' + ((r.elapsedMs || 0) / 1000).toFixed(1) + 's')
+      if (fail.length > 0) {
+        const dir = saveFailure('fail', r.text)
+        console.error('[e2e] ❌ ' + fail.length + ' 个场景失败。日志：' + dir)
+        return 1
+      }
+      log('✅ 全部通过（' + pass.length + ' 个 PASS）')
+      return 0
+    }
+    log('--fast：服务器没在跑，按正常流程启动一次（之后重跑会自动复用）')
   }
 
   if (NO_RESTART) {
@@ -205,6 +260,7 @@ function main() {
 
   log('目标=' + DIR)
   log('模式=' + MODE + ' 场景=' + SCENARIO)
+  const tPrep0 = Date.now()
 
   /* 0. 先停服：运行中的 JVM 会持有 mods 里的 jar（Windows/SMB 上删除/覆盖会 EPERM） */
   log('停止现有服务器（如果开着）…')
@@ -250,8 +306,11 @@ function main() {
     return 1
   }
 
+  log('准备阶段（停服/快照/构建/部署）耗时 '
+      + ((Date.now() - tPrep0) / 1000).toFixed(1) + 's')
   /* 2. 启动（确保新 jar 生效） */
   log('启动服务器 …')
+  const tStart0 = Date.now()
   const st = run('testserver.mjs', ['start', '--dir', DIR], { timeout: 180000 })
   if (st.code !== 0) {
     console.error(st.out)
@@ -265,8 +324,10 @@ function main() {
     run('testserver.mjs', ['console', '--dir', DIR, 'gamerule doMobSpawning false'])
   }
 
+  log('启动耗时 ' + ((Date.now() - tStart0) / 1000).toFixed(1) + 's')
   /* 3-4. 触发并等待 */
   const r = triggerAndWait()
+  log('场景耗时 ' + ((r.elapsedMs || 0) / 1000).toFixed(1) + 's')
   if (r.rc !== 0) {
     run('testserver.mjs', ['stop', '--dir', DIR])
     return 1
@@ -286,6 +347,7 @@ function main() {
     console.error(`[e2e] ❌ ${fail.length} 个场景失败。日志：${dir}`)
     return 1
   }
+  log('总耗时 ' + ((Date.now() - tMain0) / 1000).toFixed(1) + 's')
   log(`✅ 全部通过（${pass.length} 个 PASS）`)
   return 0
 }

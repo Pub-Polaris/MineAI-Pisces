@@ -1,0 +1,36 @@
+# ROADMAP 当前状态（2026-12-02 01:10）
+
+> 给用户的一页总览：每个里程碑现在到哪、证据在哪、还剩什么。详细路线见 `docs/ROADMAP.md`。
+
+## 里程碑总表
+
+| 里程碑 | 状态 | 关键证据 |
+| --- | --- | --- |
+| M0 地基 | ✅ | 54 个自检场景；三层测试（L0/L1/L2）；世界快照回滚 |
+| M0.5 基础层 | ✅ | Schedule / Exploration / FallProbe / WallProbe；trace-train / eval-run fixture |
+| M1 生存自足 | ⏳ **稳定性 ✅、生存已大修、待审计 #2** | 首轮 2h：45 次死亡（溺水+死亡循环）→ 溺水自救/重生 4s 无敌+撤离/攻击阈值 hp>16/石剑/home anchor；修复后 30 分钟 **0 死亡** |
+| M2 日常与目标 | ✅ | 探索、房子+院子、**自主盖屋**、整理、骑猪/骑船、24h 动机、自主决策 100% |
+| M3 关系与对话 | ✅ | 接话、多轮、跨重启记忆、回复率统计、familiarity 关系量化 |
+| M4 学习闭环 | ✅（仅 survive 混合） | 混合策略过门禁并上线：rule+survive 用模型，acc 97.9% / macroF1 73.4% > 规则 60.9%；线上 basis rule 96%/policy 4% |
+| M5 像人评估 | ⏳ **只差真人盲评** | 评估报告 31 题（AI 草稿像人率 51.6%/可行率 93.5%/0 档 2）；盲评工作表 + 打分器 + 3 步指南已备好 |
+
+## 本轮之后新增（相对 roadmap 文档）
+
+- 生存修复：溺水自救、死亡循环（重生无敌+撤离）、石剑、点灯、home anchor、院子/建屋设 home；
+- M4：混合策略真正上线（`policy.json` + PolicyRuntime，只接管 survive）；
+- M3：familiarity 关系量化；
+- 观测：trace-stats 死亡指标、longrun-report、audit-diff、/dshmc stats。
+
+## 只剩两件事
+
+1. **M1 审计 #2**：最终 2 小时窗口（00:38 起）约 02:40 出数；用 `node tools/audit-diff.mjs --before <首轮> --after <本轮>` 对比死亡数，达标即 M1 ✅。
+2. **M5 真人盲评（需要你）**：按 `docs/M5_盲评怎么做.md` 3 步填 31 题；≥2/3 判 2 档即 M5 达标。
+
+## 验证入口
+
+```bash
+node tools/e2e.mjs --quick --fresh   # L1 8 场景
+node tools/e2e.mjs --fresh           # L2 54 场景
+node tools/trace-stats.mjs --dir P:\MCS\dshmc\trace\world --last-min 120   # 长跑指标
+node tools/eval-sheet.mjs --score verdicts.jsonl --dir docs/eval            # 盲评统计
+```

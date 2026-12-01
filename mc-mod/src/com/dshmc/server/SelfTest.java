@@ -111,6 +111,9 @@ public final class SelfTest {
     private static BlockPos unstickBase = null;
     private static double unstickStartY = 0;
     private static long unstickAt = 0;
+    /** shelter-scarce 场景 */
+    private static BlockPos scarceBase = null;
+    private static long scarceAt = 0;
 
     /** home-stock 场景 */
     private static BlockPos stockChest = null;
@@ -717,6 +720,31 @@ public final class SelfTest {
                 if (!started) {
                     report(name, false, "reason=start-failed");
                     cleanupPit(p);
+                    current = null;
+                }
+            }
+            case "shelter-scarce" -> {
+                // 只有 8 个方块：允许只围墙、不盖顶（夜里最常见的情况）
+                ServerLevel level = (ServerLevel) p.level();
+                scarceBase = p.blockPosition();
+                for (int dx = -2; dx <= 2; dx++) {
+                    for (int dz = -2; dz <= 2; dz++) {
+                        level.setBlockAndUpdate(scarceBase.offset(dx, -1, dz),
+                                Blocks.DIRT.defaultBlockState());
+                        for (int dy = 0; dy <= 3; dy++) {
+                            level.setBlockAndUpdate(scarceBase.offset(dx, dy, dz),
+                                    Blocks.AIR.defaultBlockState());
+                        }
+                    }
+                }
+                giveTestItem(p, new ItemStack(Items.COBBLESTONE, 8));
+                level.setDayTime(18000);
+                boolean started = Shelter.get().start(p, true);
+                scarceAt = System.currentTimeMillis();
+                Log.info("[SELFTEST] shelter-scarce：start=" + started
+                        + " " + Shelter.get().status());
+                if (!started) {
+                    report(name, false, "reason=scarce-start " + Shelter.get().status());
                     current = null;
                 }
             }
@@ -2408,6 +2436,20 @@ public final class SelfTest {
                     ServerActions.stop(p);
                     current = null;
                 }
+            }
+            case "shelter-scarce" -> {
+                if (Shelter.get().isBusy()) {
+                    if (now - scarceAt > 40000) {
+                        report(name, false, "reason=timeout " + Shelter.get().status());
+                        Shelter.get().stop(p);
+                        current = null;
+                    }
+                    return;
+                }
+                int built = Shelter.get().statsBuilt();
+                report(name, built >= 7, "built=" + built + " (walls-only ok)");
+                Shelter.get().stop(p);
+                current = null;
             }
             case "ride-boat" -> {
                 if (boatStarted && com.dshmc.server.Riding.get().isBusy()) {

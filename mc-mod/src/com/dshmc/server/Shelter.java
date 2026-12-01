@@ -87,9 +87,13 @@ public final class Shelter {
             lastError = "没有可用的方块";
             return false;
         }
-        if (ServerInteract.countItemBare(p, mat) < TOTAL_CELLS) {
-            lastError = "方块不够（需要 " + TOTAL_CELLS + " 个 " + mat + "）";
+        int have = ServerInteract.countItemBare(p, mat);
+        if (have < WALL_CELLS) {
+            lastError = "方块不够（至少 " + WALL_CELLS + " 个 " + mat + "）";
             return false;
+        }
+        if (have < TOTAL_CELLS) {
+            Log.info("[SHELTER] 只有 " + have + " 块，只围墙不盖顶");
         }
         ServerActions.stop(p);
         // 🔴 必须站在方块中心：如果站在方块边缘（如 x=base+0.1），
@@ -133,6 +137,13 @@ public final class Shelter {
                         return;
                     }
                     ServerInteract.holdBlock(p, block);
+                    if (idx >= WALL_CELLS
+                            && ServerInteract.countItemBare(p, block) <= 0) {
+                        Log.info("[SHELTER] 材料用尽（" + built + " 块），只围墙，等天亮");
+                        phase = Phase.WAIT;
+                        waitUntil = now + (testShort ? 3000 : 240_000);
+                        return;
+                    }
                     if (idx >= TOTAL_CELLS) {
                         Log.info("[SHELTER] 墙+顶搭完了（" + built + "/" + TOTAL_CELLS + "），等天亮");
                         phase = Phase.WAIT;

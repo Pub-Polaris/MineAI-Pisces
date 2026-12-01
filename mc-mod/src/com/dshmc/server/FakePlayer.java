@@ -249,6 +249,7 @@ public class FakePlayer extends ServerPlayer {
         if (tickNo % 10 == 0) com.dshmc.server.Farmer.get().tick(this);
         if (tickNo % 10 == 0) com.dshmc.server.Miner.get().tick(this);
         if (tickNo % 10 == 0) com.dshmc.server.Shelter.get().tick(this);
+        if (tickNo % 10 == 0) com.dshmc.server.Tidy.get().tick(this);
                 // 每 3 tick（150ms）做一次前方墙面探针（用户方案：3×3×(2n+1) + 16 条 16 格射线）
                 if (tickNo % 3 == 0) com.dshmc.server.WallProbe.get().tick(this);
             }

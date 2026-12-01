@@ -19,7 +19,7 @@
 ```
 server/FakePlayer     假玩家（ServerPlayer 子类，自己驱动 tick）
 server/ServerActions  走/爬/挖/放/用/打 + 最后两格精走 + 保命动作
-server/SelfTest       /dshmc selftest 场景（40 个）
+server/SelfTest       /dshmc selftest 场景（41 个）
 brain/BrainRunner     每 500ms 决策；AI 死亡复活；无资源时探索
 brain/{Reflex,Goals,Decide,Plan,Pickup}
 brain/{Motive,MotiveStore}  动机层：anchor/code/obsession（不进效用求和，见 docs/THESIS.md §11）
@@ -46,7 +46,7 @@ bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs
 | `node tools/setup-testserver.mjs [--dir ...]` | 装 headless NeoForge 测试服（幂等） |
 | `node tools/testserver.mjs start\|stop\|status\|console\|reset [--dir ...]` | 启停/RCON（PID 文件，绝不批量杀 javaw） |
 | `node tools/e2e.mjs --quick` | L1 安全回归（8 场景，不改世界；默认 testserver） |
-| `node tools/e2e.mjs` | L2 全量（40 场景，会改世界；testserver） |
+| `node tools/e2e.mjs` | L2 全量（41 场景，会改世界；testserver） |
 | `node tools/e2e.mjs --quick --no-restart --yes --dir P:\MCS` | 对运行中的真服发安全集（不重启） |
 | `node tools/world-restore.mjs --list / --restore ...` | 世界快照列表/回滚（L2 前自动快照） |
 | `node tools/test-mcp.mjs [--url ...]` | MCP 冒烟（initialize/tools/list/status/say） |
@@ -55,8 +55,8 @@ bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs
 | `node tools/trace-stats.mjs --json` | 语料统计：目标/失败/攻击质量/卡死/昼夜（P6） |
 | `node tools/trace-dataset.mjs [--out f]` | 语料 → 单步样本 JSONL（P5 学习闭环数据集） |
 | `node tools/test-trace-stats.mjs` | trace 两工具 fixture 自测（CI 可跑，18 项） |
-| `node tools/trace-train.mjs [--dir ...]` | trace → 时间切分 + 逻辑回归基线（学习管线基础，`--out` 写 metrics） |
-| `node tools/test-trace-train.mjs` | trace-train 合成语料自测（36 项） |
+| `node tools/trace-train.mjs [--dir ...]` | trace → 时间切分 + 逻辑回归；规则基线与 `--fail-if-worse` 上线门禁 |
+| `node tools/test-trace-train.mjs` | trace-train 合成语料自测（38 项，含规则基线） |
 | `node tools/eval-run.mjs [--check|--write]` | MC-HLE 评估运行器（报告/门禁，`--json`） |
 | `node tools/test-eval-run.mjs` | eval-run fixture 自测（78 项） |
 | `node tools/launch-client.mjs ... --brain` | 人工旁观用客户端（默认不启客户端半边） |
@@ -71,7 +71,7 @@ node tests/run-all.mjs         # 插件侧 6 套（LEGACY 代码的测试，仍�
 node tools/check-linkage.mjs   # 联动 8 项（版本/配置键/词汇/动作契约/字段/import/SELFTEST/端口）
 node tools/test-trace-stats.mjs # trace-stats / trace-dataset 的 fixture 自测
 node tools/e2e.mjs --quick --fresh                 # L1 安全集（干净世界；测试世界被场景改脏时用 --fresh）
-node tools/e2e.mjs                                # L2 全量 40 场景（会改世界，只 testserver）
+node tools/e2e.mjs                                # L2 全量 41 场景（会改世界，只 testserver）
 node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 ```
 
@@ -155,6 +155,8 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
   调用方当成“找不到路”；已补一个目标节点。`stair-mine` 曾因此永远走不过去。
 - **探索（2026-12-01）**：`BrainRunner.exploreUnknown`（12 方向找最近未访问区块，写 `探索@x,z` 路标），
   WANDER 选点优先没去过的区块；`/dshmc explore`；自检 `explore-unknown`。见 `docs/DSH/探索_261201.md`。
+- **整理（2026-12-01）**：`server/Tidy`（找箱子→走过去→`storeSurplus` 反复存，3 轮无存货收工），
+  `/dshmc tidy`；自检 `tidy`。`reset()` 不能清 `moved`（收工后要留 stats）。见 `docs/DSH/整理_261201.md`。
 - **阶梯矿道（2026-12-01）**：`Miner` 支持挖台阶/竖井到脚下矿，见 `docs/DSH/阶梯矿道_261201.md`；自检 `mine-down`。
 - **基础层（2026-12-01）**：`brain/Schedule`（时段/目标槽/权重，`/dshmc plan`）、
   `brain/Exploration`（已访问区块+路标，`<gameDir>/dshmc/explored.json`，`/dshmc explored`）、

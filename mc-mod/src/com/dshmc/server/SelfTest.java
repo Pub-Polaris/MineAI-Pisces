@@ -95,6 +95,11 @@ public final class SelfTest {
     /** house 场景：是否成功开工 / 工地区域角 */
     private static boolean houseStarted = false;
     private static BlockPos houseCorner = null;
+    /** tidy 场景 */
+    private static BlockPos tidyChest = null;
+    private static int tidyStartMoved = 0;
+    private static long tidyAt = 0;
+
     /** mine-down 场景 */
     private static BlockPos mineDownBase = null;
     private static int mineDownStartMined = 0;
@@ -284,9 +289,11 @@ public final class SelfTest {
         // 状态机也要归零：否则上一场景的 Farmer/Miner/House/Riding/Shelter 会抢路/报 busy
         Farmer.get().reset();
         Miner.get().reset();
+        Tidy.get().reset();
         HouseBuilder.get().reset();
         Riding.get().reset();
         Shelter.get().reset();
+        Tidy.get().reset();
         BrainRunner.setPaused(true);
         // 每个场景从空背包开始：场景会自己给需要的东西，避免"前面攒满背包"导致拾取/给物品失败
         try {
@@ -679,6 +686,30 @@ public final class SelfTest {
                     cleanupPit(p);
                     current = null;
                 }
+            }
+            case "tidy" -> {
+                // 整理：放箱子 + 塞 3 组圆石，让 Tidy 状态机自己走过去存
+                ServerLevel level = (ServerLevel) p.level();
+                tidyChest = findSpotNextTo(p);
+                if (tidyChest == null) {
+                    report(name, false, "reason=no-space");
+                    current = null;
+                    return;
+                }
+                level.setBlockAndUpdate(tidyChest, Blocks.CHEST.defaultBlockState());
+                for (int i = 0; i < 3; i++) {
+                    p.getInventory().add(new ItemStack(Items.COBBLESTONE, 64));
+                }
+                giveTestItem(p, new ItemStack(Items.STONE_PICKAXE, 1));
+                boolean started = Tidy.get().start(p);
+                if (!started) {
+                    report(name, false, "reason=tidy-start");
+                    current = null;
+                    return;
+                }
+                tidyStartMoved = Tidy.get().statsMoved();
+                tidyAt = System.currentTimeMillis();
+                Log.info("[SELFTEST] tidy：箱子 @" + tidyChest.toShortString());
             }
             case "mine-down" -> {
                 // 阶梯矿道：把矿埋在脚下 3 格，Miner 必须往下挖台阶才能挖到
@@ -1634,6 +1665,21 @@ public final class SelfTest {
                     cleanupPit(p);
                     current = null;
                 }
+            }
+            case "tidy" -> {
+                if (Tidy.get().isBusy() && now - tidyAt < 25000) return;
+                int moved = Tidy.get().statsMoved() - tidyStartMoved;
+                int cobbleLeft = Pickup.countItem(p, "cobblestone");
+                java.util.List<String> chestContent = ServerInteract.listContainer(p, tidyChest);
+                boolean ok = moved > 0 && cobbleLeft <= 16 && !chestContent.isEmpty();
+                report(name, ok, "moved=" + moved + " cobbleLeft=" + cobbleLeft
+                        + " chest=" + chestContent);
+                Tidy.get().stop(p);
+                if (tidyChest != null) {
+                    ((ServerLevel) p.level()).setBlockAndUpdate(tidyChest,
+                            Blocks.AIR.defaultBlockState());
+                }
+                current = null;
             }
             case "mine-down" -> {
                 if (now - mineDownAt > 60000) {

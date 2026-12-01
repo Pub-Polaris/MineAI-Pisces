@@ -107,7 +107,15 @@ public final class ServerCommands {
                                             false);
                                     return ok ? 1 : 0;
                                 })))
-                .then(Commands.literal("explore").executes(ctx -> {
+                .then(Commands.literal("tidy").executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            boolean ok = Tidy.get().start(p);
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    ok ? "开始把多余的东西收进箱子" : "附近没有箱子"), false);
+                            return ok ? 1 : 0;
+                        }))
+                        .then(Commands.literal("explore").executes(ctx -> {
                             FakePlayer p = requirePlayer(ctx.getSource());
                             if (p == null) return 0;
                             boolean ok = com.dshmc.brain.BrainRunner.exploreUnknown(p);
@@ -546,7 +554,15 @@ public final class ServerCommands {
                                             false);
                                     return ok ? 1 : 0;
                                 })))
-                .then(Commands.literal("explore").executes(ctx -> {
+                .then(Commands.literal("tidy").executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            boolean ok = Tidy.get().start(p);
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    ok ? "开始把多余的东西收进箱子" : "附近没有箱子"), false);
+                            return ok ? 1 : 0;
+                        }))
+                        .then(Commands.literal("explore").executes(ctx -> {
                             FakePlayer p = requirePlayer(ctx.getSource());
                             if (p == null) return 0;
                             boolean ok = com.dshmc.brain.BrainRunner.exploreUnknown(p);

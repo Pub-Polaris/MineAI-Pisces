@@ -717,11 +717,41 @@ public final class ServerActions {
         return false;
     }
 
-    /** 溺水/泡水：每 tick 往上抬一点，直到头露出水面。 */
+    /** 溺水/泡水自救：挖开头顶实心（冰/叶子）→ 上浮 → 横向找开放水面。 */
     public static boolean swimUp(ServerPlayer p) {
+        if (p == null) return false;
         if (!p.isInWater()) return true;
+        ServerLevel level = (ServerLevel) p.level();
+        BlockPos feet = p.blockPosition();
+        // 1) 头顶 1~4 格有实心（常见：冰面、树叶、船底）：先挖开
+        for (int dy = 1; dy <= 4; dy++) {
+            BlockPos b = feet.above(dy);
+            String id = idAt(level, b);
+            if ("water".equals(id) || "air".equals(id) || "cave_air".equals(id)) continue;
+            if (dig(p, b)) {
+                Log.info("[SWIM] 挖开头顶 " + b.toShortString() + " id=" + id);
+                return true;
+            }
+            break;
+        }
+        // 2) 正常上浮
         p.move(MoverType.SELF, new Vec3(0, 0.35, 0));
-        return !p.isInWater() || p.getAirSupply() > 100;
+        if (!p.isInWater() || p.getAirSupply() > 100) return true;
+        // 3) 上不去时横向找"这一列上方能透气"的方向（避免在冰下原地淹死）
+        int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        for (int[] d : dirs) {
+            BlockPos side = feet.offset(d[0], 0, d[1]);
+            boolean open = false;
+            for (int dy = 1; dy <= 4; dy++) {
+                String id = idAt(level, side.above(dy));
+                if ("air".equals(id) || "cave_air".equals(id)) { open = true; break; }
+                if (!"water".equals(id)) break;   // 又是实心，换方向
+            }
+            if (!open) continue;
+            p.move(MoverType.SELF, new Vec3(d[0] * 0.3, 0.1, d[1] * 0.3));
+            return true;
+        }
+        return false;
     }
 
     /** 这一格能不能站（脚 + 头是空气，脚下有实心） */

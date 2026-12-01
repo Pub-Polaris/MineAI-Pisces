@@ -98,6 +98,9 @@ public final class SelfTest {
     /** yard 场景：院子中心 / 开始时间 */
     private static BlockPos yardCenter = null;
     private static long yardAt = 0;
+    /** drown-escape 场景 */
+    private static BlockPos drownBase = null;
+    private static long drownAt = 0;
     /** talk-persist 场景 */
     private static java.nio.file.Path talkPersistPath = null;
 
@@ -699,6 +702,33 @@ public final class SelfTest {
                     cleanupPit(p);
                     current = null;
                 }
+            }
+            case "drown-escape" -> {
+                // 溺水自救：水下一格，头顶压着冰块，swimUp 必须先挖开再浮上去
+                ServerLevel level = (ServerLevel) p.level();
+                drownBase = p.blockPosition();
+                for (int dx = -1; dx <= 1; dx++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        level.setBlockAndUpdate(drownBase.offset(dx, -2, dz),
+                                Blocks.DIRT.defaultBlockState());
+                        level.setBlockAndUpdate(drownBase.offset(dx, -1, dz),
+                                Blocks.WATER.defaultBlockState());
+                        level.setBlockAndUpdate(drownBase.offset(dx, 0, dz),
+                                Blocks.WATER.defaultBlockState());
+                        level.setBlockAndUpdate(drownBase.offset(dx, 1, dz),
+                                Blocks.ICE.defaultBlockState());
+                        for (int dy = 2; dy <= 3; dy++) {
+                            level.setBlockAndUpdate(drownBase.offset(dx, dy, dz),
+                                    Blocks.AIR.defaultBlockState());
+                        }
+                    }
+                }
+                p.teleportTo(drownBase.getX() + 0.5, drownBase.getY() - 1,
+                        drownBase.getZ() + 0.5);
+                p.setDeltaMovement(0, 0, 0);
+                drownAt = System.currentTimeMillis();
+                Log.info("[SELFTEST] drown-escape：水下 @"
+                        + drownBase.below(1).toShortString());
             }
             case "yard" -> {
                 // 建造扩展：围 5×5 围墙（南面门洞），材料 64 圆石
@@ -1818,6 +1848,31 @@ public final class SelfTest {
                     cleanupPit(p);
                     current = null;
                 }
+            }
+            case "drown-escape" -> {
+                if (now - phaseAt < 250) return;
+                phaseAt = now;
+                ServerLevel lvl = (ServerLevel) p.level();
+                // 以"头所在格不是水"为真的出来（刚传送时 airSupply=300，不能拿来判）
+                boolean escaped = !p.isInWater()
+                        || lvl.getBlockState(p.blockPosition().above()).isAir();
+                if (escaped) {
+                    ServerLevel level = (ServerLevel) p.level();
+                    boolean iceGone = level.getBlockState(drownBase.above(1)).isAir()
+                            || !p.isInWater();
+                    report(name, true, "escaped=1 air=" + p.getAirSupply()
+                            + " iceGone=" + b2i(iceGone)
+                            + " ms=" + (now - drownAt));
+                    current = null;
+                    return;
+                }
+                if (now - drownAt > 15000) {
+                    report(name, false, "timeout inWater=" + b2i(p.isInWater())
+                            + " air=" + p.getAirSupply());
+                    current = null;
+                    return;
+                }
+                ServerActions.swimUp(p);
             }
             case "yard" -> {
                 if (YardBuilder.get().isBusy() && now - yardAt < 150000) return;

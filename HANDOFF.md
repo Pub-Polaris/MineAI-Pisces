@@ -1,17 +1,53 @@
 # HANDOFF —— 给接手的人
 
-> 更新：2026-11-29　｜　mod **0.44.0**　｜　文档索引：`docs/README.md`
+> 更新：2026-12-02　｜　mod **0.44.0**　｜　文档索引：`docs/README.md`
+> 最新状态先看下面的「2026-12-02 当前状态」，后面的 11-29 段落是历史快照。
 > 上一版 HANDOFF 是"客户端 + 假玩家刚落地"的阶段，以本文为准。
 
 ---
 
 ## 一句话现状
 
-**她跑在服务端进程里**（现在有了 headless 专用测试服，不需要客户端窗口），
-**能自己选目标、走、爬台阶、挖方块，并且挖到的东西真的进背包了**。
-验证从"开客户端等几分钟人肉 grep"变成 **`node tools/e2e.mjs`**（19 个场景），但**分三层**：
+**她跑在服务端进程里**，能自己选目标、走、爬、挖、种田、盖房、围院子、整理、骑猪/船、
+夜里自保、溺水自救、接话/多轮对话，且**混合策略（仅 survive 用模型）已上线**。
+验证是 **`node tools/e2e.mjs`**（**50 个场景**），分三层：
 L0 离线门禁（改完必跑）/ L1 安全集（`--quick`，不改世界）/ L2 全量（会改世界，只在 `.data/testserver`）。
 **日常玩不要跑全量**；真服 e2e 必须 `--yes`，全量前自动快照，回滚用 `node tools/world-restore.mjs`。
+
+---
+
+## 2026-12-02 当前状态
+
+### 里程碑
+
+| 里程碑 | 状态 | 证据 |
+| --- | --- | --- |
+| M0 地基 | ✅ | 50 个自检场景；三层测试；快照回滚 |
+| M0.5 基础层 | ✅ | Schedule / Exploration / FallProbe / WallProbe；trace-train / eval-run fixture |
+| M1 生存自足 | ⏳ 稳定性 ✅ / 生存已大修，待审计 #2 | 无崩溃/无卡死；溺水自救、死亡循环修复（4s 无敌 + 撤离）、攻击阈值 hp>16、home anchor；修复后 20 分钟 0 次死亡 |
+| M2 日常与目标 | ✅ | 探索/建造（house+yard）/整理/tidy；骑猪 + 骑船；24h 动机；自主决策 100% |
+| M3 关系与对话 | ✅ | talk-reply / talk-memory / talk-persist；talk-stats 统计 |
+| M4 学习闭环 | ✅（仅 survive 混合） | 规则+survive 用模型：acc 97.9% / macroF1 73.4% > 规则 60.9%；PolicyRuntime 已上线，线上 basis rule 96%/policy 4% |
+| M5 像人评估 | ⏳ 只差真人盲评 | eval-run 报告（31 题，像人率 51.6%/可行率 93.5%/0 档 2）；blind-sheet.md 31 题工作表已生成 |
+
+### 部署/运行状态
+
+- 正式服 P:\MCS 运行 mod 0.44.0（含混合策略 + 死亡循环修复）。**待部署**：home anchor、ride-boat 批次。
+- 策略文件：P:\MCS\dshmc\policy.json（trace-train 导出；/dshmc policy [status|reload|on|off]）。
+- 长跑审计：.data/longrun/audit-*.json/.txt；报告 docs/DSH/长跑审计_261201.md（#2 待出）。
+- 聊天：P:\MCS\dshmc\say_memory.json；统计 node tools/talk-stats.mjs --dir P:\MCS。
+
+### 先读哪些文档
+
+1. AGENTS.md 的「坑」——几乎所有踩过的坑都在那里；
+2. docs/DSH/生存修复_261201.md / 策略上线_261201.md（最近两轮的核心改动）；
+3. docs/ROADMAP.md / docs/NEXT_STEPS.md（下一步）。
+
+### 已知未做/待用户
+
+- **M5 真人盲评**：需要人按 docs/eval/blind-sheet.md 填 0/1/2 → eval-sheet --score。
+- shelter 屋顶/放墙已修，但"家 = 出生点"仍可能被怪围；/dshmc home set 需人工或建屋后固定。
+- 长时间（>24h）动机与库存积累还没验证。
 
 ---
 

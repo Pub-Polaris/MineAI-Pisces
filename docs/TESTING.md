@@ -30,12 +30,12 @@
 | `node tools/test-trace-train.mjs` | trace-train 合成语料（36 项） | 时间切分/model>baseline 断言 |
 | `node tools/test-eval-run.mjs` | eval-run fixture（78 项） | `eval-run: 78 passed` |
 
-## 2. 自检场景（42 个）
+## 2. 自检场景（43 个）
 
 ```bash
 node tools/e2e.mjs --quick --fresh   # 建议：干净测试世界（--fresh 删 testworld 重建）                                  # L1：8 个安全场景，默认 testserver
 node tools/e2e.mjs --quick --fresh   # 建议：干净测试世界（--fresh 删 testworld 重建） --no-restart --yes --dir P:\MCS   # L1：不重启，直接对运行中的服发
-node tools/e2e.mjs                                          # L2：全量 42 个（testserver）
+node tools/e2e.mjs                                          # L2：全量 43 个（testserver）
 node tools/e2e.mjs --scenario pickup,walk                   # 只跑指定场景
 ```
 
@@ -78,6 +78,7 @@ node tools/e2e.mjs --scenario pickup,walk                   # 只跑指定场景
 | `wall-probe` | 正前 4 格砌 5 宽 3 高石墙 → 探针采样 | 正面命中 ≥5、墙高 ≥2 |
 | `fall-guard` | 抬到 10 格高台，测同列落点伤害/预算 | fall=10 damage=7；hp10 无安全落点、hp20 有 |
 | `shelter` | 平地 + 24 圆石 + 夜里 → 启动避难所（测试短等待） | 8 面墙都放出来（built≥7），状态机正常收工 |
+| `talk-persist` | 两轮对话 → `saveMemory` → reset → `loadMemory` | 读回成功、对话含第一句、轮数 ≥1 |
 | `talk-memory` | 注入 transport 记录 prompt；两轮"被点名"对话 | 第二次 prompt 含第一句内容、轮数 ≥2 |
 | `talk-reply` | 注入 transport：模拟被点名/闲聊/开关关闭 | 被点名回一句、闲聊不回、关闭后不回 |
 | `talk` | 注入 transport：completions/responses 解析 + 去重 + 冷却 | `l1` 短句、重复/连续被抑制、responses 能说；不联网/不改世界 |

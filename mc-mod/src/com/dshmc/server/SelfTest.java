@@ -95,6 +95,9 @@ public final class SelfTest {
     /** house 场景：是否成功开工 / 工地区域角 */
     private static boolean houseStarted = false;
     private static BlockPos houseCorner = null;
+    /** talk-persist 场景 */
+    private static java.nio.file.Path talkPersistPath = null;
+
     /** talk-memory 场景 */
     private static final java.util.List<String> talkMemoryContexts = new java.util.ArrayList<>();
     private static int talkMemoryPhase = 0;
@@ -692,6 +695,38 @@ public final class SelfTest {
                     cleanupPit(p);
                     current = null;
                 }
+            }
+            case "talk-persist" -> {
+                // 对话记忆持久化：两轮对话 → 存盘 → reset → 读回，仍记得
+                var s = com.dshmc.bridge.Say.get();
+                s.resetForTest();
+                s.setTestEnabled(true);
+                s.setTestCooldown(0);
+                s.setTestStyle(com.dshmc.brain.LLMProtocol.Style.COMPLETIONS);
+                s.setTestReplyChat(true);
+                final int[] n = {0};
+                s.setTestTransport(b -> {
+                    n[0]++;
+                    String line = n[0] <= 1 ? "记得你问过" : "在说刚才的事";
+                    return "{\"choices\":[{\"message\":{\"content\":\"" + line + "\"}}]}";
+                });
+                s.tryReplyForTest(p, "Tester", "Sakura 你在干嘛？");
+                s.tryReplyForTest(p, "Tester", "Sakura 记得吗？");
+                talkPersistPath = com.dshmc.bridge.Say.defaultMemoryPath().getParent()
+                        .resolve("say_memory.selftest.json");
+                s.saveMemory(talkPersistPath);
+                s.resetForTest();
+                boolean loaded = s.loadMemory(talkPersistPath);
+                boolean remembered = s.dialogContext().contains("你在干嘛");
+                boolean ok = loaded && remembered && s.chatExchanges() >= 1;
+                report(name, ok, "loaded=" + b2i(loaded) + " remembered=" + b2i(remembered)
+                        + " exchanges=" + s.chatExchanges());
+                try {
+                    java.nio.file.Files.deleteIfExists(talkPersistPath);
+                } catch (Throwable ignored) {
+                }
+                s.resetForTest();
+                current = null;
             }
             case "talk-memory" -> {
                 // 多轮对话：第一次说话的内容要进第二次的 prompt（上下文记忆）

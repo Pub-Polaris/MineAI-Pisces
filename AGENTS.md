@@ -19,7 +19,7 @@
 ```
 server/FakePlayer     假玩家（ServerPlayer 子类，自己驱动 tick）
 server/ServerActions  走/爬/挖/放/用/打 + 最后两格精走 + 保命动作
-server/SelfTest       /dshmc selftest 场景（42 个）
+server/SelfTest       /dshmc selftest 场景（43 个）
 brain/BrainRunner     每 500ms 决策；AI 死亡复活；无资源时探索
 brain/{Reflex,Goals,Decide,Plan,Pickup}
 brain/{Motive,MotiveStore}  动机层：anchor/code/obsession（不进效用求和，见 docs/THESIS.md §11）
@@ -46,7 +46,7 @@ bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs
 | `node tools/setup-testserver.mjs [--dir ...]` | 装 headless NeoForge 测试服（幂等） |
 | `node tools/testserver.mjs start\|stop\|status\|console\|reset [--dir ...]` | 启停/RCON（PID 文件，绝不批量杀 javaw） |
 | `node tools/e2e.mjs --quick` | L1 安全回归（8 场景，不改世界；默认 testserver） |
-| `node tools/e2e.mjs` | L2 全量（42 场景，会改世界；testserver） |
+| `node tools/e2e.mjs` | L2 全量（43 场景，会改世界；testserver） |
 | `node tools/e2e.mjs --quick --no-restart --yes --dir P:\MCS` | 对运行中的真服发安全集（不重启） |
 | `node tools/world-restore.mjs --list / --restore ...` | 世界快照列表/回滚（L2 前自动快照） |
 | `node tools/test-mcp.mjs [--url ...]` | MCP 冒烟（initialize/tools/list/status/say） |
@@ -71,7 +71,7 @@ node tests/run-all.mjs         # 插件侧 6 套（LEGACY 代码的测试，仍�
 node tools/check-linkage.mjs   # 联动 8 项（版本/配置键/词汇/动作契约/字段/import/SELFTEST/端口）
 node tools/test-trace-stats.mjs # trace-stats / trace-dataset 的 fixture 自测
 node tools/e2e.mjs --quick --fresh                 # L1 安全集（干净世界；测试世界被场景改脏时用 --fresh）
-node tools/e2e.mjs                                # L2 全量 42 场景（会改世界，只 testserver）
+node tools/e2e.mjs                                # L2 全量 43 场景（会改世界，只 testserver）
 node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 ```
 
@@ -173,7 +173,8 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
   背景：MCS 40 分钟死了 49 次。自检 `shelter`。
 - **观测 / 数据集**：`trace-stats` 有攻击质量/卡死 streak/昼夜/每目标 Top3 失败/`--json`；`trace-dataset` 把语料导成单步样本（state/action/result）。`test-trace-stats.mjs` 用临时 fixture 自测，CI 可跑。语料口径：`ok` 只是动作返回成功；决策每 500ms 一条而 result 只在动作结束出（大量未配对）。
 - **多轮对话（2026-12-01）**：`Say.dialog` 保留最近 6 条"他/樱"对话并拼进 prompt，`chatExchanges()` 记轮数；
-  自检 `talk-memory`；对话记忆只在内存，重启清空（跨重启要进记忆文件）。见 `docs/DSH/对话记忆_261201.md`。
+  自检 `talk-memory`；**`say_memory.json` 跨重启保留**（停服 save / 启动读），自检 `talk-persist`。
+  见 `docs/DSH/对话记忆_261201.md`。
 - **接话（P4）**：`ServerEvents.onChat` → `Say.onChat`；所有聊天记进 10 条环形缓冲，
   只在被点名（Sakura/樱）或问句（?/？/吗/在吗）时回；普通闲聊只记不说；自己的话忽略；
   `/dshmc talk reply on|off`（写 `llm.json` 的 `replyToChat`）。自检 `talk-reply`。

@@ -715,6 +715,59 @@ public final class Say {
         }
     }
 
+    /** 默认记忆文件：<gameDir>/dshmc/say_memory.json */
+    public static java.nio.file.Path defaultMemoryPath() {
+        return net.neoforged.fml.loading.FMLPaths.GAMEDIR.get()
+                .resolve("dshmc").resolve("say_memory.json");
+    }
+
+    /** 保存对话记忆（JSON；失败只记日志不抛） */
+    public void saveMemory(java.nio.file.Path path) {
+        try {
+            com.google.gson.JsonObject o = new com.google.gson.JsonObject();
+            o.addProperty("v", 1);
+            o.addProperty("exchanges", chatExchanges);
+            com.google.gson.JsonArray arr = new com.google.gson.JsonArray();
+            synchronized (lock) {
+                for (String d : dialog) arr.add(d);
+            }
+            o.add("dialog", arr);
+            java.nio.file.Files.createDirectories(path.getParent());
+            com.google.gson.Gson g = new com.google.gson.GsonBuilder()
+                    .setPrettyPrinting().create();
+            java.nio.file.Files.writeString(path, g.toJson(o),
+                    java.nio.charset.StandardCharsets.UTF_8);
+        } catch (Throwable t) {
+            Log.warn("[SAY] 保存对话记忆失败：" + t);
+        }
+    }
+
+    /** 读回对话记忆（文件不存在/坏就保持空）；返回是否读到了东西 */
+    public boolean loadMemory(java.nio.file.Path path) {
+        try {
+            if (!java.nio.file.Files.isRegularFile(path)) return false;
+            String text = java.nio.file.Files.readString(path,
+                    java.nio.charset.StandardCharsets.UTF_8);
+            com.google.gson.JsonObject o = com.google.gson.JsonParser
+                    .parseString(text).getAsJsonObject();
+            if (o.has("exchanges")) chatExchanges = o.get("exchanges").getAsInt();
+            synchronized (lock) {
+                dialog.clear();
+                if (o.has("dialog")) {
+                    for (com.google.gson.JsonElement e : o.getAsJsonArray("dialog")) {
+                        String s = e.getAsString();
+                        if (s != null && !s.isBlank()) dialog.addLast(s);
+                        while (dialog.size() > DIALOG_MAX) dialog.pollFirst();
+                    }
+                }
+            }
+            return true;
+        } catch (Throwable t) {
+            Log.warn("[SAY] 读取对话记忆失败：" + t);
+            return false;
+        }
+    }
+
     /** 最近对话（拼进 prompt；没有时为空串） */
     public String dialogContext() {
         synchronized (lock) {

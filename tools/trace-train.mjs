@@ -68,6 +68,7 @@ const asJson = process.argv.includes('--json')
 const failIfWorse = process.argv.includes('--fail-if-worse')
 const classWeighted = process.argv.includes('--class-weighted')
 const goalWeighted = process.argv.includes('--goal-weighted')
+const hybridGoals = new Set(String(arg('hybrid-goals', 'survive')).split(',').map((s) => s.trim()).filter(Boolean))
 const policyOut = arg('policy-out', null) === null ? null : strArg('policy-out', null)
 const outDir = arg('out', null) === null ? null : strArg('out', null)
 
@@ -413,6 +414,16 @@ function macroMetrics(y, pred) {
 const modelMacro = macroMetrics(yVal, valEval.pred)
 const ruleMacro = macroMetrics(yVal, rulePred)
 
+// 混合门禁：只在 hybridGoals 里的目标用模型，其余沿用规则
+const hybridPred = new Int32Array(nV)
+for (let i = 0; i < nV; i++) {
+  hybridPred[i] = hybridGoals.has(val[i].goal) ? valEval.pred[i] : rulePred[i]
+}
+const hybridMacro = macroMetrics(yVal, hybridPred)
+let hybridHits = 0
+for (let i = 0; i < nV; i++) if (hybridPred[i] === yVal[i]) hybridHits++
+const hybridAcc = nV ? hybridHits / nV : null
+
 // 按 goal 拆分：模型 vs 规则各自在哪些目标上输/赢（M4 类别不均衡的诊断）
 const perGoal = {}
 for (let i = 0; i < nV; i++) {
@@ -475,6 +486,10 @@ const payload = {
     basis: 'macroF1' },
   classWeighted: classWeighted,
   goalWeighted: goalWeighted,
+  hybrid: { goals: [...hybridGoals], valAccuracy: r4(hybridAcc),
+    macroF1: r4(hybridMacro.macroF1), balancedAccuracy: r4(hybridMacro.balancedAccuracy) },
+  hybridAllowed: hybridMacro.macroF1 !== null && ruleMacro.macroF1 !== null
+    && hybridMacro.macroF1 >= ruleMacro.macroF1,
   perGoal: perGoal,
   modelPerClass: modelMacro.perClass,
   rulePerClass: ruleMacro.perClass,
@@ -551,6 +566,11 @@ if (worseThanRule) {
   console.log('\n⚠ 模型 macroF1 低于规则基线（goal→动作）：按 M4 门禁不允许上线')
 }
 
+console.log('\n== 混合门禁（' + [...hybridGoals].join(',') + ' 用模型，其余用规则） ==')
+console.log('   混合   ' + pct(hybridAcc) + ' · macroF1 ' + pct(hybridMacro.macroF1)
+  + ' · 平衡准确率 ' + pct(hybridMacro.balancedAccuracy)
+  + ' · ' + (hybridMacro.macroF1 !== null && ruleMacro.macroF1 !== null
+    && hybridMacro.macroF1 >= ruleMacro.macroF1 ? '✅ 不劣于规则' : '❌ 仍劣于规则'))
 const goalRows = Object.entries(perGoal)
   .filter(([, o]) => o.total >= 30)
   .sort((a, b) => a[1].gap - b[1].gap)

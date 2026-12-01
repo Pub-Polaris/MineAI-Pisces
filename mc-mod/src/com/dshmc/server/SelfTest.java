@@ -716,6 +716,26 @@ public final class SelfTest {
                     current = null;
                 }
             }
+            case "phantom-shelter" -> {
+                // 幻翼在 24 格内（>10 格，旧逻辑不会触发避难）→ 现在应该想围庇护所
+                ServerLevel level = (ServerLevel) p.level();
+                level.setDayTime(18000);
+                com.dshmc.brain.MotiveStore.get().setHome(
+                        p.getBlockX(), p.getBlockY(), p.getBlockZ());
+                giveTestItem(p, new ItemStack(Items.COBBLESTONE, 20));
+                var phantom = (net.minecraft.world.entity.monster.Phantom)
+                        net.minecraft.world.entity.EntityType.PHANTOM.create(level);
+                if (phantom != null) {
+                    phantom.moveTo(p.getX() + 18, p.getY() + 8, p.getZ(), 0, 0);
+                    level.addFreshEntity(phantom);
+                }
+                Feature f = Snapshot.read(p, 0, java.util.Map.of());
+                boolean wants = BrainRunner.wouldShelter(p, f);
+                if (phantom != null) phantom.discard();
+                report(name, wants, "phantomWantsShelter=" + b2i(wants)
+                        + " hostileDist=" + f.hostileDist());
+                current = null;
+            }
             case "auto-build" -> {
                 // M2 自主建造判据：没材料不想盖；给了原木就想盖（白天、家附近没房子）
                 ServerLevel level = (ServerLevel) p.level();

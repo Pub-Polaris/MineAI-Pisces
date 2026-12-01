@@ -934,7 +934,7 @@ public final class BrainRunner {
             case "FLEE": {
                 // 🔴 旧版这里只有一行「还没接到」——濒死反射每 500ms 空转，
                 //    人原地不动直到被打死（实测 MCS 上刷了 26 次）。
-                Entity threat = nearest(p, level, Monster.class, 12);
+                Entity threat = nearest(p, level, Monster.class, 24);
                 if (threat == null) return fail("no-threat");
                 if (threat.distanceToSqr(p) > 100) return true; // 已经够远
                 return ServerActions.fleeFrom(p, threat) ? true : fail("flee-failed");
@@ -1255,7 +1255,7 @@ public final class BrainRunner {
     private static Decide.Decision buildHomeIfNeeded(ServerPlayer p, long now, Feature f) {
         if (com.dshmc.server.HouseBuilder.get().isBusy()) return null;
         if (now < nextHouseCheck) return null;
-        if (f.isNight()) return null;
+        if (isNightNow(p)) return null;
         if (now - lastHouseAt < 55 * 60_000) return null;
         if (p.getHealth() < 16 || p.getFoodData().getFoodLevel() < 14) return null;
         var anchor = com.dshmc.brain.MotiveStore.get().homeAnchor();
@@ -1298,7 +1298,7 @@ public final class BrainRunner {
         if (com.dshmc.server.HomeLight.get().isBusy()) return null;
         if (now < nextLightCheck) return null;
         nextLightCheck = now + 60_000;
-        if (!f.isNight()) return null;
+        if (!f.isNight()) { Log.info("[SH?] day"); return null; }
         if (now - lastLightAt < 10 * 60_000) return null;
         var anchor = com.dshmc.brain.MotiveStore.get().homeAnchor();
         if (anchor == null) return null;
@@ -1312,13 +1312,26 @@ public final class BrainRunner {
                 Action.lightHome(), "给家里点灯", null, false, "rule", null);
     }
 
+    /** 直接用服务端 dayTime 判夜（Feature.isNight 在测试服 flat 世界里可能为 false）。 */
+    private static boolean isNightNow(ServerPlayer p) {
+        long tod = ((net.minecraft.server.level.ServerLevel) p.level()).getDayTime() % 24000L;
+        return tod >= 13000 && tod < 23000;
+    }
+
+    /** 只读判据（自检/监控用）：现在会不会想围庇护所。 */
+    public static boolean wouldShelter(ServerPlayer p, Feature f) {
+        return shelterIfNeeded(p, System.currentTimeMillis(), f) != null;
+    }
+
     private static Decide.Decision shelterIfNeeded(ServerPlayer p, long now, Feature f) {
         if (com.dshmc.server.Shelter.get().isBusy()) return null;
         if (now < nextShelterCheck) return null;
+        if (!isNightNow(p)) return null;
         nextShelterCheck = now + 30_000;
-        if (!f.isNight()) return null;
         if (now - lastShelterAt < 4 * 60_000) return null;
-        boolean danger = f.hostileDist() < 10 || f.hp() < 16;
+        boolean danger = f.hostileDist() < 10 || f.hp() < 16
+                || !p.level().getEntitiesOfClass(net.minecraft.world.entity.monster.Phantom.class,
+                        p.getBoundingBox().inflate(24)).isEmpty();
         if (!danger) return null;
         // 有床/有屋子就先不自己围（睡觉/回家由别的维护决策负责）
         if (Memory.get().nearestBed(p, 32) != null) return null;

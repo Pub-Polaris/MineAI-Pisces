@@ -38,7 +38,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.join(HERE, '..')
 const NODE = process.execPath
 
-const ALL = 'pickup,walk,astar-budget,nofreeze,craft-chain,flee,respawn,explore,motives,trace,smelt,chest,place,store,memory,lowhp-eat,bridge,run,freelook,use,sleep,door-walk,companion,together,house,farm,talk,pit-escape,farm-loop,mine,ride,talk-reply,shelter,wall-probe,fall-guard,daily-plan,bridge-ahead,stair-mine,explore-unknown,mine-down,tidy,talk-memory,talk-persist,motive-24h,yard,drown-escape,home-stock,policy-hybrid,home-anchor,ride-boat,home-light,craft-sword,stats,auto-build'
+const ALL = 'pickup,walk,astar-budget,nofreeze,craft-chain,flee,respawn,explore,motives,trace,smelt,chest,place,store,memory,lowhp-eat,bridge,run,freelook,use,sleep,door-walk,companion,together,house,farm,talk,pit-escape,farm-loop,mine,ride,talk-reply,shelter,wall-probe,fall-guard,daily-plan,bridge-ahead,stair-mine,explore-unknown,mine-down,tidy,talk-memory,talk-persist,motive-24h,yard,drown-escape,home-stock,policy-hybrid,home-anchor,ride-boat,home-light,craft-sword,stats,auto-build,phantom-shelter'
 /** 不改世界的场景（只走路/只读文件，或改完会还原）：日常回归用这一组 */
 const QUICK = 'walk,astar-budget,nofreeze,trace,run,freelook,motives,memory'
 const QUICK_SET = new Set(QUICK.split(','))

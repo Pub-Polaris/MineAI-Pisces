@@ -400,6 +400,21 @@ function macroMetrics(y, pred) {
 }
 const modelMacro = macroMetrics(yVal, valEval.pred)
 const ruleMacro = macroMetrics(yVal, rulePred)
+
+// 按 goal 拆分：模型 vs 规则各自在哪些目标上输/赢（M4 类别不均衡的诊断）
+const perGoal = {}
+for (let i = 0; i < nV; i++) {
+  const g = val[i].goal || '(none)'
+  const o = perGoal[g] || (perGoal[g] = { total: 0, modelHits: 0, ruleHits: 0 })
+  o.total++
+  if (valEval.pred[i] === yVal[i]) o.modelHits++
+  if (rulePred[i] === yVal[i]) o.ruleHits++
+}
+for (const o of Object.values(perGoal)) {
+  o.modelAcc = o.total ? o.modelHits / o.total : null
+  o.ruleAcc = o.total ? o.ruleHits / o.total : null
+  o.gap = o.modelAcc - o.ruleAcc
+}
 const worseThanRule = ruleMacro.macroF1 !== null && modelMacro.macroF1 !== null
   && modelMacro.macroF1 < ruleMacro.macroF1
 
@@ -447,6 +462,7 @@ const payload = {
   gate: { failIfWorse: failIfWorse, worseThanRule: worseThanRule, onlineAllowed: !worseThanRule,
     basis: 'macroF1' },
   classWeighted: classWeighted,
+  perGoal: perGoal,
   modelPerClass: modelMacro.perClass,
   rulePerClass: ruleMacro.perClass,
   model: { trainAccuracy: r4(modelTrainAcc), valAccuracy: r4(modelValAcc),
@@ -522,6 +538,16 @@ if (worseThanRule) {
   console.log('\n⚠ 模型 macroF1 低于规则基线（goal→动作）：按 M4 门禁不允许上线')
 }
 
+const goalRows = Object.entries(perGoal)
+  .filter(([, o]) => o.total >= 30)
+  .sort((a, b) => a[1].gap - b[1].gap)
+  .slice(0, 8)
+console.log('\n== 按目标（模型 vs 规则，验证集） ==')
+for (const [g, o] of goalRows) {
+  console.log('   ' + g.padEnd(14) + String(o.total).padStart(5)
+    + '  模型 ' + pct(o.modelAcc) + '  规则 ' + pct(o.ruleAcc)
+    + '  差 ' + ((o.gap >= 0 ? '+' : '') + (o.gap * 100).toFixed(1) + '%'))
+}
 console.log('\n== 按标签（验证集） ==')
 const ordered = classLabels
   .map((l) => [l, perLabel[l]])

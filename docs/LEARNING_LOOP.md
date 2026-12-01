@@ -120,3 +120,10 @@ M4 门禁从 accuracy 改为 **macroF1**（accuracy 被 WANDER 主导，没有�
 → 仍不达标。下一步：分层采样 / 把 goal 作为特征喂给模型，再比。
 
 - 策略导出：`--policy-out <file>` 写出特征/归一化/权重/指标（供离线重放与上线评估）；fixture 断言权重维度自洽。
+
+
+## 按目标诊断（2026-12-01）
+
+trace-train 增加 perGoal（每个 goal 的模型/规则准确率与差）：
+模型在 survive 上 +25.4pp，但 get_food / return_home / gather_wood 为 0%（少数类塌掉），
+整体 macroF1 36.6% < 规则 60.9% → 不上线；下一步做按目标分层采样与"仅 survive 用模型"的混合门禁。

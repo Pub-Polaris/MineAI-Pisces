@@ -118,3 +118,22 @@ node tools/trace-train.mjs --dir P:\MCS\dshmc\trace\world --policy-out .data/pol
 - 归一化用训练集 mins/maxs（超出截到 0..1）；
 - 带本次 metrics 与 gate 结果，便于"离线重放/上线评估"对照；
 - `--json` 时提示走 stderr，stdout 保持纯 JSON。
+
+
+## 按目标诊断（2026-12-01 追加，116.9k 样本）
+
+`trace-train` 现在输出 `perGoal`：每个验证集 goal 上"模型准确率 / 规则准确率 / 差"。
+当前验证集（时间切分 20%）：
+
+| goal | 样本 | 模型 | 规则 | 差 |
+| --- | --- | --- | --- | --- |
+| get_food | 107 | 0.0% | 100.0% | -100.0pp |
+| return_home | 152 | 11.2% | 100.0% | -88.8pp |
+| shelter | 277 | 13.7% | 86.3% | -72.6pp |
+| gather_wood | 164 | 0.0% | 70.1% | -70.1pp |
+| idle | 20,998 | 99.2% | 99.1% | +0.1pp |
+| survive | 763 | 74.3% | 48.9% | **+25.4pp** |
+
+结论：模型不是"全面更差"，而是**在少数类上塌掉**（get_food/return_home/gather_wood 全 0），
+在 survive 上反而比规则强 25pp —— 但整体 macroF1 仍 36.6% vs 规则 60.9%，门禁继续拒绝上线。
+下一步（M4）：按目标分层采样/加权 + 允许"仅 survive 用模型"的混合策略（需单独门禁）。

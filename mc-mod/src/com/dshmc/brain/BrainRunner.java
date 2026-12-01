@@ -542,6 +542,12 @@ public final class BrainRunner {
                 Entity t = nearest(p, level, Monster.class, 6);
                 if (t == null) t = nearest(p, level, net.minecraft.world.entity.Mob.class, 6);
                 if (t == null) return fail("no-target");
+                // 🔴 苦力怕不能贴脸打：爆炸能直接带走她（审计里的死亡来源之一）。先撤。
+                if (t instanceof net.minecraft.world.entity.monster.Creeper
+                        && t.distanceToSqr(p) < 25) {
+                    boolean fled = ServerActions.fleeFrom(p, t);
+                    return fled ? true : fail("creeper-retreat-failed");
+                }
                 // 🔴 以前隔着墙/在 5 格外也"空挥"：attack() 返回 true，语料里 survive 刷了 6 万次。
                 //    先看视线与距离：够不着就走近，没视线就换目标。
                 if (t.distanceToSqr(p) > 10.24) {           // >3.2 格

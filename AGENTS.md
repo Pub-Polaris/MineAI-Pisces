@@ -183,7 +183,8 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 - **状态摘要（2026-12-02）**：`/dshmc stats` 一行输出 hp/food/pos/home/policy/sword/torch/cobble/log/shelter/light；
   自检 `stats`。长跑监控用，不改世界。
 - **做剑（2026-12-02）**：没铁/石/木剑时，有 ≥2 圆石 + ≥1 木棍 → `maintenance:craft-sword` 直接合成石剑；
-  战斗中空手会先换剑（attack 伤害 1 → 石剑 4）。自检 `craft-sword`。
+  战斗中空手会先换剑（attack 伤害 1 → 石剑 4）。自检 `craft-sword`；**MCS 真服实测 00:48**
+  `[CRAFT] stone_sword x1 made=1 before=0 after=1`（给 4 圆石 + 2 木棍后自动触发）。
 - **点灯（2026-12-02）**：`server/HomeLight` 围绕 home 四方向插火把（`/dshmc light`）；
   自主触发 `maintenance:light`（夜里/家 32 格内/亮度<7/有火把，10 分钟一次）；自检 `home-light`。
   见 `docs/DSH/点灯_261202.md`。

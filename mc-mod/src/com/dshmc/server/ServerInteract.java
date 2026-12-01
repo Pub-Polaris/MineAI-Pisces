@@ -629,6 +629,22 @@ public final class ServerInteract {
     }
 
     /** 容器内容摘要（指令 debug 用） */
+    /** 容器内容汇总：itemId -> 数量（用于 /dshmc stock 与"家里库存"M1 判据）。 */
+    public static java.util.Map<String, Integer> stockSummary(ServerPlayer p, BlockPos pos) {
+        java.util.Map<String, Integer> out = new java.util.LinkedHashMap<>();
+        if (p == null || pos == null) return out;
+        ServerLevel level = (ServerLevel) p.level();
+        if (!(level.getBlockEntity(pos) instanceof net.minecraft.world.Container c)) return out;
+        for (int i = 0; i < c.getContainerSize(); i++) {
+            net.minecraft.world.item.ItemStack s = c.getItem(i);
+            if (s.isEmpty()) continue;
+            String id = net.minecraft.core.registries.BuiltInRegistries.ITEM
+                    .getKey(s.getItem()).getPath();
+            out.merge(id, s.getCount(), Integer::sum);
+        }
+        return out;
+    }
+
     public static List<String> listContainer(ServerPlayer p, BlockPos pos) {
         List<String> out = new ArrayList<>();
         Container c = containerAt(p, pos);

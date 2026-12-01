@@ -98,6 +98,9 @@ public final class SelfTest {
     /** yard 场景：院子中心 / 开始时间 */
     private static BlockPos yardCenter = null;
     private static long yardAt = 0;
+    /** home-stock 场景 */
+    private static BlockPos stockChest = null;
+
     /** drown-escape 场景 */
     private static BlockPos drownBase = null;
     private static long drownAt = 0;
@@ -702,6 +705,27 @@ public final class SelfTest {
                     cleanupPit(p);
                     current = null;
                 }
+            }
+            case "home-stock" -> {
+                // M1：家里库存可查（/dshmc stock 的底层 summary）
+                ServerLevel level = (ServerLevel) p.level();
+                stockChest = p.blockPosition().offset(2, 0, 0);
+                level.setBlockAndUpdate(stockChest, Blocks.CHEST.defaultBlockState());
+                if (!(level.getBlockEntity(stockChest) instanceof net.minecraft.world.Container c)) {
+                    report(name, false, "reason=no-chest-entity");
+                    current = null;
+                    return;
+                }
+                c.setItem(0, new ItemStack(Items.BREAD, 5));
+                c.setItem(1, new ItemStack(Items.COBBLESTONE, 32));
+                var summary = ServerInteract.stockSummary(p, stockChest);
+                boolean ok = summary.getOrDefault("bread", 0) == 5
+                        && summary.getOrDefault("cobblestone", 0) == 32;
+                report(name, ok, "bread=" + summary.getOrDefault("bread", 0)
+                        + " cobble=" + summary.getOrDefault("cobblestone", 0)
+                        + " kinds=" + summary.size());
+                level.setBlockAndUpdate(stockChest, Blocks.AIR.defaultBlockState());
+                current = null;
             }
             case "drown-escape" -> {
                 // 溺水自救：水下一格，头顶压着冰块，swimUp 必须先挖开再浮上去

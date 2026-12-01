@@ -107,7 +107,26 @@ public final class ServerCommands {
                                             false);
                                     return ok ? 1 : 0;
                                 })))
-                .then(Commands.literal("yard").executes(ctx -> {
+                .then(Commands.literal("stock").executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            BlockPos pos = ServerInteract.nearestContainer(p, 16);
+                            if (pos == null) {
+                                ctx.getSource().sendSuccess(() -> Component.literal("16 格内没有容器"), false);
+                                return 0;
+                            }
+                            var summary = ServerInteract.stockSummary(p, pos);
+                            StringBuilder sb = new StringBuilder("库存 @" + pos.toShortString() + "：");
+                            int total = 0;
+                            for (var entry : summary.entrySet()) {
+                                sb.append(entry.getKey()).append("×").append(entry.getValue()).append(" ");
+                                total += entry.getValue();
+                            }
+                            sb.append("（共 ").append(total).append(" 件）");
+                            ctx.getSource().sendSuccess(() -> Component.literal(sb.toString()), false);
+                            return summary.size();
+                        }))
+                        .then(Commands.literal("yard").executes(ctx -> {
                             FakePlayer p = requirePlayer(ctx.getSource());
                             if (p == null) return 0;
                             boolean ok = YardBuilder.get().startAt(p, p.blockPosition());
@@ -562,7 +581,26 @@ public final class ServerCommands {
                                             false);
                                     return ok ? 1 : 0;
                                 })))
-                .then(Commands.literal("yard").executes(ctx -> {
+                .then(Commands.literal("stock").executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            BlockPos pos = ServerInteract.nearestContainer(p, 16);
+                            if (pos == null) {
+                                ctx.getSource().sendSuccess(() -> Component.literal("16 格内没有容器"), false);
+                                return 0;
+                            }
+                            var summary = ServerInteract.stockSummary(p, pos);
+                            StringBuilder sb = new StringBuilder("库存 @" + pos.toShortString() + "：");
+                            int total = 0;
+                            for (var entry : summary.entrySet()) {
+                                sb.append(entry.getKey()).append("×").append(entry.getValue()).append(" ");
+                                total += entry.getValue();
+                            }
+                            sb.append("（共 ").append(total).append(" 件）");
+                            ctx.getSource().sendSuccess(() -> Component.literal(sb.toString()), false);
+                            return summary.size();
+                        }))
+                        .then(Commands.literal("yard").executes(ctx -> {
                             FakePlayer p = requirePlayer(ctx.getSource());
                             if (p == null) return 0;
                             boolean ok = YardBuilder.get().startAt(p, p.blockPosition());

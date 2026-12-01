@@ -133,3 +133,9 @@ trace-train 增加 perGoal（每个 goal 的模型/规则准确率与差）：
 
 --goal-weighted：macroF1 36.6% → 43.5%，少数目标从 0% 升到 16~30%，仍 < 规则 60.9%；
 goal+class 双加权打到准确率 25%，不可上线。模型唯一稳定优势是 survive（+25pp）→ 下一步混合门禁。
+
+
+## 混合门禁（2026-12-01）
+
+--hybrid-goals survive：规则 + 仅 survive 用模型 → 准确率 97.9%、macroF1 73.4%（规则 60.9%），
+门禁通过（hybridAllowed=true）。下一步：服务端 PolicyRuntime 加载导出策略，只接管 survive 决策，失败回退规则。

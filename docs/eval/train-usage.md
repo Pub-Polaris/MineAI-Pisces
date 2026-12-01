@@ -87,3 +87,21 @@ node tools/trace-train.mjs --dir P:\MCS\dshmc\trace\world --json --fail-if-worse
 
 当前语料实测：rule 99.72% vs model 99.14% → **不允许上线**（验证集几乎全是 WANDER，模型主要在学多数类；
 需要类别均衡/分层后再评）。
+
+
+## 宏指标与类别加权（2026-12-01）
+
+- 新增 `macroF1` / 每类 precision/recall / `balancedAccuracy`（类别极不均衡时比 accuracy 有意义）；
+- 新增 `--class-weighted`：按训练集类别频率反比加权（上限 5），让模型更关注少数类；
+- **M4 门禁改看 macroF1**（`--fail-if-worse`），不再用被多数类主导的 accuracy。
+
+当前语料（110k 配对样本，时间切分 80/20）：
+
+| 指标 | 规则（goal→动作） | 模型 | 模型（class-weighted） |
+| --- | --- | --- | --- |
+| 验证准确率 | 99.7% | 99.0% | 85.8% |
+| macroF1 | **75.2%** | 45.2% | 44.9% |
+| 平衡准确率 | 79.5% | 44.3% | 57.3% |
+
+结论：类别加权把平衡准确率从 44.3% 拉到 57.3%，但 macroF1 仍远低于规则基线 → **继续不上线**。
+下一步：按目标/时段分层采样，或把 goal 本身作为特征喂给模型。

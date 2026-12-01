@@ -110,3 +110,11 @@ node tools/test-trace-stats.mjs    # fixture 自走，CI 可跑
   - 模型 99.14%
   - 结论：**模型暂不达标，不上线**；原因之一是验证集 ~99% 是 WANDER（多数类），
     下一步要先做类别均衡/分层评估，再谈让模型参与决策。
+
+
+## 均衡评估（2026-12-01 追加）
+
+trace-train 增加宏指标（macroF1 / 平衡准确率 / 每类 precision,recall）与 --class-weighted，
+M4 门禁从 accuracy 改为 **macroF1**（accuracy 被 WANDER 主导，没有意义）。当前：
+规则 75.2% macroF1 vs 模型 45.2%（类别加权后 44.9%，平衡准确率 57.3%）。
+→ 仍不达标。下一步：分层采样 / 把 goal 作为特征喂给模型，再比。

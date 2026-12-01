@@ -7,6 +7,7 @@
  *
  * 用法：
  *   node tools/trace-train.mjs [--dir <目录>] [--split 0.8] [--epochs 200] [--lr 0.05]
+ *                              [--class-weighted] [--fail-if-worse]
  *                              [--seed 42] [--json] [--out <目录>]
  *
  * 口径（配对逻辑与 tools/trace-dataset.mjs 一致）：
@@ -65,6 +66,7 @@ function r4(x) {
 const dir = strArg('dir', path.join(ROOT, '.data', 'trace'))
 const asJson = process.argv.includes('--json')
 const failIfWorse = process.argv.includes('--fail-if-worse')
+const classWeighted = process.argv.includes('--class-weighted')
 const outDir = arg('out', null) === null ? null : strArg('out', null)
 
 const split = numArg('split', 0.8)
@@ -253,6 +255,14 @@ const rand = mulberry32(seed)
 const W = new Float64Array(C * D) // 零初始化；偏置项是 W[c*D+0]，对应 x[0]=1
 const order = new Int32Array(nT)
 for (let i = 0; i < nT; i++) order[i] = i
+const classWeight = new Float64Array(C).fill(1)
+if (classWeighted) {
+  const counts = new Float64Array(C)
+  for (let i = 0; i < nT; i++) counts[yTrain[i]]++
+  for (let c = 0; c < C; c++) {
+    if (counts[c] > 0) classWeight[c] = Math.min(5, nT / (C * counts[c]))
+  }
+}
 const x = new Float64Array(D)
 const logits = new Float64Array(C)
 const probs = new Float64Array(C)
@@ -290,7 +300,7 @@ for (let ep = 0; ep < epochs; ep++) {
     for (let c = 0; c < C; c++) {
       const g = probs[c] * inv - (c === y ? 1 : 0)
       if (g === 0) continue
-      const step = lr * g
+      const step = lr * g * classWeight[y]
       const wb = c * D
       for (let d = 0; d < D; d++) W[wb + d] -= step * x[d]
     }
@@ -354,13 +364,43 @@ for (const [g, m] of goalActionCounts) {
   goalMajority.set(g, best)
 }
 let ruleHits = 0
+const rulePred = new Int32Array(nV)
 for (let i = 0; i < nV; i++) {
   const g = val[i].goal
   const predLabel = g && goalMajority.has(g) ? goalMajority.get(g) : baselineLabel
-  if (predLabel === classLabels[yVal[i]]) ruleHits++
+  const predIdx = classIndex.has(predLabel) ? classIndex.get(predLabel) : 0
+  rulePred[i] = predIdx
+  if (predIdx === yVal[i]) ruleHits++
 }
 const ruleValAcc = nV ? ruleHits / nV : null
-const worseThanRule = ruleValAcc !== null && modelValAcc !== null && modelValAcc < ruleValAcc
+
+// 宏指标：每类 recall/precision/F1，再取平均（类别极不均衡时比 accuracy 有意义）
+function macroMetrics(y, pred) {
+  const tp = new Float64Array(C), fp = new Float64Array(C), fn = new Float64Array(C)
+  for (let i = 0; i < y.length; i++) {
+    if (pred[i] === y[i]) tp[y[i]]++
+    else { fp[pred[i]]++; fn[y[i]]++ }
+  }
+  const perClass = []
+  let recallSum = 0, f1Sum = 0, classesSeen = 0
+  for (let c = 0; c < C; c++) {
+    const support = tp[c] + fn[c]
+    const prec = tp[c] + fp[c] > 0 ? tp[c] / (tp[c] + fp[c]) : 0
+    const rec = support > 0 ? tp[c] / support : 0
+    const f1 = prec + rec > 0 ? 2 * prec * rec / (prec + rec) : 0
+    perClass.push({ label: classLabels[c], support, precision: r4(prec), recall: r4(rec), f1: r4(f1) })
+    if (support > 0) { recallSum += rec; f1Sum += f1; classesSeen++ }
+  }
+  return {
+    perClass,
+    balancedAccuracy: classesSeen ? recallSum / classesSeen : null,
+    macroF1: classesSeen ? f1Sum / classesSeen : null,
+  }
+}
+const modelMacro = macroMetrics(yVal, valEval.pred)
+const ruleMacro = macroMetrics(yVal, rulePred)
+const worseThanRule = ruleMacro.macroF1 !== null && modelMacro.macroF1 !== null
+  && modelMacro.macroF1 < ruleMacro.macroF1
 
 // 按标签分组准确率（验证集里实际出现的样本数；训练才有、验证没出现的记 total 0 / accuracy null）。
 const perLabel = {}
@@ -401,9 +441,15 @@ const payload = {
   classCount: C,
   classes: classLabels,
   baseline: { label: baselineLabel, valAccuracy: r4(baselineValAcc) },
-  ruleBaseline: { basis: 'goal→majority action (train)', valAccuracy: r4(ruleValAcc) },
-  gate: { failIfWorse: failIfWorse, worseThanRule: worseThanRule, onlineAllowed: !worseThanRule },
-  model: { trainAccuracy: r4(modelTrainAcc), valAccuracy: r4(modelValAcc) },
+  ruleBaseline: { basis: 'goal→majority action (train)', valAccuracy: r4(ruleValAcc),
+    macroF1: r4(ruleMacro.macroF1), balancedAccuracy: r4(ruleMacro.balancedAccuracy) },
+  gate: { failIfWorse: failIfWorse, worseThanRule: worseThanRule, onlineAllowed: !worseThanRule,
+    basis: 'macroF1' },
+  classWeighted: classWeighted,
+  modelPerClass: modelMacro.perClass,
+  rulePerClass: ruleMacro.perClass,
+  model: { trainAccuracy: r4(modelTrainAcc), valAccuracy: r4(modelValAcc),
+    macroF1: r4(modelMacro.macroF1), balancedAccuracy: r4(modelMacro.balancedAccuracy) },
   perLabel,
   time: { trainMax: trainMaxT, valMin: valMinT, valMinGteTrainMax: valMinT >= trainMaxT },
   seed,
@@ -440,14 +486,15 @@ console.log(`   类别 ${C}：${classLabels.join(' ')}`)
 
 console.log('\n== 验证准确率 ==')
 console.log(`   baseline（${baselineLabel}）  ${pct(baselineValAcc)}（${baselineHit}/${nV}）`)
-console.log(`   规则（goal→动作）        ${pct(ruleValAcc)}（${ruleHits}/${nV}）`)
+console.log(`   规则（goal→动作）        ${pct(ruleValAcc)}（${ruleHits}/${nV}）` +
+  ` · macroF1 ${pct(ruleMacro.macroF1)} · 平衡准确率 ${pct(ruleMacro.balancedAccuracy)}`)
 console.log(`   模型（softmax+SGD）      ${pct(modelValAcc)}（${modelValHits}/${nV}）` +
-  ` · 训练集 ${pct(modelTrainAcc)}`)
-process.exit(failIfWorse && worseThanRule ? 3 : 0)
+  ` · 训练集 ${pct(modelTrainAcc)}` +
+  ` · macroF1 ${pct(modelMacro.macroF1)} · 平衡准确率 ${pct(modelMacro.balancedAccuracy)}`)
 console.log(`   训练 ${epochs} epochs · lr=${lr} · seed=${seed} · ${trainMs}ms`)
 
 if (worseThanRule) {
-  console.log('\n⚠ 模型验证准确率低于规则基线（goal→动作）：按 M4 门禁不允许上线')
+  console.log('\n⚠ 模型 macroF1 低于规则基线（goal→动作）：按 M4 门禁不允许上线')
 }
 
 console.log('\n== 按标签（验证集） ==')
@@ -460,3 +507,4 @@ for (const [label, g] of ordered) {
 }
 if (payload.out) console.log(`\n✅ 已写 ${payload.out}`)
 console.log('')
+process.exit(failIfWorse && worseThanRule ? 3 : 0)

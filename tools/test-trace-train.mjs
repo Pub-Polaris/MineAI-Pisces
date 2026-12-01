@@ -118,6 +118,8 @@ if (j) {
   // 规则基线（M4 上线门禁用）：goal → 多数 action
   t('规则基线字段存在', j.ruleBaseline && typeof j.ruleBaseline.valAccuracy === 'number', JSON.stringify(j.ruleBaseline))
   t('规则基线口径 = goal→动作', j.ruleBaseline && j.ruleBaseline.basis === 'goal→majority action (train)', JSON.stringify(j.ruleBaseline))
+  t('宏指标字段存在', typeof j.model.macroF1 === 'number' && typeof j.ruleBaseline.macroF1 === 'number', JSON.stringify({ model: j.model, rule: j.ruleBaseline }))
+  t('门禁口径 = macroF1', j.gate && j.gate.basis === 'macroF1', JSON.stringify(j.gate))
 
   // 按标签分组准确率
   t('分组准确率含 EAT 与 WANDER', !!(j.perLabel && j.perLabel.EAT && j.perLabel.WANDER), JSON.stringify(j.perLabel))

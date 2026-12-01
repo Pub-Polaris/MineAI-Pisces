@@ -180,7 +180,8 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
   自检 `drown-escape`：水下一格 + 头顶冰块，要求真的出来（头格不是水），约 3s PASS。
 - **M4 混合策略（2026-12-01）**：`server/PolicyRuntime` 读 `dshmc/policy.json`，只接管 `survive`，
   动作白名单 ATTACK/FLEE/EAT/IDLE，失败回退规则；`/dshmc policy [reload|on|off]`；自检 `policy-hybrid`。
-  **MCS 默认没有 policy.json → 行为等同纯规则。** 见 `docs/DSH/策略上线_261201.md`。
+  2026-12-01 23:49 已把导出的 `policy.json` 放到 `P:\MCS\dshmc/` 并启用（日志 `[POLICY] 已加载`）；
+  没有 policy.json 时行为等同纯规则。见 `docs/DSH/策略上线_261201.md`。
 - **库存（2026-12-01）**：`/dshmc stock`（16 格内最近容器，`ServerInteract.stockSummary` 聚合 itemId×数量），
   自检 `home-stock`；M1「家里有食物与材料库存」的可观测入口。见 `docs/DSH/库存_261201.md`。
 - **战斗/逃生（2026-12-01 审计第 2 批）**：hp≤12 且怪<10 → 先逃；苦力怕<5 格 → 撤离不近战；

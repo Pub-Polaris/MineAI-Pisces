@@ -116,6 +116,16 @@ public final class ServerEvents {
         } catch (Throwable t) {
             Log.warn("动机层加载失败：" + t);
         }
+        // home anchor：没有就设到世界出生点（否则 return_home 的目标是"空"，死亡循环也难有家可回）
+        try {
+            if (com.dshmc.brain.MotiveStore.get().homeAnchor() == null) {
+                var spawn = e.getServer().overworld().getSharedSpawnPos();
+                com.dshmc.brain.MotiveStore.get().setHome(spawn.getX(), spawn.getY(), spawn.getZ());
+                Log.info("[HOME] 启动时自动设 home=" + spawn.toShortString());
+            }
+        } catch (Throwable t) {
+            Log.warn("home anchor 初始化失败：" + t);
+        }
         // M4 混合策略：有 policy.json 才加载并接管 survive（没有就纯规则）
         try {
             com.dshmc.server.PolicyRuntime.get().loadIfPresent();

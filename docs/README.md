@@ -39,6 +39,7 @@
 | [DSH/反射动作_261129.md](DSH/反射动作_261129.md) | FLEE/MOVE_AWAY/SURFACE 在服务端没实现 → 濒死时每 500ms 空转 |
 | [DSH/重生_261129.md](DSH/重生_261129.md) | 服务端没有自动重生：hp=0 时决策机还在空转 |
 | [DSH/生存修复_261201.md](DSH/生存修复_261201.md) | 溺水/死亡循环的修复记录与部署后观测（respawn 0、policy 4%） |
+| [DSH/家锚点_261201.md](DSH/家锚点_261201.md) | home anchor 初始化/设置与 return_home 的意义（自检 home-anchor） |
 | [DSH/策略上线_261201.md](DSH/策略上线_261201.md) | M4 混合策略：PolicyRuntime 只接管 survive（白名单/可关/回退） |
 | [DSH/库存_261201.md](DSH/库存_261201.md) | `/dshmc stock` 与 M1 家里库存的可观测入口（自检 home-stock） |
 | [DSH/院子_261201.md](DSH/院子_261201.md) | 建造扩展：5×5 围墙 + 门洞（YardBuilder，自检 yard） |

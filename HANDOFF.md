@@ -176,7 +176,7 @@ node tools/check-linkage.mjs  # 联动 8 项
 ```
 spawn [名字] | despawn | who
 goto <x y z> | mine <方块> | attack | stop
-selftest pickup,walk,astar-budget,nofreeze,motives,trace,smelt,chest,place,store,memory,lowhp-eat,bridge,run,freelook,use,sleep,door-walk,companion,together,house,farm,talk,pit-escape,farm-loop,mine,ride,talk-reply,shelter,wall-probe,fall-guard,daily-plan,bridge-ahead,stair-mine,explore-unknown,mine-down,tidy,talk-memory,talk-persist,motive-24h,yard,drown-escape,home-stock,policy-hybrid
+selftest pickup,walk,astar-budget,nofreeze,motives,trace,smelt,chest,place,store,memory,lowhp-eat,bridge,run,freelook,use,sleep,door-walk,companion,together,house,farm,talk,pit-escape,farm-loop,mine,ride,talk-reply,shelter,wall-probe,fall-guard,daily-plan,bridge-ahead,stair-mine,explore-unknown,mine-down,tidy,talk-memory,talk-persist,motive-24h,yard,drown-escape,home-stock,policy-hybrid,home-anchor
 motive list | motive home | motive clear
 motive observe <title> <goal> <metric> <target>
 motive code <forbid|require> <goal> [condition]

@@ -706,6 +706,43 @@ public final class SelfTest {
                     current = null;
                 }
             }
+            case "home-anchor" -> {
+                // M1：home anchor 可设/可存/可读回
+                java.nio.file.Path mf = net.neoforged.fml.loading.FMLPaths.GAMEDIR.get()
+                        .resolve("dshmc").resolve("motives.json");
+                motiveExisted = java.nio.file.Files.exists(mf);
+                try {
+                    motiveBackup = motiveExisted ? java.nio.file.Files.readAllBytes(mf) : null;
+                } catch (Throwable t) {
+                    motiveBackup = null;
+                    motiveExisted = false;
+                }
+                var store = com.dshmc.brain.MotiveStore.get();
+                store.load();
+                int hx = p.getBlockX() + 7;
+                int hy = p.getBlockY();
+                int hz = p.getBlockZ() - 3;
+                store.setHome(hx, hy, hz);
+                store.save();
+                store.reloadForTest();
+                var h = store.homeAnchor();
+                boolean ok = h != null && h.x() == hx && h.y() == hy && h.z() == hz;
+                report(name, ok, "home=" + (h == null ? "null"
+                        : h.x() + "," + h.y() + "," + h.z()));
+                try {
+                    if (motiveExisted && motiveBackup != null) {
+                        java.nio.file.Files.write(mf, motiveBackup);
+                    } else {
+                        java.nio.file.Files.deleteIfExists(mf);
+                    }
+                } catch (Throwable ignored) {
+                }
+                try {
+                    store.reloadForTest();
+                } catch (Throwable ignored) {
+                }
+                current = null;
+            }
             case "policy-hybrid" -> {
                 // M4：离线策略加载 + 只对 survive 给建议；无文件/异常时必须回退规则（predict=null）
                 java.nio.file.Path pf = com.dshmc.server.PolicyRuntime.defaultPath()

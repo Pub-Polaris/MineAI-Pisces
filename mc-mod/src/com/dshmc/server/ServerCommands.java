@@ -107,7 +107,26 @@ public final class ServerCommands {
                                             false);
                                     return ok ? 1 : 0;
                                 })))
-                .then(Commands.literal("policy")
+                .then(Commands.literal("home")
+                        .executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            var h = com.dshmc.brain.MotiveStore.get().homeAnchor();
+                            ctx.getSource().sendSuccess(() -> Component.literal(h == null
+                                    ? "home：未设置"
+                                    : "home：(" + h.x() + ", " + h.y() + ", " + h.z() + ")"), false);
+                            return h == null ? 0 : 1;
+                        })
+                        .then(Commands.literal("set").executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            com.dshmc.brain.MotiveStore.get().setHome(
+                                    p.getBlockX(), p.getBlockY(), p.getBlockZ());
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    "home 已设为 " + p.blockPosition().toShortString()), false);
+                            return 1;
+                        })))
+                        .then(Commands.literal("policy")
                         .executes(ctx -> {
                             ctx.getSource().sendSuccess(() -> Component.literal(
                                     "策略：" + PolicyRuntime.get().status()), false);
@@ -605,7 +624,26 @@ public final class ServerCommands {
                                             false);
                                     return ok ? 1 : 0;
                                 })))
-                .then(Commands.literal("policy")
+                .then(Commands.literal("home")
+                        .executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            var h = com.dshmc.brain.MotiveStore.get().homeAnchor();
+                            ctx.getSource().sendSuccess(() -> Component.literal(h == null
+                                    ? "home：未设置"
+                                    : "home：(" + h.x() + ", " + h.y() + ", " + h.z() + ")"), false);
+                            return h == null ? 0 : 1;
+                        })
+                        .then(Commands.literal("set").executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            com.dshmc.brain.MotiveStore.get().setHome(
+                                    p.getBlockX(), p.getBlockY(), p.getBlockZ());
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    "home 已设为 " + p.blockPosition().toShortString()), false);
+                            return 1;
+                        })))
+                        .then(Commands.literal("policy")
                         .executes(ctx -> {
                             ctx.getSource().sendSuccess(() -> Component.literal(
                                     "策略：" + PolicyRuntime.get().status()), false);

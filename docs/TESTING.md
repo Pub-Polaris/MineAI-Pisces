@@ -33,12 +33,12 @@
 | `node tools/test-eval-sheet.mjs` | eval-sheet fixture（11 项） | `eval-sheet: 11 passed` |
 | `node tools/test-longrun-report.mjs` | longrun-report fixture（10 项） | `longrun-report: 10 passed` |
 
-## 2. 自检场景（48 个）
+## 2. 自检场景（49 个）
 
 ```bash
 node tools/e2e.mjs --quick --fresh   # 建议：干净测试世界（--fresh 删 testworld 重建）                                  # L1：8 个安全场景，默认 testserver
 node tools/e2e.mjs --quick --fresh   # 建议：干净测试世界（--fresh 删 testworld 重建） --no-restart --yes --dir P:\MCS   # L1：不重启，直接对运行中的服发
-node tools/e2e.mjs                                          # L2：全量 48 个（testserver）
+node tools/e2e.mjs                                          # L2：全量 49 个（testserver）
 node tools/e2e.mjs --scenario pickup,walk                   # 只跑指定场景
 ```
 
@@ -81,6 +81,7 @@ node tools/e2e.mjs --scenario pickup,walk                   # 只跑指定场景
 | `wall-probe` | 正前 4 格砌 5 宽 3 高石墙 → 探针采样 | 正面命中 ≥5、墙高 ≥2 |
 | `fall-guard` | 抬到 10 格高台，测同列落点伤害/预算 | fall=10 damage=7；hp10 无安全落点、hp20 有 |
 | `shelter` | 平地 + 24 圆石 + 夜里 → 启动避难所（测试短等待） | 8 面墙都放出来（built≥7），状态机正常收工 |
+| `home-anchor` | setHome → save → reload | 坐标读回一致 |
 | `policy-hybrid` | 手写 policy → load → predict（hp=5/20/停用） | EAT / IDLE / null |
 | `home-stock` | 放箱子塞 5 面包 + 32 圆石 → `stockSummary` | bread=5、cobblestone=32 |
 | `drown-escape` | 水下一格 + 头顶冰块 → 反复 `swimUp` | 头格不再是水（真正出来），≤15s |

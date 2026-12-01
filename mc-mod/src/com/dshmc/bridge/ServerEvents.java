@@ -145,6 +145,12 @@ public final class ServerEvents {
         } catch (Throwable ignored) {
         }
         try {
+            com.dshmc.brain.Exploration.get().save(
+                    net.neoforged.fml.loading.FMLPaths.GAMEDIR.get()
+                            .resolve("dshmc").resolve("explored.json"));
+        } catch (Throwable ignored) {
+        }
+        try {
             Trace.shutdown();
         } catch (Throwable ignored) {
         }

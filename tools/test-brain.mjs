@@ -34,6 +34,8 @@ const sources = [
   path.join(SRC, 'Look.java'),
   path.join(SRC, 'Social.java'),
   path.join(SRC, 'LLMProtocol.java'),
+  path.join(SRC, 'Schedule.java'),
+  path.join(SRC, 'Exploration.java'),
   path.join(SRC, 'LLMProviders.java'),
   path.join(SRC, 'Decide.java'),
   path.join(TEST, 'PlanTest.java'),
@@ -43,6 +45,8 @@ const sources = [
   path.join(TEST, 'LookTest.java'),
   path.join(TEST, 'SocialTest.java'),
   path.join(TEST, 'LLMProtocolTest.java'),
+  path.join(TEST, 'ScheduleTest.java'),
+  path.join(TEST, 'ExplorationTest.java'),
   path.join(TEST, 'LLMProvidersTest.java'),
 ].filter((f) => fs.existsSync(f))
 
@@ -58,7 +62,7 @@ if (c.status !== 0) {
 }
 
 let code = 0
-for (const main of ['PlanTest', 'GoalsTest', 'DecideTest', 'MotiveTest', 'LookTest', 'SocialTest', 'LLMProtocolTest', 'LLMProvidersTest']) {
+for (const main of ['PlanTest', 'GoalsTest', 'DecideTest', 'MotiveTest', 'LookTest', 'SocialTest', 'LLMProtocolTest', 'LLMProvidersTest', 'ScheduleTest', 'ExplorationTest']) {
   const r = spawnSync(JAVA, ['-cp', OUT, main], { encoding: 'utf8' })
   process.stdout.write(r.stdout || '')
   if (r.stderr) process.stderr.write(r.stderr)

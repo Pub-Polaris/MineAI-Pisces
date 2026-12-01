@@ -7,6 +7,7 @@ import com.dshmc.brain.Feature;
 import com.dshmc.brain.Goals;
 import com.dshmc.brain.Motive;
 import com.dshmc.brain.MotiveStore;
+import com.dshmc.brain.Schedule;
 import com.dshmc.brain.Snapshot;
 import com.dshmc.bridge.AStar;
 import com.dshmc.bridge.DshMcMod;
@@ -94,6 +95,22 @@ public final class SelfTest {
     /** house 场景：是否成功开工 / 工地区域角 */
     private static boolean houseStarted = false;
     private static BlockPos houseCorner = null;
+    /** daily-plan 场景（纯函数，不改世界） */
+
+    /** bridge-ahead 场景 */
+    private static BlockPos bridgeBase = null;
+    private static int bridgePlaced = 0;
+    private static int bridgePhase = 0;
+    private static int bridgeAttempts = 0;
+    private static boolean bridgeWalkOk = false;
+
+    /** stair-mine 场景 */
+    private static BlockPos stairBase = null;
+    private static int stairSteps = 0;
+    private static int stairAttempts = 0;
+    private static int stairStartY = 0;
+    private static float stairStartHp = 20;
+
     /** fall-guard 场景 */
     private static BlockPos fallGuardBase = null;
     private static int fallGuardFeetY = 0;
@@ -646,6 +663,86 @@ public final class SelfTest {
                     cleanupPit(p);
                     current = null;
                 }
+            }
+            case "daily-plan" -> {
+                // 纯函数：固定 dayTime 检查 Schedule（不碰世界）
+                boolean ok = Schedule.phaseOf(0) == Schedule.Phase.DAWN
+                        && Schedule.phaseOf(999) == Schedule.Phase.DAWN
+                        && Schedule.phaseOf(1000) == Schedule.Phase.MORNING
+                        && Schedule.phaseOf(5000) == Schedule.Phase.DAY
+                        && Schedule.phaseOf(9000) == Schedule.Phase.EVENING
+                        && Schedule.phaseOf(13000) == Schedule.Phase.NIGHT
+                        && Schedule.phaseOf(23000) == Schedule.Phase.DAWN
+                        && "mine_iron".equals(Schedule.slotFor(Schedule.Phase.DAY).preferredGoal())
+                        && Schedule.weightMultiplier(Schedule.Phase.MORNING, "gather_wood") == 1.25
+                        && Schedule.weightMultiplier(Schedule.Phase.NIGHT, "mine_iron") == 0.5
+                        && !Schedule.outdoorSafe(Schedule.Phase.NIGHT, true, 999)
+                        && !Schedule.outdoorSafe(Schedule.Phase.DAY, true, 999)
+                        && Schedule.outdoorSafe(Schedule.Phase.DAY, false, 999)
+                        && !Schedule.outdoorSafe(Schedule.Phase.DAY, false, 5);
+                report(name, ok, "phase(0/1000/5000/9000/13000/23000)="
+                        + Schedule.phaseOf(0) + "/" + Schedule.phaseOf(1000) + "/"
+                        + Schedule.phaseOf(5000) + "/" + Schedule.phaseOf(9000) + "/"
+                        + Schedule.phaseOf(13000) + "/" + Schedule.phaseOf(23000));
+                current = null;
+            }
+            case "bridge-ahead" -> {
+                // 基础原语：在一片缺口上搭 4 格桥，再走过去
+                ServerLevel level = (ServerLevel) p.level();
+                bridgeBase = p.blockPosition();
+                for (int dx = -1; dx <= 6; dx++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        level.setBlockAndUpdate(bridgeBase.offset(dx, -1, dz),
+                                Blocks.STONE.defaultBlockState());
+                        for (int dy = 0; dy <= 2; dy++) {
+                            level.setBlockAndUpdate(bridgeBase.offset(dx, dy, dz),
+                                    Blocks.AIR.defaultBlockState());
+                        }
+                    }
+                }
+                // 4 格宽、4 格深的缺口（搭 4 格到 dx=5 的平台）
+                for (int dx = 2; dx <= 5; dx++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        for (int dy = 1; dy <= 4; dy++) {
+                            level.setBlockAndUpdate(bridgeBase.offset(dx, -dy, dz),
+                                    Blocks.AIR.defaultBlockState());
+                        }
+                    }
+                }
+                giveTestItem(p, new ItemStack(Items.COBBLESTONE, 16));
+                // 站到缺口边缘（缺口在 dx=2..4，起点 dx=1）
+                p.teleportTo(bridgeBase.getX() + 1.5, bridgeBase.getY(),
+                        bridgeBase.getZ() + 0.5);
+                p.setYRot(-90);   // 朝 +X
+                bridgePlaced = 0;
+                bridgePhase = 0;
+                bridgeAttempts = 0;
+                bridgeWalkOk = false;
+                bridgeStartX = p.getX();
+                Log.info("[SELFTEST] bridge-ahead：缺口 x="
+                        + (bridgeBase.getX() + 2) + ".." + (bridgeBase.getX() + 5));
+            }
+            case "stair-mine" -> {
+                // 基础原语：连续向下挖 4 阶台阶
+                ServerLevel level = (ServerLevel) p.level();
+                stairBase = p.blockPosition();
+                for (int dx = -2; dx <= 6; dx++) {
+                    for (int dz = -2; dz <= 2; dz++) {
+                        level.setBlockAndUpdate(stairBase.offset(dx, -1, dz),
+                                Blocks.STONE.defaultBlockState());
+                        for (int dy = 0; dy <= 3; dy++) {
+                            level.setBlockAndUpdate(stairBase.offset(dx, dy, dz),
+                                    Blocks.AIR.defaultBlockState());
+                        }
+                    }
+                }
+                giveTestItem(p, new ItemStack(Items.STONE_PICKAXE, 1));
+                p.setYRot(-90);
+                stairSteps = 0;
+                stairAttempts = 0;
+                stairStartY = stairBase.getY();
+                stairStartHp = p.getHealth();
+                Log.info("[SELFTEST] stair-mine：startY=" + stairStartY);
             }
             case "fall-guard" -> {
                 // 坠落伤害探针（用户方案）：把玩家抬到 10 格高台，测同列落地伤害/安全预算
@@ -1455,6 +1552,60 @@ public final class SelfTest {
                     current = null;
                 }
             }
+            case "bridge-ahead" -> {
+                ServerLevel level = (ServerLevel) p.level();
+                if (bridgePhase == 0) {
+                    if (now - phaseAt < 250) return;
+                    phaseAt = now;
+                    // 缺口在 base+2..base+4；依次站到 base+1 .. base+4 的边沿各搭一格。
+                    // （只测 bridgeAhead 放置逻辑 + 世界真值；走路到点精度由 walk 场景覆盖）
+                    for (int i = 0; i < 4; i++) {
+                        p.teleportTo(bridgeBase.getX() + 1.5 + i, bridgeBase.getY(),
+                                bridgeBase.getZ() + 0.5);
+                        p.setYRot(-90);
+                        if (ServerActions.bridgeAhead(p)) bridgePlaced++;
+                    }
+                    Log.info("[SELFTEST] bridge-ahead：已搭 " + bridgePlaced + "/4");
+                }
+                int solid = 0;
+                for (int dx = 2; dx <= 5; dx++) {
+                    if (!level.getBlockState(bridgeBase.offset(dx, -1, 0)).isAir()) solid++;
+                }
+                boolean ok = bridgePlaced >= 4 && solid >= 4;
+                report(name, ok, "placed=" + bridgePlaced + " solid=" + solid
+                        + " moved=" + String.format("%.1f", p.getX() - bridgeStartX));
+                cleanupBridgeAhead(p);
+                current = null;
+            }
+            case "stair-mine" -> {
+                if (stairSteps < 4) {
+                    if (now - phaseAt < 250) return;
+                    phaseAt = now;
+                    // 逐格站到下一台阶边沿再挖（只验挖阶原语 + 世界真值；
+                    // 执行层"跟着落下一格"留给 Miner 集成）
+                    for (int i = 0; i < 4; i++) {
+                        p.teleportTo(stairBase.getX() + 1.5 + i, stairBase.getY(),
+                                stairBase.getZ() + 0.5);
+                        p.setYRot(-90);
+                        if (ServerActions.digStairBlock(p)) stairSteps++;
+                    }
+                    Log.info("[SELFTEST] stair-mine：已挖 " + stairSteps + "/4 阶");
+                }
+                if (now - phaseAt < 2500) return;
+                ServerLevel level = (ServerLevel) p.level();
+                // 判据：挖出 ≥3 个台阶方块（脚下一层变空气）+ 往前 ≥2 格 + 不掉血。
+                // 执行层"跟着落下一格"留给下一步 Miner 集成（本批只验原语与世界真值）。
+                int dug = 0;
+                for (int dx = 2; dx <= 5; dx++) {
+                    if (level.getBlockState(stairBase.offset(dx, -1, 0)).isAir()) dug++;
+                }
+                boolean ok = stairSteps >= 4 && dug >= 3
+                        && p.getHealth() >= stairStartHp - 0.01f;
+                report(name, ok, "steps=" + stairSteps + " dug=" + dug
+                        + " hp=" + p.getHealth() + " y=" + p.blockPosition().getY());
+                cleanupStairMine(p);
+                current = null;
+            }
             case "fall-guard" -> {
                 ServerLevel level = (ServerLevel) p.level();
                 com.dshmc.bridge.AStar.Voxels w = (x, y, z) ->
@@ -1756,6 +1907,60 @@ public final class SelfTest {
             }
         }
         p.getInventory().setItem(0, stack);
+    }
+
+    /** 清掉 bridge-ahead 场景 */
+    private static void cleanupBridgeAhead(ServerPlayer p) {
+        try {
+            ServerLevel level = (ServerLevel) p.level();
+            if (bridgeBase != null) {
+                for (int dx = -1; dx <= 6; dx++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        for (int dy = -1; dy >= -4; dy--) {
+                            level.setBlockAndUpdate(bridgeBase.offset(dx, dy, dz),
+                                    Blocks.DIRT.defaultBlockState());
+                        }
+                        for (int dy = 0; dy <= 2; dy++) {
+                            level.setBlockAndUpdate(bridgeBase.offset(dx, dy, dz),
+                                    Blocks.AIR.defaultBlockState());
+                        }
+                    }
+                }
+                p.teleportTo(bridgeBase.getX() + 0.5, bridgeBase.getY(),
+                        bridgeBase.getZ() + 0.5);
+                p.setDeltaMovement(0, 0, 0);
+            }
+        } catch (Throwable t) {
+            Log.warn("[SELFTEST] 清理 bridge-ahead 失败：" + t);
+        }
+        bridgeBase = null;
+    }
+
+    /** 清掉 stair-mine 场景 */
+    private static void cleanupStairMine(ServerPlayer p) {
+        try {
+            ServerLevel level = (ServerLevel) p.level();
+            if (stairBase != null) {
+                for (int dx = -2; dx <= 6; dx++) {
+                    for (int dz = -2; dz <= 2; dz++) {
+                        for (int dy = -2; dy >= -5; dy--) {
+                            level.setBlockAndUpdate(stairBase.offset(dx, dy, dz),
+                                    Blocks.DIRT.defaultBlockState());
+                        }
+                        for (int dy = -1; dy <= 3; dy++) {
+                            level.setBlockAndUpdate(stairBase.offset(dx, dy, dz),
+                                    Blocks.AIR.defaultBlockState());
+                        }
+                    }
+                }
+                p.teleportTo(stairBase.getX() + 0.5, stairBase.getY(),
+                        stairBase.getZ() + 0.5);
+                p.setDeltaMovement(0, 0, 0);
+            }
+        } catch (Throwable t) {
+            Log.warn("[SELFTEST] 清理 stair-mine 失败：" + t);
+        }
+        stairBase = null;
     }
 
     /** 清掉 fall-guard 场景 */

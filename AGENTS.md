@@ -19,7 +19,7 @@
 ```
 server/FakePlayer     假玩家（ServerPlayer 子类，自己驱动 tick）
 server/ServerActions  走/爬/挖/放/用/打 + 最后两格精走 + 保命动作
-server/SelfTest       /dshmc selftest 场景（35 个）
+server/SelfTest       /dshmc selftest 场景（38 个）
 brain/BrainRunner     每 500ms 决策；AI 死亡复活；无资源时探索
 brain/{Reflex,Goals,Decide,Plan,Pickup}
 brain/{Motive,MotiveStore}  动机层：anchor/code/obsession（不进效用求和，见 docs/THESIS.md §11）
@@ -46,7 +46,7 @@ bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs
 | `node tools/setup-testserver.mjs [--dir ...]` | 装 headless NeoForge 测试服（幂等） |
 | `node tools/testserver.mjs start\|stop\|status\|console\|reset [--dir ...]` | 启停/RCON（PID 文件，绝不批量杀 javaw） |
 | `node tools/e2e.mjs --quick` | L1 安全回归（8 场景，不改世界；默认 testserver） |
-| `node tools/e2e.mjs` | L2 全量（35 场景，会改世界；testserver） |
+| `node tools/e2e.mjs` | L2 全量（38 场景，会改世界；testserver） |
 | `node tools/e2e.mjs --quick --no-restart --yes --dir P:\MCS` | 对运行中的真服发安全集（不重启） |
 | `node tools/world-restore.mjs --list / --restore ...` | 世界快照列表/回滚（L2 前自动快照） |
 | `node tools/test-mcp.mjs [--url ...]` | MCP 冒烟（initialize/tools/list/status/say） |
@@ -55,6 +55,10 @@ bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs
 | `node tools/trace-stats.mjs --json` | 语料统计：目标/失败/攻击质量/卡死/昼夜（P6） |
 | `node tools/trace-dataset.mjs [--out f]` | 语料 → 单步样本 JSONL（P5 学习闭环数据集） |
 | `node tools/test-trace-stats.mjs` | trace 两工具 fixture 自测（CI 可跑，18 项） |
+| `node tools/trace-train.mjs [--dir ...]` | trace → 时间切分 + 逻辑回归基线（学习管线基础，`--out` 写 metrics） |
+| `node tools/test-trace-train.mjs` | trace-train 合成语料自测（36 项） |
+| `node tools/eval-run.mjs [--check|--write]` | MC-HLE 评估运行器（报告/门禁，`--json`） |
+| `node tools/test-eval-run.mjs` | eval-run fixture 自测（78 项） |
 | `node tools/launch-client.mjs ... --brain` | 人工旁观用客户端（默认不启客户端半边） |
 | `node tools/stop-client.mjs --wait 15000` | 只按窗口标题白名单关客户端 |
 
@@ -67,7 +71,7 @@ node tests/run-all.mjs         # 插件侧 6 套（LEGACY 代码的测试，仍�
 node tools/check-linkage.mjs   # 联动 8 项（版本/配置键/词汇/动作契约/字段/import/SELFTEST/端口）
 node tools/test-trace-stats.mjs # trace-stats / trace-dataset 的 fixture 自测
 node tools/e2e.mjs --quick --fresh                 # L1 安全集（干净世界；测试世界被场景改脏时用 --fresh）
-node tools/e2e.mjs                                # L2 全量 35 场景（会改世界，只 testserver）
+node tools/e2e.mjs                                # L2 全量 38 场景（会改世界，只 testserver）
 node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 ```
 
@@ -144,6 +148,13 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 - **拉杆要贴地放**（`FACE=FLOOR`）：默认 wall 拉杆挨着空气，旁边放门会把它弹掉（selftest 曾踩）。
 - **动机也要吃失败退避**：`Decide` 动机层检查 `blocked`（否则执念每 500ms 重选、失败 415 次）；
   `BrainRunner` 的退避按目标到期解除、时长 10s→20s→40s→80s→封顶 120s（`BLOCKED_UNTIL`）。
+- **A* 相邻目标返回空路径**（2026-12-01 修）：起点本身就在到达半径（distSqr≤2）时 `buildPath` 去掉起点是空列表，
+  调用方当成“找不到路”；已补一个目标节点。`stair-mine` 曾因此永远走不过去。
+- **基础层（2026-12-01）**：`brain/Schedule`（时段/目标槽/权重，`/dshmc plan`）、
+  `brain/Exploration`（已访问区块+路标，`<gameDir>/dshmc/explored.json`，`/dshmc explored`）、
+  `ServerActions.bridgeAhead/digStairDown`（`/dshmc bridge`）；学习/评估：`tools/trace-train.mjs`、`tools/eval-run.mjs`。
+  自检 `daily-plan` / `bridge-ahead` / `stair-mine`（35→38）。见 `docs/DSH/基础层_261201.md`。
+  注意：Schedule 权重还没接进 Decide（只接了 farm 时段门槛），别以为已经按日程决策。
 - **感知（墙面/坠落）**：`server/WallProbe` 每 150ms 采样（3×3×(2n+1) + 头部 16 条 ±60° 16 格扇形射线），
   计算在独立 daemon 线程；正面 ≥5 条命中判有墙，`/dshmc probe` 可看；走路卡住时墙高≥2 先垫上去。
   `bridge/FallProbe` 做 3×3 垂直落点探测与坠落伤害（水0/干草蜂蜜0.2/床0.5/细雪0.8），

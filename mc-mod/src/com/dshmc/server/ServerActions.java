@@ -3,6 +3,7 @@ package com.dshmc.server;
 import com.dshmc.bridge.AStar;
 import com.dshmc.bridge.Log;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -837,6 +838,91 @@ public final class ServerActions {
     /** 身体能穿过的：空气、可打开的门/栅栏门 */
     private static boolean passableForBody(String id) {
         return "air".equals(id) || id.endsWith("_door") || id.endsWith("_fence_gate");
+    }
+
+    /* ------------------------------ 基础动作原语 ------------------------------ */
+
+    /** 朝向 → 水平四方向（MC yaw：0=+Z，-90=+X） */
+    public static Direction facingDir(ServerPlayer p) {
+        double yaw = Math.toRadians(p.getYRot());
+        double dx = -Math.sin(yaw);
+        double dz = Math.cos(yaw);
+        if (Math.abs(dx) > Math.abs(dz)) return dx > 0 ? Direction.EAST : Direction.WEST;
+        return dz > 0 ? Direction.SOUTH : Direction.NORTH;
+    }
+
+    /**
+     * 在面前"缺口"上搭一格桥面（桥面在脚下一层，人踩上去）。
+     * 只有面前确实是空缺口、且手上有不可燃方块才做；点当前脚下块的侧面放置。
+     */
+    public static boolean bridgeAhead(ServerPlayer p) {
+        if (p == null || !p.onGround()) return false;
+        ServerLevel level = (ServerLevel) p.level();
+        BlockPos feet = p.blockPosition();
+        Direction dir = facingDir(p);
+        BlockPos bridge = feet.below().relative(dir);
+        BlockPos frontFeet = feet.relative(dir);
+        if (!level.getBlockState(bridge).isAir()) return false;
+        if (!level.getBlockState(bridge.below()).isAir()) return false;   // 只有缺口才搭
+        if (!level.getBlockState(frontFeet).isAir()) return false;
+        if (!level.getBlockState(frontFeet.above()).isAir()) return false;
+        String block = ServerInteract.firstNonFlammable(p);
+        if (block == null) return false;
+        ServerInteract.holdBlock(p, block);
+        boolean ok = place(p, bridge, dir);
+        if (ok) Log.info("[BRIDGE] 搭桥 @" + bridge.toShortString());
+        return ok;
+    }
+
+    /** 水/岩浆不能往下挖 */
+    private static boolean liquid(String id) {
+        return "water".equals(id) || "lava".equals(id);
+    }
+
+    /**
+     * 向下挖一阶台阶：挖面前脚部方块 + 面前下方方块，然后前进一格（会掉 1 格）。
+     * 用于阶梯矿道；每次只下一阶。
+     */
+    /**
+     * 只挖"下一个台阶"的方块（面前脚部 + 面前下方），不负责走过去。
+     * 给自检/组合动作复用；digStairDown = 挖 + 走过去。
+     */
+    public static boolean digStairBlock(ServerPlayer p) {
+        if (p == null) return false;
+        ServerLevel level = (ServerLevel) p.level();
+        BlockPos feet = p.blockPosition();
+        Direction dir = facingDir(p);
+        BlockPos front = feet.relative(dir);
+        String a = idAt(level, front);
+        String b = idAt(level, front.below());
+        if (liquid(a) || liquid(b)) {
+            Log.info("[STAIR] 前面是液体，放弃 " + front);
+            return false;
+        }
+        if (!"air".equals(a)) {
+            if (!dig(p, front)) {
+                Log.info("[STAIR] 挖脚部失败 " + front + " id=" + a);
+                return false;
+            }
+        }
+        if (!"air".equals(b)) {
+            if (!dig(p, front.below())) {
+                Log.info("[STAIR] 挖下方失败 " + front.below() + " id=" + b);
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** 向下挖一阶台阶并向前走一格（挖 + 走）。 */
+    public static boolean digStairDown(ServerPlayer p) {
+        if (p == null || !p.onGround()) return false;
+        BlockPos front = p.blockPosition().relative(facingDir(p));
+        if (!digStairBlock(p)) return false;
+        boolean ok = walkTo(p, front.getX(), front.getY() - 1, front.getZ(), 32, 10);
+        if (!ok) Log.info("[STAIR] 前进失败 front=" + front.below()
+                + " feetNow=" + p.blockPosition());
+        return ok;
     }
 
     /* ------------------------------ 挖 / 放 / 用 / 打 ------------------------------ */

@@ -107,7 +107,38 @@ public final class ServerCommands {
                                             false);
                                     return ok ? 1 : 0;
                                 })))
-                .then(Commands.literal("probe")
+                .then(Commands.literal("plan").executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            long tod = p.level().getDayTime() % 24000L;
+                            var phase = com.dshmc.brain.Schedule.phaseOf(tod);
+                            var slot = com.dshmc.brain.Schedule.slotFor(phase);
+                            var f = com.dshmc.brain.Snapshot.read(p, 0, java.util.Map.of());
+                            String msg = "时段=" + phase + " dayTime=" + tod
+                                    + " 建议=" + slot.preferredGoal() + "（" + slot.note() + "）"
+                                    + " 权重示例=mine_iron×"
+                                    + com.dshmc.brain.Schedule.weightMultiplier(phase, "mine_iron")
+                                    + " 户外安全=" + com.dshmc.brain.Schedule.outdoorSafe(
+                                            phase, f.isNight(), f.hostileDist());
+                            ctx.getSource().sendSuccess(() -> Component.literal(msg), false);
+                            return 1;
+                        }))
+                        .then(Commands.literal("explored").executes(ctx -> {
+                            var ex = com.dshmc.brain.Exploration.get();
+                            String msg = "已探索区块=" + ex.visitedCount()
+                                    + " 最近路标=" + ex.recentWaypoints(5);
+                            ctx.getSource().sendSuccess(() -> Component.literal(msg), false);
+                            return 1;
+                        }))
+                        .then(Commands.literal("bridge").executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            boolean ok = ServerActions.bridgeAhead(p);
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    ok ? "搭了一格桥" : "搭不了（没缺口/没材料）"), false);
+                            return ok ? 1 : 0;
+                        }))
+                        .then(Commands.literal("probe")
                         .executes(ctx -> {
                             FakePlayer p = requirePlayer(ctx.getSource());
                             if (p != null) com.dshmc.server.WallProbe.get().forceNext();
@@ -507,7 +538,38 @@ public final class ServerCommands {
                                             false);
                                     return ok ? 1 : 0;
                                 })))
-                .then(Commands.literal("probe")
+                .then(Commands.literal("plan").executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            long tod = p.level().getDayTime() % 24000L;
+                            var phase = com.dshmc.brain.Schedule.phaseOf(tod);
+                            var slot = com.dshmc.brain.Schedule.slotFor(phase);
+                            var f = com.dshmc.brain.Snapshot.read(p, 0, java.util.Map.of());
+                            String msg = "时段=" + phase + " dayTime=" + tod
+                                    + " 建议=" + slot.preferredGoal() + "（" + slot.note() + "）"
+                                    + " 权重示例=mine_iron×"
+                                    + com.dshmc.brain.Schedule.weightMultiplier(phase, "mine_iron")
+                                    + " 户外安全=" + com.dshmc.brain.Schedule.outdoorSafe(
+                                            phase, f.isNight(), f.hostileDist());
+                            ctx.getSource().sendSuccess(() -> Component.literal(msg), false);
+                            return 1;
+                        }))
+                        .then(Commands.literal("explored").executes(ctx -> {
+                            var ex = com.dshmc.brain.Exploration.get();
+                            String msg = "已探索区块=" + ex.visitedCount()
+                                    + " 最近路标=" + ex.recentWaypoints(5);
+                            ctx.getSource().sendSuccess(() -> Component.literal(msg), false);
+                            return 1;
+                        }))
+                        .then(Commands.literal("bridge").executes(ctx -> {
+                            FakePlayer p = requirePlayer(ctx.getSource());
+                            if (p == null) return 0;
+                            boolean ok = ServerActions.bridgeAhead(p);
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    ok ? "搭了一格桥" : "搭不了（没缺口/没材料）"), false);
+                            return ok ? 1 : 0;
+                        }))
+                        .then(Commands.literal("probe")
                         .executes(ctx -> {
                             FakePlayer p = requirePlayer(ctx.getSource());
                             if (p != null) com.dshmc.server.WallProbe.get().forceNext();

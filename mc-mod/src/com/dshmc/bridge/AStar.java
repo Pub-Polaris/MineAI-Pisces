@@ -447,7 +447,12 @@ public final class AStar {
             // 到达判定：水平与垂直都够近（用 distSqr <= 2 太严，改成水平 1 格内且垂直 1 格内）
             if (pos.distSqr(to) <= 2) {
                 st.expanded += expanded;
-                return buildPath(cameFrom, pos);
+                List<BlockPos> path = buildPath(cameFrom, pos);
+                // 🔴 起点本身就在到达半径内（相邻 1 格）：buildPath 去掉起点后是空列表，
+                //    调用方会误判成"找不到路"（stair-mine 实测：挖完下一阶走不过去）。
+                //    这里补一个目标节点，让执行层真的走这一格。
+                if (path.isEmpty() && !pos.equals(to)) path.add(to);
+                return path;
             }
 
             double g = gScore.getOrDefault(pos, Double.MAX_VALUE);

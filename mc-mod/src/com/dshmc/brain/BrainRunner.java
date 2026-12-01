@@ -181,6 +181,19 @@ public final class BrainRunner {
             if (p == null || p.isRemoved() || p.level() == null) return;
 
             long now = System.currentTimeMillis();
+            // 探索记忆：每 10 秒记一次所在区块，每分钟落盘（失败不影响决策）
+            try {
+                if (now - lastExploreNote > 10_000) {
+                    lastExploreNote = now;
+                    Exploration.get().noteChunk(p.getBlockX() >> 4, p.getBlockZ() >> 4);
+                }
+                if (now - lastExploreSave > 60_000) {
+                    lastExploreSave = now;
+                    Exploration.get().save(exploredPath());
+                }
+            } catch (Throwable t) {
+                Log.warn("[EXPLORE] 记录失败：" + t);
+            }
 
             // 🔴 死了必须自己重生：服务端的假玩家不会点"重生"按钮。
             //    旧版自动重生写在**客户端**执行器里，专用服上没有客户端 →
@@ -1049,11 +1062,19 @@ public final class BrainRunner {
         return false;
     }
 
+    /** `<gameDir>/dshmc/explored.json` */
+    private static java.nio.file.Path exploredPath() {
+        return net.neoforged.fml.loading.FMLPaths.GAMEDIR.get()
+                .resolve("dshmc").resolve("explored.json");
+    }
+
     /* -------------------------------------------------------- 农场日常 --- */
 
     private static boolean farmLoopEnabled = true;
     private static long nextFarmCheck = 0;
     private static long lastFarmAt = 0;
+    private static long lastExploreNote = 0;
+    private static long lastExploreSave = 0;
 
     public static void setFarmLoop(boolean on) {
         farmLoopEnabled = on;
@@ -1089,7 +1110,9 @@ public final class BrainRunner {
         if (now < nextFarmCheck) return null;
         nextFarmCheck = now + 60_000;
         long tod = ((net.minecraft.server.level.ServerLevel) p.level()).getDayTime() % 24000L;
-        if (tod < 1000 || tod > 11000) return null;
+        // 日程：农场只在早上/白天做（夜里不做）
+        Schedule.Phase phase = Schedule.phaseOf(tod);
+        if (phase != Schedule.Phase.MORNING && phase != Schedule.Phase.DAY) return null;
         if (p.getHealth() < 14 || p.getFoodData().getFoodLevel() < 12) return null;
         if (com.dshmc.server.ServerInteract.countItemBare(p, "wheat_seeds") < 4) return null;
         BlockPos field = Memory.get().nearestField(p, 64);

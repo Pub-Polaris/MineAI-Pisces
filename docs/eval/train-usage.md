@@ -1,0 +1,75 @@
+# trace-train 用法（情境 → 动作分类器）
+
+`tools/trace-train.mjs`：把策略语料（[`docs/TRACE.md`](../TRACE.md)）训练成单步分类器，
+用**按时间切分**的验证集对照"多数类基线"，回答"规则/数据里有多少可学的信号"。
+零第三方依赖（只用 `node:fs` / `node:path`）。
+
+## 命令
+
+```bash
+# 只统计、不写盘（默认）
+node tools/trace-train.mjs --dir P:\MCS\dshmc\trace\world --json
+
+# 写 <目录>/metrics.json
+node tools/trace-train.mjs --dir P:\MCS\dshmc\trace\world --json --out .data\train-run-1
+
+# fixture 自测（临时目录，CI 可跑）
+node tools/test-trace-train.mjs
+```
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `--dir <目录>` | `<仓库>/.data/trace` | 递归读 `.jsonl` |
+| `--split <0~1>` | `0.8` | 前段训练、后段验证的比例 |
+| `--epochs <N>` | `200` | SGD 轮数 |
+| `--lr <x>` | `0.05` | 学习率 |
+| `--seed <N>` | `42` | 每轮洗牌种子（固定复现） |
+| `--json` | 关 | stdout 只输出 JSON |
+| `--out <目录>` | 关 | 写 `metrics.json`；**默认不写盘** |
+
+退出码：`0` 正常；`1` 没有可用样本 / 切分后某一侧为空；`2` 参数或目录错误。
+
+## 口径
+
+- **配对**：`decision`（有 `feature`）→ 之后第一条同日标、同动作的 `result`，与 `trace-dataset.mjs` 完全一致；
+  不匹配的计入 `unpaired`。标签 = 配对样本的 `action`，缺失回退 `goal`。
+- **特征**：`feature` 里的**数值键**（布尔/字符串不参与），缺失补 `0`；
+  用训练集 min/max 归一化到 0..1，验证集超范围截断；训练集内恒定的特征丢弃（归一化后恒 0，权重不更新）。
+- **切分**：按 `t` 升序排序后，前 `--split` 训练、其余验证。**绝不随机切**：
+  trace 每 500ms 一条决策，相邻样本高度相关，随机切会把同一段 episode 同时放进两侧，准确率虚高。
+- **类别**：取训练集出现最多的 ≤10 个标签，其余样本排除并计数（`excludedSamples`）。
+
+## 模型
+
+多项逻辑回归：softmax + 逐样本 SGD，偏置项一并学习；`seed=42` 固定每轮洗牌顺序。
+
+## 指标
+
+| 字段 | 含义 |
+| --- | --- |
+| `baseline.valAccuracy` | 训练集最多标签（`baseline.label`）在验证集上的准确率 |
+| `model.valAccuracy` / `model.trainAccuracy` | 模型验证/训练准确率 |
+| `perLabel` | 每类 `{total, correct, accuracy}`；验证集无样本时 `accuracy=null` |
+| `samples` / `used` / `train` / `val` | 配对样本、入模型样本、训练、验证数 |
+| `features` / `featureKeys` / `constantFeatures` | 可变特征数 / 全部数值键 / 丢弃的常量键 |
+| `classes` / `classCount` | 进入模型的标签（≤10） |
+| `time` | `trainMax` / `valMin` / `valMinGteTrainMax`（为 `true` 才算无时间泄漏） |
+
+## 实测（2026-12-01，`P:\MCS\dshmc\trace\world`）
+
+```text
+13 文件 · 332789 行（坏行 0）
+配对样本 97541（unpaired 105251）→ top10 类排除 122 → 训练 77910 / 验证 19509
+24 个数值特征全部可变；10 类：WANDER GATHER FLEE ATTACK GOTO FOLLOW_PLAYER SMELT HUNT CRAFT EAT
+baseline（WANDER） 99.46% ；模型 99.77%（训练集 90.95%）
+时间切分：trainMax=1796118038318 < valMin=1796118038868（无泄漏）
+200 epochs/lr=0.05/seed=42，训练约 8.5s
+```
+
+**怎么读这组数**：验证集 19509 条里 19403 条是 `WANDER`，所以 99.77% 基本在测"多数类"，
+不代表模型会区分动作（`ATTACK` 4.17%、`GOTO` 0%）。时间切分是为了防泄漏，这组语料的后 20%
+恰好是长时间闲逛期；要评估"情境 → 动作"的区分力，得用类别更均衡的时段或按类分层（未实现）。
+语料仍在实时增长，同一命令在不同时刻跑出的样本数会略有差异。
+
+fixture 自测 `node tools/test-trace-train.mjs`：36 项断言（合成 `food<10 → EAT` 可分语料，
+覆盖配对/切分/特征口径/baseline/model/分组/`--split`/`--out`/无数据退出码），全部通过。

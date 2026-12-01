@@ -98,6 +98,8 @@ public final class SelfTest {
     /** yard 场景：院子中心 / 开始时间 */
     private static BlockPos yardCenter = null;
     private static long yardAt = 0;
+    /** craft-sword 场景 */
+
     /** home-light 场景 */
     private static BlockPos lightHome = null;
     private static long lightAt = 0;
@@ -713,6 +715,20 @@ public final class SelfTest {
                     cleanupPit(p);
                     current = null;
                 }
+            }
+            case "craft-sword" -> {
+                // M1：没剑时做石剑（服务端配方合成），战斗中拿剑
+                giveTestItem(p, new ItemStack(Items.COBBLESTONE, 4));
+                giveTestItem(p, new ItemStack(Items.STICK, 2));
+                int before = Pickup.countItem(p, "stone_sword");
+                int made = com.dshmc.bridge.ServerCraft.craft(
+                        ((ServerLevel) p.level()).getServer(), p, "stone_sword", 1);
+                int after = Pickup.countItem(p, "stone_sword");
+                boolean held = com.dshmc.server.ServerInteract.holdBlock(p, "stone_sword");
+                boolean ok = made >= 1 && after > before && held;
+                report(name, ok, "made=" + made + " before=" + before + " after=" + after
+                        + " held=" + b2i(held));
+                current = null;
             }
             case "home-light" -> {
                 // M1：夜里给家里点火把（4 个方向）

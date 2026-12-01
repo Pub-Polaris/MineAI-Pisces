@@ -329,6 +329,7 @@ public final class BrainRunner {
             Decide.Decision farmD = farmIfNeeded(p, now);
             Decide.Decision shelterD = shelterIfNeeded(p, now, f);
             Decide.Decision lightD = lightIfNeeded(p, now, f);
+            Decide.Decision swordD = craftSwordIfNeeded(p, now);
             Set<String> blockedNow = BLOCKED;
             if (now < smeltBlockedUntil) {
                 blockedNow = new LinkedHashSet<>(BLOCKED);
@@ -342,6 +343,8 @@ public final class BrainRunner {
                 d = shelterD;
             } else if (lightD != null) {
                 d = lightD;
+            } else if (swordD != null) {
+                d = swordD;
             } else if (farmD != null) {
                 d = farmD;
             } else {
@@ -584,6 +587,16 @@ public final class BrainRunner {
                 return countOf(p, kind) > before ? true : fail("no-drop");
             }
             case "ATTACK": {
+                // 有剑先拿剑（拳头伤害只有 1，剑高得多）
+                if (p.getMainHandItem().isEmpty()) {
+                    if (com.dshmc.server.ServerInteract.countItemBare(p, "iron_sword") > 0) {
+                        com.dshmc.server.ServerInteract.holdBlock(p, "iron_sword");
+                    } else if (com.dshmc.server.ServerInteract.countItemBare(p, "stone_sword") > 0) {
+                        com.dshmc.server.ServerInteract.holdBlock(p, "stone_sword");
+                    } else if (com.dshmc.server.ServerInteract.countItemBare(p, "wooden_sword") > 0) {
+                        com.dshmc.server.ServerInteract.holdBlock(p, "wooden_sword");
+                    }
+                }
                 Entity t = nearest(p, level, Monster.class, 6);
                 if (t == null) t = nearest(p, level, net.minecraft.world.entity.Mob.class, 6);
                 if (t == null) return fail("no-target");
@@ -1213,6 +1226,21 @@ public final class BrainRunner {
     private static long lastShelterAt = 0;
 
     /** 夜里、有怪/血少、没床 → 把自己围起来躲着 */
+    private static long nextSwordCheck = 0;
+
+    /** 没剑就做一把石剑（有石头+木棍时）；战斗中拿剑打伤害更高 */
+    private static Decide.Decision craftSwordIfNeeded(ServerPlayer p, long now) {
+        if (now < nextSwordCheck) return null;
+        nextSwordCheck = now + 60_000;
+        for (String sword : new String[]{"iron_sword", "stone_sword", "wooden_sword"}) {
+            if (com.dshmc.server.ServerInteract.countItemBare(p, sword) > 0) return null;
+        }
+        if (com.dshmc.server.ServerInteract.countItemBare(p, "cobblestone") < 2) return null;
+        if (com.dshmc.server.ServerInteract.countItemBare(p, "stick") < 1) return null;
+        return new Decide.Decision("act", "maintenance:craft-sword", "craft_sword", null,
+                Action.craft("stone_sword", 1), "做把剑", null, false, "rule", null);
+    }
+
     private static long nextLightCheck = 0;
     private static long lastLightAt = 0;
 

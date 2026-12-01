@@ -33,12 +33,12 @@
 | `node tools/test-eval-sheet.mjs` | eval-sheet fixture（11 项） | `eval-sheet: 11 passed` |
 | `node tools/test-longrun-report.mjs` | longrun-report fixture（10 项） | `longrun-report: 10 passed` |
 
-## 2. 自检场景（51 个）
+## 2. 自检场景（52 个）
 
 ```bash
 node tools/e2e.mjs --quick --fresh   # 建议：干净测试世界（--fresh 删 testworld 重建）                                  # L1：8 个安全场景，默认 testserver
 node tools/e2e.mjs --quick --fresh   # 建议：干净测试世界（--fresh 删 testworld 重建） --no-restart --yes --dir P:\MCS   # L1：不重启，直接对运行中的服发
-node tools/e2e.mjs                                          # L2：全量 51 个（testserver）
+node tools/e2e.mjs                                          # L2：全量 52 个（testserver）
 node tools/e2e.mjs --scenario pickup,walk                   # 只跑指定场景
 ```
 
@@ -81,6 +81,7 @@ node tools/e2e.mjs --scenario pickup,walk                   # 只跑指定场景
 | `wall-probe` | 正前 4 格砌 5 宽 3 高石墙 → 探针采样 | 正面命中 ≥5、墙高 ≥2 |
 | `fall-guard` | 抬到 10 格高台，测同列落点伤害/预算 | fall=10 damage=7；hp10 无安全落点、hp20 有 |
 | `shelter` | 平地 + 24 圆石 + 夜里 → 启动避难所（测试短等待） | 8 面墙都放出来（built≥7），状态机正常收工 |
+| `craft-sword` | 给 4 圆石 + 2 木棍 → 合成石剑 | made≥1、数量增加、能拿在手上 |
 | `home-light` | 平地 + 8 火把 + home → 点灯状态机 | placed≥2 且世界火把≥2 |
 | `ride-boat` | 24 格水面 + 船 → 骑上开 12 格 | 移动 ≥8 格且下船 |
 | `home-anchor` | setHome → save → reload | 坐标读回一致 |

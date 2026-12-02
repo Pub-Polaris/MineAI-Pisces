@@ -83,7 +83,8 @@ function scoreMode(file) {
   if (!fs.existsSync(file)) throw new Error(`打分文件不存在：${file}`)
   const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/)
   const items = loadItems()
-  const byId = new Map(items.map((x) => [x.id, x]))
+  const byId = new Map()
+  for (const x of items) byId.set(x.id, byId.has(x.id) ? null : x) // 重复 id 置 null，避免错配
   const tiers = []
   let bad = 0
   for (let i = 0; i < lines.length; i++) {
@@ -95,7 +96,14 @@ function scoreMode(file) {
       bad++
       continue
     }
-    if (!o.id || !byId.has(o.id)) { bad++; continue }
+    // 优先 row（1-based，工作表 # 列）；旧文件仍支持唯一 id
+    let item = null
+    if (Number.isInteger(o.row) && o.row >= 1 && o.row <= items.length) {
+      item = items[o.row - 1]
+    } else if (o.id && byId.get(o.id)) {
+      item = byId.get(o.id)
+    }
+    if (!item) { bad++; continue }
     const v = tierOf(o.verdict)
     if (v === null) { bad++; continue }
     tiers.push(v)
@@ -126,7 +134,7 @@ try {
     '',
     '> 只看题面判断"她下一秒会做什么"——**不要看 id 前缀版本，也不要先看 AI 草稿**。',
     '> 档位：2=像人、1=可行但机械、0=明显不对（会死/浪费/打转）。',
-    '> 填完把 `|` 最后一列改成 0/1/2，另存为 JSONL：`{"id":"...","verdict":2}` 每行一条。',
+    '> 填完把 `|` 最后一列改成 0/1/2，另存 JSONL：`{"row":1,"verdict":2}`（row = 表格 # 列）每行一条。',
     '',
     '| # | id | 局面 | 问题 | 你的档位 | 备注 |',
     '| --- | --- | --- | --- | --- | --- |',

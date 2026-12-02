@@ -11,14 +11,14 @@ node tools/eval-sheet.mjs --dir docs/eval --out docs/eval/blind-sheet.md
 
 ## 统计人工档位
 
-把工作表最后一列填成 0/1/2，另存为 JSONL（每行 `{"id":"mc-hle-0001","verdict":2}`）：
+把工作表最后一列填成 0/1/2，另存为 JSONL（每行 `{"row":1,"verdict":2}`（row = 表格 # 列））：
 
 ```bash
 node tools/eval-sheet.mjs --score <verdicts.jsonl> --dir docs/eval [--json]
 ```
 
 输出人工像人率/可行率/0 档数，并并列显示现有 AI 草稿档位作对照；
-坏行（未知 id、缺 verdict、非 0/1/2）计入 `badRows` 并跳过。
+坏行（未知 row/id、缺 verdict、非 0/1/2）计入 `badRows` 并跳过；重复 id 不再错配（优先 row）。
 
 ## 自测
 

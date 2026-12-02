@@ -73,6 +73,8 @@ bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs
 | `node tools/stop-client.mjs --wait 15000` | 只按窗口标题白名单关客户端 |
 | `node tools/selfhost.mjs start\|status\|stop\|backup\|list` | S 模式：复制本地存档起 vanilla 隔离服（127.0.0.1，RCON 停服），`--bot` 自动拉起 SakuraBrain，Mineflayer/玩家可加入 |
 | `node tools/behavior-bench.mjs --dir ... --last-min 120` | M5' 客观记分卡：死亡/小时、no-path、攻击/结果成功率、idle 占比；关键项不达标退出 1 |
+| `node tools/client-bot-bridge.mjs --port 18767` | M6.2：客户端 mod（BridgeClient）↔ SakuraBrain 的本地 HTTP 桥；状态→Body Contract→commands |
+| `node tools/yggdrasil.mjs login\|list\|refresh\|validate` | LittleSkin/Yggdrasil 多账号；token 存 `.data/yggdrasil/accounts.json`（gitignored） |
 
 ## mc-bot（M6 全能形态原型，2026-12-02）
 
@@ -375,6 +377,7 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 | `docs/ALIGNMENT.md` | 四根柱子（地基/理解/学习/陪伴）+ HID 映射 + 颗粒度约定 |
 | `docs/DSH/测试分层_261129.md` | 三层测试/世界快照/状态泄漏修复 |
 | `docs/DSH/S模式_261202.md` | M6.1：自建服/本地存档 MVP（selfhost.mjs） |
+| `docs/DSH/M6.2客户端桥_261202.md` | M6.2：客户端 mod + LittleSkin/Yggdrasil + 外部脑桥 |
 | `docs/DSH/*_YYMMDD.md` | 每轮排查与思路记录 |
 | `HANDOFF.md` | 交接 |
 

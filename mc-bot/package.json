@@ -10,7 +10,8 @@
     "parity:test": "node test/parity.test.mjs",
     "local:test": "node test/local-connect.test.mjs",
     "survival:test": "node test/survival.test.mjs",
-    "test": "node test/contract.test.mjs && node test/brain.test.mjs && node test/parity.test.mjs"
+    "test": "node test/contract.test.mjs && node test/brain.test.mjs && node test/parity.test.mjs",
+    "client-bridge:test": "node test/client-bridge.test.mjs"
   },
   "dependencies": {
     "mineflayer": "^4.39.0",

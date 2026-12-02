@@ -78,6 +78,24 @@ function tokenizeCmd(s) {
 
 let batJvmExtras = []
 const batAuth = {}
+const ACCOUNT = String(arg('account', ''))
+const YGG_FILE = path.join(ROOT, '.data', 'yggdrasil', 'accounts.json')
+if (ACCOUNT) {
+  try {
+    const all = JSON.parse(fs.readFileSync(YGG_FILE, 'utf8'))
+    const a = all.accounts?.[ACCOUNT]
+    if (!a) throw new Error('账号不存在：' + ACCOUNT)
+    batAuth.uuid = a.selectedProfile?.id || batAuth.uuid
+    batAuth.accessToken = a.accessToken || batAuth.accessToken
+    batAuth.userType = 'mojang'
+    USERNAME = a.selectedProfile?.name || USERNAME
+    console.log(`使用 Yggdrasil 账号 ${ACCOUNT}: ${USERNAME}`)
+  } catch (e) {
+    console.error('读取 --account 失败：', e.message)
+    process.exit(1)
+  }
+}
+
 if (BAT) {
   try {
     const txt = fs.readFileSync(BAT, 'utf8')

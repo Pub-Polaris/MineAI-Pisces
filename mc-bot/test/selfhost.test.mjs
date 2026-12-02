@@ -24,14 +24,25 @@ function run(args) {
   })
 }
 
-const body = new MineflayerBody({ host: '127.0.0.1', port: PORT, username: 'Sakura', log })
+const body = new MineflayerBody({ host: '127.0.0.1', port: PORT, username: 'Tester', log })
 let started = false
 try {
   log('start')
   const out = run(['start', '--world', path.join(ROOT, '.data', 'vanilla-server', 'world'),
-    '--name', NAME, '--port', String(PORT), '--eula', '--force'])
+    '--name', NAME, '--port', String(PORT), '--eula', '--force', '--bot'])
   assert.ok(out.includes('READY'), 'selfhost 应打印 READY：' + out)
   started = true
+
+  // 等 selfhost 拉起的 Sakura(bot) 真正上线
+  let st = ''
+  for (let i = 0; i < 20; i++) {
+    st = run(['status', '--name', NAME])
+    if (st.includes('bot=on') && st.includes('Sakura')) break
+    await new Promise((r) => setTimeout(r, 500))
+  }
+  log('status after bot:', st.trim())
+  assert.ok(st.includes('bot=on'), '应看到 Sakura(bot) 已启动：' + st)
+  assert.ok(st.includes('Sakura'), 'Sakura 应已上线：' + st)
 
   await body.connect(20000)
   const pos = body.position()
@@ -48,8 +59,8 @@ try {
   const s = run(['stop', '--name', NAME])
   assert.ok(s.includes('已停止'), 'stop 应成功：' + s)
   started = false
-  const st = run(['status', '--name', NAME])
-  assert.ok(st.includes('停止'), 'stop 后状态应为停止：' + st)
+  const st2 = run(['status', '--name', NAME])
+  assert.ok(st2.includes('停止'), 'stop 后状态应为停止：' + st2)
   console.log('selfhost.test: PASS')
 } catch (e) {
   console.error('selfhost.test: FAIL:', e.message)

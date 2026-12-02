@@ -40,6 +40,7 @@ const PID_FILE = path.join(DIR, 'server.pid')
 const PROPS = path.join(DIR, 'server.properties')
 const LOG = path.join(DIR, 'logs', 'console.log')
 const RCON_FILE = path.join(DIR, 'rcon.txt')
+const BOT_PID_FILE = path.join(DIR, 'bot.pid')
 
 const log = (...a) => console.log('[selfhost]', ...a)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -226,12 +227,29 @@ async function start() {
   fs.writeFileSync(PID_FILE, String(child.pid), 'utf8')
   log('启动 pid=' + child.pid + '，等待 RCON …')
   await waitReady()
+  if (arg('bot', false)) {
+    const botName = String(arg('bot-name', 'Sakura'))
+    const out2 = fs.openSync(path.join(DIR, 'logs', 'bot.log'), 'a')
+    const bot = spawn(process.execPath, [path.join(ROOT, 'mc-bot', 'main.mjs'),
+      '--host', '127.0.0.1', '--port', String(port), '--username', botName], {
+      cwd: path.join(ROOT, 'mc-bot'), detached: true, windowsHide: true,
+      stdio: ['ignore', out2, out2],
+    })
+    bot.unref()
+    fs.writeFileSync(BOT_PID_FILE, String(bot.pid), 'utf8')
+    log('Sakura(bot) 启动 pid=' + bot.pid + '，日志 logs/bot.log')
+  }
   log('READY 加入地址：localhost:' + port + '（服务器只绑 127.0.0.1）')
   log('备份：node tools/selfhost.mjs backup --name ' + NAME)
   log('停止：node tools/selfhost.mjs stop --name ' + NAME)
 }
 
 async function stop() {
+  try {
+    const bp = Number(fs.readFileSync(BOT_PID_FILE, 'utf8').trim())
+    if (bp > 0) { try { process.kill(bp) } catch {} ; log('停止 bot pid=' + bp) }
+    fs.rmSync(BOT_PID_FILE, { force: true })
+  } catch {}
   const p = pid()
   if (!alive(p)) { log('未运行'); return }
   log('RCON stop pid=' + p)
@@ -249,9 +267,11 @@ async function stop() {
 async function status() {
   const p = pid()
   if (!alive(p)) { log(`停止 | name=${NAME} | dir=${DIR}`); return }
+  let botAlive = false
+  try { botAlive = alive(Number(fs.readFileSync(BOT_PID_FILE, 'utf8').trim())) } catch {}
   let players = '?'
   try { players = await rcon('list', 2000) } catch (e) { players = 'RCON 未就绪: ' + e.message }
-  log(`运行 | pid=${p} | game=${gamePort()} | rcon=${rconPort()} | ${players}`)
+  log(`运行 | pid=${p} | game=${gamePort()} | rcon=${rconPort()} | bot=${botAlive ? 'on' : 'off'} | ${players}`)
 }
 
 function backup() {

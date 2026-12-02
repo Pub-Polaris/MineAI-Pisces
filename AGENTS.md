@@ -71,7 +71,8 @@ bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs
 | `node tools/test-audit-diff.mjs` | audit-diff fixture 自测（9 项） |
 | `node tools/launch-client.mjs ... --brain` | 人工旁观用客户端（默认不启客户端半边） |
 | `node tools/stop-client.mjs --wait 15000` | 只按窗口标题白名单关客户端 |
-| `node tools/selfhost.mjs start\|status\|stop\|backup\|list` | S 模式：复制本地存档起 vanilla 隔离服（127.0.0.1，RCON 停服），Mineflayer/玩家可加入 |
+| `node tools/selfhost.mjs start\|status\|stop\|backup\|list` | S 模式：复制本地存档起 vanilla 隔离服（127.0.0.1，RCON 停服），`--bot` 自动拉起 SakuraBrain，Mineflayer/玩家可加入 |
+| `node tools/behavior-bench.mjs --dir ... --last-min 120` | M5' 客观记分卡：死亡/小时、no-path、攻击/结果成功率、idle 占比；关键项不达标退出 1 |
 
 ## mc-bot（M6 全能形态原型，2026-12-02）
 

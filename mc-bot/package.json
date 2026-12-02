@@ -1,0 +1,15 @@
+﻿{
+  "name": "mc-bot",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Sakura body adapter prototype: Mineflayer client + Body Contract",
+  "scripts": {
+    "contract:test": "node test/contract.test.mjs",
+    "local:test": "node test/local-connect.test.mjs"
+  },
+  "dependencies": {
+    "mineflayer": "^4.39.0",
+    "mineflayer-pathfinder": "^2.4.5"
+  }
+}

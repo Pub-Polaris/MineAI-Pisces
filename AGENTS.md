@@ -72,6 +72,13 @@ bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs
 | `node tools/launch-client.mjs ... --brain` | 人工旁观用客户端（默认不启客户端半边） |
 | `node tools/stop-client.mjs --wait 15000` | 只按窗口标题白名单关客户端 |
 
+## mc-bot（M6 全能形态原型，2026-12-02）
+
+- `mc-bot/` 是 **C 模式原型**：Mineflayer 无头客户端 + Body Contract v0（观察/动作/回执），不依赖服务端 mod；完整 Java 决策脑仍在 `mc-mod`。
+- 跑法：`cd mc-bot && npm install`；纯测试 `node test/contract.test.mjs`；本地验收 `node test/local-connect.test.mjs`（需 `.data/vanilla-server` 在 127.0.0.1:25665 跑）。
+- 本地 vanilla 服：`.data/vanilla-server`（vanilla 1.21.1、offline、flat、peaceful；`ops.json` 里写 Sakura/Tester 的离线 UUID；`.data/` gitignored）。
+- 坑：Mineflayer 1.21.1 的 `bot.inventory.items()` 是**函数**不是数组；`placeBlock` 目标格必须是**空气**且下方有支撑；刚挖过的格会收到 stale air update（换干净位置/等 1s）；`hideErrors:true` 可压 registry 的 PartialReadError 噪音。
+
 ## 验证与门禁（改完必跑）
 
 ```bash

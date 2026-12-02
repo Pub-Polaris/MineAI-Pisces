@@ -239,3 +239,9 @@ furnace status|put|take|smelt [item] [n] | status | trace on|off|status
 ## 下一步
 
 见 `docs/ROADMAP.md`（M0→M5 里程碑）与 `docs/NEXT_STEPS.md`（P1 爬坑、P2 农场循环、P3 下矿、P4 说话进阶、P5 学习闭环、P6 观测）。
+
+## mc-bot（M6 全能形态，2026-12-02）
+
+- 新增 `mc-bot/`：M6.0 Body Contract v0 + M6.2a Mineflayer 无头客户端原型。
+- 本地验收：`.data/vanilla-server`（1.21.1，25665）上 `node mc-bot/test/local-connect.test.mjs` **7 项 PASS**（登录/聊天回话/跟随/挖/放/重连）。
+- 下一步：M6.1 S 模式、M6.4 跨身体决策、M6.2b 公共服。详见 `docs/DSH/全能形态_261202.md`。

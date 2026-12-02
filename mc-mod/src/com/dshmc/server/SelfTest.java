@@ -773,6 +773,27 @@ public final class SelfTest {
                     current = null;
                 }
             }
+            case "wander-no-target" -> {
+                // 选不出可达目标时的自救触发：第 1 次只计数，第 2 次必须开始自救
+                giveTestItem(p, new ItemStack(Items.COBBLESTONE, 8));
+                boolean first = BrainRunner.wanderNoTargetStep(p);
+                boolean second = BrainRunner.wanderNoTargetStep(p);
+                boolean ok = !first && second;
+                report(name, ok, "first=" + b2i(first) + " second=" + b2i(second));
+                ServerActions.stop(p);
+                ServerActions.stopPillar();
+                current = null;
+            }
+            case "respawn-safe-loop" -> {
+                // 120s 内连续死亡判定：第 2 次必须触发换安全点；隔太久/只死一次不触发
+                boolean twice = BrainRunner.consecutiveDeaths(100_000L, 95_000L, 2);
+                boolean once = BrainRunner.consecutiveDeaths(100_000L, 95_000L, 1);
+                boolean stale = BrainRunner.consecutiveDeaths(300_000L, 95_000L, 2);
+                boolean ok = twice && !once && !stale;
+                report(name, ok, "twice=" + b2i(twice) + " onceNo=" + b2i(!once)
+                        + " staleNo=" + b2i(!stale));
+                current = null;
+            }
             case "respawn-safe" -> {
                 // 重生被围：安全落点查找（平地 + 附近放几只僵尸，落点必须离它们远）
                 ServerLevel level = (ServerLevel) p.level();

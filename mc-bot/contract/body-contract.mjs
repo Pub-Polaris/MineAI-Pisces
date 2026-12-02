@@ -22,10 +22,17 @@ export const ACTION_CAPABILITY = {
   task: 'task',
   wait: 'wait',
   stop: 'move',
+  eat: 'eat',
+  flee: 'move',
+  jump: 'move',
+  hunt: 'attack',
+  gather: 'break',
+  sleep: 'use',
 }
 
 export const DEFAULT_CAPABILITIES = [
   'move', 'look', 'attack', 'break', 'place', 'use', 'container', 'craft', 'chat', 'wait',
+  'eat', 'sleep',
 ]
 
 export function bodyHello({ body, name, capabilities = DEFAULT_CAPABILITIES }) {

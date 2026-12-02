@@ -77,7 +77,7 @@ public final class DecideTest {
         t("idle -> WANDER（别站着发呆）", "WANDER".equals(a3.type()), a3.type());
 
         // 生存：怪贴脸且血够 -> ATTACK
-        var threat = new Feature(70, false, "grass_block", 16, 20, 4,
+        var threat = new Feature(70, false, "grass_block", 17, 20, 4,
                 2, 8, 20, 1, 1, 1, 1, 1, 90, 2, 2, 0, 8, 3, false, 15, 999, null, 0, 0, 0, 0, Map.of());
         t("怪贴脸血够 -> ATTACK", "ATTACK".equals(Decide.goalToAction("survive", threat).type()),
                 Decide.goalToAction("survive", threat).type());

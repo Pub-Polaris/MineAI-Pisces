@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Mineflayer 身体适配器（M6.2a）
  *
  * 把 mineflayer 的 bot 包成 Body Contract 的"观察 + 动作"；不包含决策。
@@ -100,7 +100,7 @@ export class MineflayerBody {
     for (const e of Object.values(bot.entities || {})) {
       if (e === bot.entity) continue
       const d = e.position.distanceTo(pos)
-      if (d > 16) continue
+      if (d > 24) continue
       entities.push({
         id: e.id,
         type: e.type,
@@ -108,8 +108,11 @@ export class MineflayerBody {
         pos: [e.position.x, e.position.y, e.position.z],
         dist: Number(d.toFixed(2)),
         isPlayer: Boolean(e.username),
+        category: e.type || 'object',
       })
     }
+    const feetBlock = bot.blockAt(pos)
+    const belowBlock = bot.blockAt(pos.offset(0, -1, 0))
     return {
       body: 'mineflayer',
       self: {
@@ -119,11 +122,14 @@ export class MineflayerBody {
         pos: [pos.x, pos.y, pos.z],
         onGround: bot.entity.onGround,
         inWater: bot.entity.isInWater || false,
+        below: belowBlock?.name || 'air',
+        light: feetBlock?.light ?? -1,
       },
       world: {
         dayTime: bot.time?.timeOfDay,
-        isNight: bot.time?.isNight,
+        isNight: Boolean(bot.time?.isNight),
         dimension: bot.game?.dimension,
+        light: feetBlock?.light ?? -1,
       },
       inventory: (bot.inventory?.items?.() || []).reduce((acc, it) => {
         if (it?.name) acc[it.name] = (acc[it.name] || 0) + it.count
@@ -195,6 +201,79 @@ export class MineflayerBody {
         }
         case 'wait': {
           await sleep(Math.max(0, Math.min(30000, (params.seconds ?? 1) * 1000)))
+          return makeResult(rid, { ok: true, effect: 'observed' })
+        }
+        case 'eat': {
+          const foodNames = [
+            'bread', 'cooked_beef', 'cooked_porkchop', 'cooked_mutton', 'cooked_chicken',
+            'cooked_rabbit', 'cooked_cod', 'cooked_salmon', 'baked_potato', 'apple',
+            'carrot', 'beef', 'porkchop', 'mutton', 'chicken', 'rabbit', 'cod', 'salmon',
+            'potato', 'golden_apple',
+          ]
+          const item = this.bot.inventory.items().find((i) => foodNames.includes(i.name))
+          if (!item) return makeResult(rid, { ok: false, error: 'item_not_found' })
+          await this.bot.equip(item, 'hand')
+          await this.bot.consume()
+          return makeResult(rid, { ok: true, effect: 'observed' })
+        }
+        case 'flee': {
+          const p = this.position()
+          const from = Array.isArray(params.from) ? params.from : [p[0] - 1, p[2] - 1]
+          let dx = p[0] - from[0]
+          let dz = p[2] - from[1]
+          const len = Math.hypot(dx, dz) || 1
+          dx /= len
+          dz /= len
+          const dist = params.distance ?? 10
+          const x = p[0] + dx * dist
+          const z = p[2] + dz * dist
+          this.bot.pathfinder.setGoal(new goals.GoalNear(x, p[1], z, 2))
+          await this.waitArrive(x, p[1], z, 3, 15000)
+          return makeResult(rid, { ok: true, effect: 'observed' })
+        }
+        case 'jump': {
+          this.bot.setControlState('jump', true)
+          await sleep(250)
+          this.bot.setControlState('jump', false)
+          return makeResult(rid, { ok: true, effect: 'observed' })
+        }
+        case 'hunt': {
+          const animalNames = ['cow', 'pig', 'sheep', 'chicken', 'rabbit', 'cod', 'salmon']
+          const target = Object.values(this.bot.entities || {})
+            .filter((e) => e !== this.bot.entity && animalNames.some((n) => String(e.name || '').toLowerCase().includes(n)))
+            .sort((a, b) => a.position.distanceTo(this.bot.entity.position) - b.position.distanceTo(this.bot.entity.position))[0]
+          if (!target) return makeResult(rid, { ok: false, error: 'no_animal' })
+          this.bot.pathfinder.setGoal(new goals.GoalFollow(target, 2), true)
+          await sleep(500)
+          if (target.position.distanceTo(this.bot.entity.position) <= 4.5) this.bot.attack(target)
+          return makeResult(rid, { ok: true, effect: 'observed' })
+        }
+        case 'gather': {
+          const wanted = String(params.block || 'oak_log')
+          const p = this.position()
+          const block = this.bot.findBlock({
+            point: this.bot.entity.position,
+            matching: (b) => b && b.name && b.name.includes(wanted),
+            maxDistance: params.radius ?? 24,
+          })
+          if (!block) return makeResult(rid, { ok: false, error: 'block_not_found' })
+          this.bot.pathfinder.setGoal(new goals.GoalNear(block.position.x, block.position.y, block.position.z, 2))
+          await this.waitArrive(block.position.x, block.position.y, block.position.z, 2.5, 20000)
+          const fresh = this.bot.blockAt(block.position)
+          if (!fresh || fresh.name === 'air') return makeResult(rid, { ok: false, error: 'block_gone' })
+          await this.bot.dig(fresh)
+          return makeResult(rid, { ok: true, effect: 'observed', evidence: { block: block.name } })
+        }
+        case 'sleep': {
+          const bed = this.bot.findBlock({
+            point: this.bot.entity.position,
+            matching: (b) => b && String(b.name || '').endsWith('_bed'),
+            maxDistance: 8,
+          })
+          if (!bed) return makeResult(rid, { ok: false, error: 'bed_not_found' })
+          this.bot.pathfinder.setGoal(new goals.GoalNear(bed.position.x, bed.position.y, bed.position.z, 1))
+          await this.waitArrive(bed.position.x, bed.position.y, bed.position.z, 2, 10000)
+          await this.bot.sleep(bed)
           return makeResult(rid, { ok: true, effect: 'observed' })
         }
         case 'stop': {

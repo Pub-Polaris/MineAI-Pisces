@@ -5,7 +5,7 @@
  *   node mc-bot/main.mjs --host 127.0.0.1 --port 25665 --username Sakura
  */
 import { MineflayerBody } from './bodies/mineflayer.mjs'
-import { SakuraLite } from './sakura.mjs'
+import { SakuraBrain } from './brain/executor.mjs'
 
 function arg(name, fallback) {
   const i = process.argv.indexOf('--' + name)
@@ -26,7 +26,7 @@ async function session() {
   const body = new MineflayerBody({ ...cfg, log })
   await body.connect()
   log('joined as', body.username, 'at', body.position())
-  const sakura = new SakuraLite({ body, log, name: cfg.username })
+  const sakura = new SakuraBrain({ body, log })
   sakura.start()
   return { body, sakura }
 }

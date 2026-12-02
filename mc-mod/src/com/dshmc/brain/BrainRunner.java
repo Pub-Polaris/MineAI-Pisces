@@ -58,6 +58,9 @@ public final class BrainRunner {
     private static long lastRespawnAt = 0;
     /** 重生后的短暂无敌窗口：防止"复活即被怪围死"的死亡循环 */
     private static long respawnInvulnUntil = 0;
+    /** 连续死亡检测：上次死亡时间 / 120s 内的连续次数（第二次死亡就换安全点） */
+    private static long lastDeathAt = 0;
+    private static int deathStreak = 0;
     /** 人工指令之后让路到什么时候 */
     private static volatile long manualUntil = 0;
     private static String currentGoal = null;
@@ -86,6 +89,8 @@ public final class BrainRunner {
     /** 这一段散步开始时她在哪 / 连续几次「走了但没动」 */
     private static BlockPos wanderLegStart = null;
     private static int wanderStuck = 0;
+    /** 连续几次「附近根本选不出可达目标」（2026-12-02：这种卡死原来不会触发自救） */
+    private static int wanderNoTarget = 0;
     /** 玩家移动/静止判定 */
     private static java.util.UUID lastOtherId = null;
     private static double lastOtherX = 0, lastOtherZ = 0;
@@ -263,6 +268,10 @@ public final class BrainRunner {
             if (p.isDeadOrDying()) {
                 if (cfg.behavior.autoRespawn && now - lastRespawnAt > 3000) {
                     lastRespawnAt = now;
+                    long nowDeath = System.currentTimeMillis();
+                    if (nowDeath - lastDeathAt <= 120_000L) deathStreak++;
+                    else deathStreak = 1;
+                    lastDeathAt = nowDeath;
                     try {
                         // 服务端假玩家没有"重生"按钮，也**不能**走 PlayerList.respawn：
                         // 那条路会 new 一个普通 ServerPlayer，我们的 FakePlayer 子类、
@@ -313,6 +322,26 @@ public final class BrainRunner {
                             } else {
                                 Log.info("[RESPAWN] 重生点有怪（" + threat.getType().getDescriptionId()
                                         + "），先撤");
+                            }
+                        }
+                        // 2026-12-02：120s 内第二次死亡 = 死亡循环，不再只靠“先撤”赌运气；
+                        // 强制换一个 64 格内、20 格无怪的安全点，并把家挪过去。
+                        if (deathStreak >= 2) {
+                            BlockPos safe = ServerActions.findSafeSpot(p, 64);
+                            if (safe != null && p.blockPosition().distSqr(safe) > 64) {
+                                p.teleportTo(safe.getX() + 0.5, safe.getY(), safe.getZ() + 0.5);
+                                p.setDeltaMovement(0, 0, 0);
+                                ServerActions.stop(p);
+                                try {
+                                    com.dshmc.brain.MotiveStore.get().setHome(
+                                            safe.getX(), safe.getY(), safe.getZ());
+                                } catch (Throwable ignored) {
+                                }
+                                Log.info("[RESPAWN] 120s 内连续死亡 " + deathStreak
+                                        + " 次 → 强制换安全点 " + safe.toShortString());
+                            } else if (safe == null) {
+                                Log.info("[RESPAWN] 120s 内连续死亡 " + deathStreak
+                                        + " 次，但 64 格内没找到安全点（无敌 8s）");
                             }
                         }
                         // 死亡掉落：记下死亡点，白天/安全时回去捡装备（掉落物 5 分钟后消失）
@@ -870,6 +899,12 @@ public final class BrainRunner {
                 }
                 if (target == null) target = fallback;
                 if (target == null) {
+                    // 2026-12-02：以前这里只会暂停 20~30s，永远不触发自救；
+                    // 1×1 井/封闭角落会永久卡死。连续两轮选不出目标 → 垫高/挖开/换安全点。
+                    if (wanderNoTargetStep(p)) {
+                        Log.info("[WANDER] 连续选不出目标 → 自救（垫高/挖开/换安全点）");
+                        return true;
+                    }
                     wanderFail++;
                     // 走不到就别每 500ms 重试一次最贵的 A*：安静站 20~30 秒再试
                     if (wanderFail >= 3) {
@@ -879,9 +914,11 @@ public final class BrainRunner {
                     }
                     return true;
                 }
+                wanderNoTarget = 0;
                 boolean ok = ServerActions.walkTo(p, target.getX(), target.getY(),
                         target.getZ(), 192, 30);
                 if (ok) {
+                    wanderNoTarget = 0;
                     wanderHeading = ang;
                     wanderGoal = target;
                     wanderLegTarget = target;
@@ -1639,6 +1676,29 @@ public final class BrainRunner {
         if (!"air".equals(ServerActions.idAt(level, front))
                 && ServerActions.dig(p, front)) return true;
         return false;
+    }
+
+    /**
+     * 连续选不出 WANDER 目标时的自救（2026-12-02）。
+     * 返回 true 表示已经开始垫高/挖开/传送；WANDER 与自检共用。
+     */
+    public static boolean wanderNoTargetStep(ServerPlayer p) {
+        if (p == null) return false;
+        if (++wanderNoTarget < 2) return false;
+        wanderNoTarget = 0;
+        if (tryWanderUnstick(p)) return true;
+        BlockPos safe = ServerActions.findSafeSpot(p, 40);
+        if (safe == null) return false;
+        p.teleportTo(safe.getX() + 0.5, safe.getY(), safe.getZ() + 0.5);
+        p.setDeltaMovement(0, 0, 0);
+        ServerActions.stop(p);
+        Log.info("[WANDER] 自救仍出不去，换安全点 " + safe.toShortString());
+        return true;
+    }
+
+    /** 连续死亡判定（纯函数；重生与自检共用）。 */
+    public static boolean consecutiveDeaths(long now, long lastDeath, int streak) {
+        return streak >= 2 && now - lastDeath <= 120_000L;
     }
 
     /** 闲逛/探索的方向轮换，避免一直撞同一面墙 */

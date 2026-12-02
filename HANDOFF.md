@@ -10,7 +10,7 @@
 
 **她跑在服务端进程里**，能自己选目标、走、爬、挖、种田、盖房、围院子、整理、骑猪/船、
 夜里自保、溺水自救、接话/多轮对话，且**混合策略（仅 survive 用模型）已上线**。
-验证是 **`node tools/e2e.mjs`**（**50 个场景**），分三层：
+验证是 **`node tools/e2e.mjs`**（**71 个场景，默认 65**），分三层：
 L0 离线门禁（改完必跑）/ L1 安全集（`--quick`，不改世界）/ L2 全量（会改世界，只在 `.data/testserver`）。
 **日常玩不要跑全量**；真服 e2e 必须 `--yes`，全量前自动快照，回滚用 `node tools/world-restore.mjs`。
 
@@ -244,4 +244,4 @@ furnace status|put|take|smelt [item] [n] | status | trace on|off|status
 
 - 新增 `mc-bot/`：M6.0 Body Contract v0 + M6.2a Mineflayer 无头客户端原型。
 - 本地验收：`.data/vanilla-server`（1.21.1，25665）上 `node mc-bot/test/local-connect.test.mjs` **7 项 PASS**（登录/聊天回话/跟随/挖/放/重连）。
-- 下一步：M6.1 S 模式、M6.4 跨身体决策、M6.2b 公共服。详见 `docs/DSH/全能形态_261202.md`。
+- 下一步：M6.1 S 模式、M6.4b 完整决策/记忆迁移、M6.2b 公共服。详见 `docs/DSH/全能形态_261202.md`。

@@ -9,12 +9,20 @@
 ## 目录
 
 ```
-contract/body-contract.mjs   观察/动作/回执/能力协商（v0）
-bodies/mineflayer.mjs        Mineflayer 身体适配器（observe + act）
-sakura.mjs                   原型行为：被点名回话 / 跟随最近玩家 / 闲逛
-main.mjs                     CLI：连接 + 断线重连
+contract/body-contract.mjs   观察/动作/回执/能力协商（v1，兼容 v0）
+bodies/mineflayer.mjs        Mineflayer 身体适配器（observe + act：move/eat/flee/hunt/gather/sleep…）
+brain/feature.mjs            观察 → 与 Java Feature 对齐的特征
+brain/reflex.mjs             L0 反射（7 条，与 Java Reflex 对应）
+brain/goals.mjs              L1 效用目标（survive/gather_wood/get_food/shelter/follow/return_home/idle）
+brain/decide.mjs             反射 → 跟随维护 → 风险门 → 目标承诺
+brain/executor.mjs           SakuraBrain：观察→决策→执行（main.mjs 默认用它）
+sakura.mjs                   最小 demo（回话/跟随/闲逛），测试仍用它做对照
+main.mjs                     CLI：Mineflayer 身体 + SakuraBrain + 断线重连
 test/contract.test.mjs       Body Contract 纯测试（无需服务器）
+test/brain.test.mjs          决策核纯测试（反射/目标/风险门/日程/承诺）
+test/parity.test.mjs         trace fixture 的公式 parity（与 Java scores 只差日程倍率）
 test/local-connect.test.mjs  本地 vanilla 服验收（登录/聊天/跟随/挖/放/重连）
+test/survival.test.mjs       僵尸威胁下 Brain 接管 20s 不死
 ```
 
 ## 安装
@@ -30,8 +38,9 @@ npm install
 
 ```bash
 cd mc-bot
-node test/contract.test.mjs
+npm test                       # contract + brain + parity
 node test/local-connect.test.mjs
+node test/survival.test.mjs    # 本地 vanilla 服需在跑
 ```
 
 `local-connect.test.mjs` 会起两个客户端（Sakura + Tester），Tester 用 OP 给物品/传送，

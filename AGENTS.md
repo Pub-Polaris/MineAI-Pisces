@@ -19,7 +19,7 @@
 ```
 server/FakePlayer     假玩家（ServerPlayer 子类，自己驱动 tick）
 server/ServerActions  走/爬/挖/放/用/打 + 最后两格精走 + 保命动作
-server/SelfTest       /dshmc selftest 场景（69 个）
+server/SelfTest       /dshmc selftest 场景（71 个）
 brain/BrainRunner     每 500ms 决策；AI 死亡复活；无资源时探索
 brain/{Reflex,Goals,Decide,Plan,Pickup}
 brain/{Motive,MotiveStore}  动机层：anchor/code/obsession（不进效用求和，见 docs/THESIS.md §11）
@@ -46,7 +46,7 @@ bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs
 | `node tools/setup-testserver.mjs [--dir ...]` | 装 headless NeoForge 测试服（幂等） |
 | `node tools/testserver.mjs start\|stop\|status\|console\|reset [--dir ...]` | 启停/RCON（PID 文件，绝不批量杀 javaw） |
 | `node tools/e2e.mjs --quick` | L1 安全回归（8 场景，不改世界；默认 testserver） |
-| `node tools/e2e.mjs` | L2 全量（69 场景，会改世界；testserver）；**默认跳过 smelt/mine/farm 系 6 个慢场景，跑 63 个约 200s**；`--slow` 才含全部 69 个 |
+| `node tools/e2e.mjs` | L2 全量（71 场景，会改世界；testserver）；**默认跳过 smelt/mine/farm 系 6 个慢场景，跑 65 个约 190s**；`--slow` 才含全部 71 个 |
 | `node tools/e2e.mjs --fast --scenario x` | 服务器已在跑时直接复用（不构建/不部署/不重启），单场景约 2s |
 | `node tools/e2e.mjs --quick --no-restart --yes --dir P:\MCS` | 对运行中的真服发安全集（不重启） |
 | `node tools/world-restore.mjs --list / --restore ...` | 世界快照列表/回滚（L2 前自动快照） |
@@ -74,12 +74,14 @@ bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs
 
 ## mc-bot（M6 全能形态原型，2026-12-02）
 
-- `mc-bot/` 是 **C 模式原型**：Mineflayer 无头客户端 + Body Contract v0（观察/动作/回执），不依赖服务端 mod；完整 Java 决策脑仍在 `mc-mod`。
-- 跑法：`cd mc-bot && npm install`；纯测试 `node test/contract.test.mjs`；本地验收 `node test/local-connect.test.mjs`（需 `.data/vanilla-server` 在 127.0.0.1:25665 跑）。
+- `mc-bot/` 是 **C 模式原型**：Mineflayer 无头客户端 + Body Contract v1（兼容 v0）+ `brain/` 决策核（M6.4a：反射/目标子集/风险门/承诺），不依赖服务端 mod；完整 Java 决策脑仍在 `mc-mod`。
+- 跑法：`cd mc-bot && npm install`；纯测试 `npm test`（contract/brain/parity；parity 用 `test/fixtures/parity-decisions.jsonl`）；本地验收 `node test/local-connect.test.mjs`、`node test/survival.test.mjs`（需 `.data/vanilla-server` 在 127.0.0.1:25665 跑）。
 - 本地 vanilla 服：`.data/vanilla-server`（vanilla 1.21.1、offline、flat、peaceful；`ops.json` 里写 Sakura/Tester 的离线 UUID；`.data/` gitignored）。
-- 坑：Mineflayer 1.21.1 的 `bot.inventory.items()` 是**函数**不是数组；`placeBlock` 目标格必须是**空气**且下方有支撑；刚挖过的格会收到 stale air update（换干净位置/等 1s）；`hideErrors:true` 可压 registry 的 PartialReadError 噪音。
+- 坑：Mineflayer 1.21.1 的 `bot.inventory.items()` 是**函数**不是数组；`placeBlock` 目标格必须是**空气**且下方有支撑；刚挖过的格会收到 stale air update（换干净位置/等 1s）；`hideErrors:true` 可压 registry 的 PartialReadError 噪音；`chooseGoal` 的 parity 只差日程倍率（1/1.25/0.5），不要拿 Java 最终 goal 直接比（日程/滞后/反射会差）。
 
 ## 验证与门禁（改完必跑）
+
+- M1 修复（2026-12-02）：`BrainRunner.WANDER` 连续 2 轮选不出目标 → `tryWanderUnstick`/`findSafeSpot`；120s 内第 2 次死亡 → 强制换 64 格安全点并 setHome。自检 `wander-no-target`/`respawn-safe-loop`（e2e ALL 71，默认 65）。
 
 ```bash
 node tools/test-astar.mjs      # A*（含预算回归）
@@ -88,7 +90,7 @@ node tests/run-all.mjs         # 插件侧 6 套（LEGACY 代码的测试，仍�
 node tools/check-linkage.mjs   # 联动 8 项（版本/配置键/词汇/动作契约/字段/import/SELFTEST/端口）
 node tools/test-trace-stats.mjs # trace-stats / trace-dataset 的 fixture 自测
 node tools/e2e.mjs --quick --fresh                 # L1 安全集（干净世界；测试世界被场景改脏时用 --fresh）
-node tools/e2e.mjs                                # L2 全量 69 场景（会改世界，只 testserver；默认跳过 6 个慢场景）
+node tools/e2e.mjs                                # L2 全量 71 场景（会改世界，只 testserver；默认跳过 6 个慢场景）
 node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 ```
 

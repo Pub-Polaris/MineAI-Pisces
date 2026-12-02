@@ -1158,7 +1158,13 @@ public final class BrainRunner {
             return new Decide.Decision("act", "social:assist", "companion", null,
                     Action.assist(), "帮他打怪", null, false, "social", null);
         }
-        if (dist <= 4.0) return null;             // 已经在旁边
+        // 自主性门（2026-12-02 用户反馈）：以前玩家在 24 格内就无条件跟，
+        // 覆盖了所有其他目标。现在只有“她闲着 + 玩家在动 + 距离>4”才跟；
+        // 她正在做事/玩家站着不动 → 去干自己的事（WANDER/目标层）。
+        boolean idle = currentGoal == null || "idle".equals(currentGoal)
+                || "companion".equals(currentGoal) || "follow_player".equals(currentGoal);
+        boolean playerMoving = other.getDeltaMovement().horizontalDistanceSqr() > 1.0E-4;
+        if (!com.dshmc.brain.Social.shouldFollow(idle, playerMoving, dist)) return null;
         return new Decide.Decision("act", "social:follow-human", "companion", null,
                 Action.followCasual(), "跟着人", null, false, "social", null);
     }

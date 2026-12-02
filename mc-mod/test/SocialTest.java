@@ -50,6 +50,13 @@ public final class SocialTest {
                 Social.decideTogether(20, false, true, true, 0, false) == Social.Reaction.NONE,
                 String.valueOf(Social.decideTogether(20, false, true, true, 0, false)));
 
+        // 自主性门（2026-12-02）：不再“玩家在 24 格内就无条件跟”
+        t("闲着+他在动+8 格 -> 跟", Social.shouldFollow(true, true, 8), "true");
+        t("闲着+他站着+8 格 -> 不跟（自己过日子）", !Social.shouldFollow(true, false, 8), "false");
+        t("在忙+他在动+8 格 -> 不跟", !Social.shouldFollow(false, true, 8), "false");
+        t("太近 -> 不跟", !Social.shouldFollow(true, true, 3), "false");
+        t("太远 -> 不跟", !Social.shouldFollow(true, true, 20), "false");
+
         System.out.println("\n  Social: " + pass + " passed / " + fail + " failed");
         if (fail > 0) System.exit(1);
     }

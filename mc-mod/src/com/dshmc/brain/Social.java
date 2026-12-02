@@ -44,6 +44,15 @@ public final class Social {
         return dist >= 8 && dist <= 24;
     }
 
+    /**
+     * 自主性门：只有她闲着、玩家在动、距离超过 FOLLOW_GAP 时才跟。
+     * 玩家站着不动/她正在做事 → 不跟，让她过自己的日子。
+     * （2026-12-02 用户反馈：“完全只会跟着玩家，没有其他自主决定”）
+     */
+    public static boolean shouldFollow(boolean idle, boolean playerMoving, double dist) {
+        return idle && playerMoving && dist > FOLLOW_GAP && dist <= NOTICE_DIST;
+    }
+
     public static Reaction decide(double playerDist, boolean hasOwnBusiness,
                                   long sinceSeenSec, boolean idle) {
         if (playerDist > NOTICE_DIST) return Reaction.NONE;

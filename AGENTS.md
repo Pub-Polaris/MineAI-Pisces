@@ -86,6 +86,7 @@ bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs
 ## 验证与门禁（改完必跑）
 
 - M1 修复（2026-12-02）：`BrainRunner.WANDER` 连续 2 轮选不出目标 → `tryWanderUnstick`/`findSafeSpot`；120s 内第 2 次死亡 → 强制换 64 格安全点并 setHome。自检 `wander-no-target`/`respawn-safe-loop`（e2e ALL 71，默认 65）。
+- 自主性（2026-12-02）：`Social.shouldFollow` 只在“闲着 + 玩家在动 + 距离>4”时跟；她做事/玩家站着不动时继续自己的目标（修“只会跟着玩家”）。
 
 ```bash
 node tools/test-astar.mjs      # A*（含预算回归）

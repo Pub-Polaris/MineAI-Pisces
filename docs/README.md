@@ -71,6 +71,7 @@
 | [DSH/方块交互_261129.md](DSH/方块交互_261129.md) | 通用右键/穿门/睡觉跳夜；自检 use/sleep/door-walk |
 | [DSH/动机退避_261129.md](DSH/动机退避_261129.md) | 动机也吃退避：10s→120s 按目标到期 |
 | [M5_盲评怎么做.md](M5_盲评怎么做.md) | 真人盲评 3 步：填 blind-sheet 0/1/2 → JSONL → eval-sheet --score |
+| [DSH/GameBot依赖链_261202.md](DSH/GameBot依赖链_261202.md) | GameBot/Minaret 依赖链工程分析：每个节点对我们的正向/反向作用、接入路径与风险 |
 | [DSH/MC源码_1.21.1.md](DSH/MC源码_1.21.1.md) | 反编译 1.21.1 jar：Vineflower 工具、苦力怕刷怪/睡眠/背包槽位的代码核对 |
 | [DSH/测试分层_261129.md](DSH/测试分层_261129.md) | 三层测试 / 世界快照与回滚 / 状态泄漏修复 |
 | [ALIGNMENT.md](ALIGNMENT.md) | 四根柱子（地基/理解/学习/陪伴）+ HID 映射 + 颗粒度约定 |

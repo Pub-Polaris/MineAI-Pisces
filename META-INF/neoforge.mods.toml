@@ -1,0 +1,24 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "MIT"
+
+[[mods]]
+modId = "minaret"
+version = "1.0.2"
+displayName = "Minaret"
+description = '''ð¼ WebSocket chat & command bridge'''
+authors = "dev"
+
+[[dependencies.minaret]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1.172,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.minaret]]
+modId = "minecraft"
+type = "required"
+versionRange = "[1.21.1]"
+ordering = "NONE"
+side = "BOTH"

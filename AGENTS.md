@@ -71,6 +71,7 @@ bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs
 | `node tools/test-audit-diff.mjs` | audit-diff fixture 自测（9 项） |
 | `node tools/launch-client.mjs ... --brain` | 人工旁观用客户端（默认不启客户端半边） |
 | `node tools/stop-client.mjs --wait 15000` | 只按窗口标题白名单关客户端 |
+| `node tools/selfhost.mjs start\|status\|stop\|backup\|list` | S 模式：复制本地存档起 vanilla 隔离服（127.0.0.1，RCON 停服），Mineflayer/玩家可加入 |
 
 ## mc-bot（M6 全能形态原型，2026-12-02）
 
@@ -372,6 +373,7 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 | `docs/KERNEL_BOUNDARY.md` | 内核/手/工具边界：DSH 只做身体，领域逻辑外置；改动足迹规则 |
 | `docs/ALIGNMENT.md` | 四根柱子（地基/理解/学习/陪伴）+ HID 映射 + 颗粒度约定 |
 | `docs/DSH/测试分层_261129.md` | 三层测试/世界快照/状态泄漏修复 |
+| `docs/DSH/S模式_261202.md` | M6.1：自建服/本地存档 MVP（selfhost.mjs） |
 | `docs/DSH/*_YYMMDD.md` | 每轮排查与思路记录 |
 | `HANDOFF.md` | 交接 |
 

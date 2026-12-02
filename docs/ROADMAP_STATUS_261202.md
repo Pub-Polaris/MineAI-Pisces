@@ -12,8 +12,8 @@
 | M2 日常与目标 | ✅（建造改手动） | 探索、整理、骑猪/骑船、24h 动机、自主决策 100%；**自动盖屋/围庇护所已按用户口径移除**，夜间跟随人+插火把 |
 | M3 关系与对话 | ✅ | 接话、多轮、跨重启记忆、回复率统计、familiarity 关系量化 |
 | M4 学习闭环 | ✅（仅 survive 混合） | 混合策略过门禁并上线：rule+survive 用模型，acc 97.9% / macroF1 73.4% > 规则 60.9%；线上 basis rule 96%/policy 4% |
-| M6 全能形态（C/S） | ⏳ **进行中：M6.0/M6.2a/M6.4a 已通** | M6.0 Body Contract v0 ✅；M6.2a 本地 7 项 ✅；M6.4a 决策核接 Mineflayer（parity 100%、僵尸 20s 存活）；S/公共服/完整记忆迁移待做 |
-| M5 像人评估 | ⏳ **只差真人盲评** | 评估报告 31 题（AI 草稿像人率 51.6%/可行率 93.5%/0 档 2）；盲评工作表 + 打分器 + 3 步指南已备好 |
+| M6 全能形态（C/S） | ⏳ **进行中：M6.0/M6.2a/M6.4a/M6.1-MVP 已通** | M6.0 Body Contract v0 ✅；M6.2a 本地 7 项 ✅；M6.4a 决策核接 Mineflayer；M6.1 S 模式 MVP（`tools/selfhost.mjs` + selfhost test PASS）；公共服/完整记忆迁移待做 |
+| M5 像人评估 | ✅ **改为客观指标（盲评 optional）** | 用 trace/audit 的死亡、卡死、动作成功率、资源增量、聊天回复率等世界真相指标；真人盲评降级为可选，理由：MC 玩家行为多样、人类评价噪声大（用户 2026-12-02） |
 
 ## 本轮之后新增（相对 roadmap 文档）
 
@@ -22,22 +22,24 @@
 - M3：familiarity 关系量化；
 - 观测：trace-stats 死亡指标、longrun-report、audit-diff、/dshmc stats。
 
-## 剩余（2026-12-02 18:45 更新）
+## 剩余（2026-12-02 19:15 更新）
 
-0. **M1 审计 #2**：测试服 e2e 65/65 已过；等 MCS 部署后 2h 窗口。
-1. **M5 真人盲评**：需要你（31 题）。
-2. **M6.1 S 模式 / M6.2b 公共服 / M6.4b**：见 `docs/DSH/全能形态_261202.md`。
+0. **M1 审计 #2**：已部署/重启 MCS（19:02），2h 窗口约 21:05 出数；测试服 e2e 65/65 已过。
+1. **M6.1 S 模式完整版**：MVP 已完成（`tools/selfhost.mjs` + selfhost test PASS）；补 LAN/权限/多存档。
+2. **M6.2b 公共服**：需要你提供账号/服务器许可；先做认证 + 人类化 + 限速。
+3. **M6.4b**：完整 Goals/状态机/记忆迁移。
+- M5 真人盲评降级为 **optional**；主口径改为客观世界指标（死亡/卡死/成功率/资源/回复率）。
 
 ## 历史（旧）
 
-1. **M1 审计 #2**：最终 2 小时窗口（00:38 起）约 02:40 出数；用 `node tools/audit-diff.mjs --before <首轮> --after <本轮>` 对比死亡数，达标即 M1 ✅。
-2. **M5 真人盲评（需要你）**：按 `docs/M5_盲评怎么做.md` 3 步填 31 题；≥2/3 判 2 档即 M5 达标。
+1. **M1 审计 #2**：最终 2 小时窗口（首轮 #1：45 次死亡）；用 `node tools/audit-diff.mjs --before <首轮> --after <本轮>` 对比死亡数，达标即 M1 ✅。
+2. **M5 真人盲评**：已降级 optional（见上；`eval-sheet --score` 仍可用）。
 
 ## 验证入口
 
 ```bash
 node tools/e2e.mjs --quick --fresh   # L1 8 场景
-node tools/e2e.mjs --fresh           # L2 54 场景
+node tools/e2e.mjs --fresh           # L2 65/71 场景
 node tools/trace-stats.mjs --dir P:\MCS\dshmc\trace\world --last-min 120   # 长跑指标
-node tools/eval-sheet.mjs --score verdicts.jsonl --dir docs/eval            # 盲评统计
+node tools/eval-sheet.mjs --score verdicts.jsonl --dir docs/eval            # 盲评统计（optional）
 ```

@@ -40,9 +40,9 @@ M4 学习闭环（2027 Q1）
 
         │
         ▼
-M5 像人评估（持续）
- MC-HLE 题集 + 三档盲评 + 真人时长对照
- "像人率"作为对外唯一数字
+M5 客观指标（盲评 optional）
+ 死亡/卡死/动作成功率/资源增量/聊天回复率，用世界真相说话
+ 真人盲评只作参考（用户 2026-12-02：玩家行为太多样，评价噪声大）
 
         │
         ▼
@@ -66,7 +66,7 @@ M6 全能形态（新增 2026-12-02，用户目标：全能）
 | **M3 关系与对话** | 能听懂并接话、关系有连续性 | talk-reply ✅；回复率/误触发率 ✅（talk-stats）；多轮 ✅；跨重启 ✅；**关系量化 familiarity ✅（回复计数，跨重启）** | ✅ 2026-12-01/02 |
 | **M4 学习闭环** | 从语料里学到可复用的策略 | 训练器/规则基线/门禁 ✅；**混合策略通过门禁并上线**（规则 + 仅 survive 用模型：acc 97.9% / macroF1 73.4% > 规则 60.9%；线上 basis: rule 96%/policy 4%）✅ 12-01 | ✅ 2026-12-01（仅 survive 混合） |
 | **M6 全能形态（C/S）** | 同一人格能在外部服（C）和自建/本地存档（S）里自己玩、聊天 | 见 §"M6 全能形态"：M6.0 Body Contract v0 ✅、M6.2a 本地 vanilla 服 7 项 ✅；S 一键起服、公共服待做；M6.4a 决策核已接 Mineflayer（parity 100%、僵尸 20s 存活） | ⏳ 进行中（2026-12-02：M6.0/M6.2a/M6.4a 已通） |
-| **M5 像人评估** | 用统一标尺衡量"像人" | 每轮功能后 MC-HLE 分数可复现（✅ `eval-run --write`，当前 51.6%/93.5%/0档2）；真人盲评 ≥ 2/3 认为"像玩家"（待做） | 持续 |
+| **M5 像人评估（改为客观指标）** | 用可复现的世界真相指标衡量，不再依赖真人盲评 | 每轮：trace-stats/audit 的死亡/小时、卡死、动作成功率、资源增量、聊天回复率、0 档硬伤；MC-HLE 仅参考。理由：用户 2026-12-02 指出 MC 玩家行为多样、人类评价噪声大 | ✅ 持续（盲评 optional） |
 
 ---
 
@@ -88,7 +88,7 @@ M6 全能形态（新增 2026-12-02，用户目标：全能）
 | 编号 | 目标 | 退出条件 |
 | --- | --- | --- |
 | **M6.0 Body Contract** | 定义观察/动作/能力协商协议（JSON），能同时驱动服务端 mod 和客户端身体 | 一份 schema + fixture；现有 Java 动作映射表；L0 校验 —— ✅ v0（`mc-bot/contract/body-contract.mjs` + `test/contract.test.mjs`） |
-| **M6.1 S 模式** | 她能自己起一个本地/专用服（或进玩家允许的本地存档），玩家能进来，她在里面自己玩 | 一条命令起隔离服 + Sakura 在线；玩家加入后能聊天/跟随；备份/停止可回滚；30 分钟不崩 |
+| **M6.1 S 模式** | 她能自己起一个本地/专用服（或进玩家允许的本地存档），玩家能进来，她在里面自己玩 | 一条命令起隔离服 + Sakura 在线；玩家加入后能聊天/跟随；备份/停止可回滚；30 分钟不崩）。**MVP ✅**（`tools/selfhost.mjs`：复制世界→起服→Mineflayer 加入→备份→停止；`mc-bot/test/selfhost.test.mjs` PASS） |
 | **M6.2 C 模式（无头客户端）** | 用 vanilla 协议客户端（Mineflayer）连外部服，服务器视为真玩家 | 本机 vanilla/Paper 测试服：登录/走/挖/放/聊天/重连 —— ✅ M6.2a 本地 7 项（`mc-bot/test/local-connect.test.mjs`）；公共服待做（需管理员允许） |
 | **M6.3 C 模式（真客户端桥，可选）** | 反作弊严格/需要真实画面时，用客户端桥控制真实 `Minecraft.player` | 客户端 1.21.1 进无 mod 服；外部可控移动/聊天；不触发明显反作弊 |
 | **M6.4 跨身体人格** | 同一套 Reflex/Goals/Decide/记忆/关系跑在不同身体上 | M6.4a ✅ 可执行子集（survive/gather_wood/get_food/shelter/follow/return_home/idle + 反射/风险门/承诺）接 Mineflayer；trace 公式 parity 100%（112 样本）、本地僵尸 20s 存活；完整 Goals/记忆迁移见 M6.4b |
@@ -100,7 +100,8 @@ M6 全能形态（新增 2026-12-02，用户目标：全能）
 - **M6.2a ✅**：`mc-bot/` Mineflayer 身体 + `SakuraLite` 原型；本地 vanilla 1.21.1 测试服（`.data/vanilla-server`，25665）跑通
   登录/spawn、OP 给物品、点名回话、跟随、挖方块、放方块、断线重连（7 项，`node mc-bot/test/local-connect.test.mjs`）。
 - **M6.4a ✅（2026-12-02）**：`mc-bot/brain/` 决策核（feature/reflex/goals/decide/executor）接 Mineflayer；`npm test` parity 100%、本地僵尸 20s 存活。
-- 下一步：M6.1（自建服/本地存档）、M6.4b（完整 Goals/记忆迁移）、M6.2b（公共服）、M6.3（真客户端桥）。
+- **M6.1 ✅ MVP（2026-12-02）**：`tools/selfhost.mjs`（复制本地存档→起 vanilla 服→Mineflayer 加入→备份→停止），见 `docs/DSH/S模式_261202.md`。
+- 下一步：M6.1 完整版（LAN/权限/多存档）、M6.4b（完整 Goals/记忆迁移）、M6.2b（公共服）、M6.3（真客户端桥）。
 
 ### 关键工程约束
 

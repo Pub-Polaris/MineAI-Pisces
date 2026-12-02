@@ -244,4 +244,5 @@ furnace status|put|take|smelt [item] [n] | status | trace on|off|status
 
 - 新增 `mc-bot/`：M6.0 Body Contract v0 + M6.2a Mineflayer 无头客户端原型。
 - 本地验收：`.data/vanilla-server`（1.21.1，25665）上 `node mc-bot/test/local-connect.test.mjs` **7 项 PASS**（登录/聊天回话/跟随/挖/放/重连）。
-- 下一步：M6.1 S 模式、M6.4b 完整决策/记忆迁移、M6.2b 公共服。详见 `docs/DSH/全能形态_261202.md`。
+- M6.1 S 模式 MVP 已完成：`tools/selfhost.mjs`（复制本地存档→起 vanilla 服→Mineflayer 加入→备份→停止），见 `docs/DSH/S模式_261202.md`。
+- 下一步：M6.1 完整版、M6.4b 完整决策/记忆迁移、M6.2b 公共服。

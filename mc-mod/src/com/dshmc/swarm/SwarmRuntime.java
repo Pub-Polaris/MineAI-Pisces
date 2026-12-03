@@ -418,8 +418,8 @@ public final class SwarmRuntime {
     private static Vec3 spawnPos(ServerLevel level, BlockPos spawn, int index) {
         int col = index % 10;
         int row = index / 10;
-        int x = spawn.getX() + (col - 4) * 2;
-        int z = spawn.getZ() + (row - 4) * 2;
+        int x = spawn.getX() + (col - 4) * 4;
+        int z = spawn.getZ() + (row - 4) * 4;
         int y = safeY(level, x, z, spawn.getY());
         return new Vec3(x + 0.5, y, z + 0.5);
     }

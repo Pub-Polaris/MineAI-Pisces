@@ -65,6 +65,9 @@ public final class SwarmAgentBody implements BodyAdapter {
     /** 控制模型连续 idle 后，用启发式接管一小段，避免整群站桩。 */
     private long heuristicUntil = 0;
     private long lastProductiveAt;
+    /** 基础资源采集：最近目标 / 下次扫描时间。 */
+    private net.minecraft.core.BlockPos resourceTarget;
+    private long nextGatherScanAt;
 
     private Vec3 wanderTarget;
     private long wanderPickedAt;
@@ -105,6 +108,12 @@ public final class SwarmAgentBody implements BodyAdapter {
     /** 手动触发一次决策（测试/命令用）。 */
     public void decide() {
         long now = now();
+        // 基础资源采集优先于 MLP：先让蜂群真的会找木头，而不是只在出生点扎堆。
+        if (maybeGather(now)) {
+            decisions++;
+            lastDecisionAt = now;
+            return;
+        }
         Map<String, Double> features;
         try {
             features = buildFeatures(now);
@@ -243,6 +252,77 @@ public final class SwarmAgentBody implements BodyAdapter {
             return;
         }
         wander(false);
+    }
+
+    /* ------------------------------ 基础资源采集 ------------------------------ */
+
+    /**
+     * 简单资源采集：扫附近原木 → 走过去 → 空手挖。
+     * 不做 A*（100 bot 同时寻路会压 tick），靠直走 + 卡住自救；先让“会找资源”成立。
+     */
+    private boolean maybeGather(long now) {
+        if (player.isUsingItem() || player.getHealth() < 12) return false;
+        if (nearestTarget(Monster.class, 8.0) != null) return false;
+        if (resourceTarget != null) {
+            var st = player.level().getBlockState(resourceTarget);
+            if (!st.is(net.minecraft.tags.BlockTags.LOGS)) resourceTarget = null;
+        }
+        if (resourceTarget == null) {
+            if (now < nextGatherScanAt) return false;
+            nextGatherScanAt = now + 4000;
+            resourceTarget = findNearbyLog(10);
+        }
+        if (resourceTarget == null) return false;
+        double dx = resourceTarget.getX() + 0.5 - player.getX();
+        double dy = resourceTarget.getY() + 0.5 - player.getY();
+        double dz = resourceTarget.getZ() + 0.5 - player.getZ();
+        double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (Math.abs(dy) > 2.5) {
+            resourceTarget = null;
+            return false;
+        }
+        if (dist <= 3.6) {
+            if (com.dshmc.server.ServerActions.dig(player, resourceTarget)) {
+                lastLabel = "gather";
+                actionCounts.merge("gather", 1, Integer::sum);
+                lastProductiveAt = now;
+                resourceTarget = null;
+                nextGatherScanAt = now + 2500;
+                return true;
+            }
+            resourceTarget = null;
+            return false;
+        }
+        player.faceToward(resourceTarget.getX() + 0.5, resourceTarget.getZ() + 0.5);
+        setControlState(new RawInputPolicy.ControlState(
+                true, false, false, false, false, false, false,
+                0f, 0f, false, false, -1));
+        lastLabel = "gather";
+        actionCounts.merge("gather", 1, Integer::sum);
+        lastProductiveAt = now;
+        return true;
+    }
+
+    /** 在半径内按 2 格步长找最近的、高度差 ≤2 的原木。 */
+    private net.minecraft.core.BlockPos findNearbyLog(int radius) {
+        var level = player.level();
+        net.minecraft.core.BlockPos best = null;
+        double bestD = Double.MAX_VALUE;
+        int px = player.getBlockX(), py = player.getBlockY(), pz = player.getBlockZ();
+        for (int x = px - radius; x <= px + radius; x += 2) {
+            for (int z = pz - radius; z <= pz + radius; z += 2) {
+                for (int y = py - 2; y <= py + 2; y++) {
+                    net.minecraft.core.BlockPos p = new net.minecraft.core.BlockPos(x, y, z);
+                    if (!level.getBlockState(p).is(net.minecraft.tags.BlockTags.LOGS)) continue;
+                    double d = p.distSqr(player.blockPosition());
+                    if (d < bestD) {
+                        bestD = d;
+                        best = p;
+                    }
+                }
+            }
+        }
+        return best;
     }
 
     /* ------------------------------ 具体行为 ------------------------------ */

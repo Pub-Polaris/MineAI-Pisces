@@ -261,19 +261,46 @@ public final class SwarmPlayer extends ServerPlayer {
         lastEscapeAt = now;
         lastProgressAt = now;
         try {
+            ServerLevel lv = (ServerLevel) level();
             net.minecraft.core.BlockPos safe = com.dshmc.server.ServerActions.findSafeSpot(this, 32);
             if (safe == null) {
-                ServerLevel lv = (ServerLevel) level();
-                int surface = lv.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, getBlockX(), getBlockZ());
-                int y = Math.max(surface + 1, lv.getMinBuildHeight() + 2);
-                safe = new net.minecraft.core.BlockPos(getBlockX(), y, getBlockZ());
+                safe = surfaceNear(lv, getBlockX(), getBlockZ());
+            } else {
+                // findSafeSpot 可能找到洞穴地面；优先回到同一列的地表，避免"换个坑继续卡"。
+                net.minecraft.core.BlockPos upper = surfaceNear(lv, safe.getX(), safe.getZ());
+                if (upper != null && upper.getY() > safe.getY() + 1) safe = upper;
             }
-            teleportTo((ServerLevel) level(), safe.getX() + 0.5, safe.getY(), safe.getZ() + 0.5, getYRot(), 0f);
+            if (safe == null) {
+                int surface = lv.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, getBlockX(), getBlockZ());
+                safe = new net.minecraft.core.BlockPos(getBlockX(), Math.max(surface + 1, lv.getMinBuildHeight() + 2), getBlockZ());
+            }
+            teleportTo(lv, safe.getX() + 0.5, safe.getY(), safe.getZ() + 0.5, getYRot(), 0f);
             setDeltaMovement(Vec3.ZERO);
             Log.info("[swarm] " + getGameProfile().getName() + " 卡住自救 → " + safe.toShortString());
         } catch (Throwable t) {
             Log.warn("[swarm] " + getGameProfile().getName() + " 卡住自救失败：" + t);
         }
+    }
+
+    /** 某列最高可站立点（优先地表，避免洞穴/坑底）。 */
+    private static net.minecraft.core.BlockPos surfaceNear(ServerLevel lv, int x, int z) {
+        int minY = lv.getMinBuildHeight() + 2;
+        int top = Math.min(lv.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) + 2,
+                lv.getMaxBuildHeight() - 2);
+        for (int y = top; y >= Math.max(minY, top - 16); y--) {
+            net.minecraft.core.BlockPos p = new net.minecraft.core.BlockPos(x, y, z);
+            var f = lv.getBlockState(p);
+            var h = lv.getBlockState(p.above());
+            var b = lv.getBlockState(p.below());
+            if (f.getCollisionShape(lv, p).isEmpty()
+                    && h.getCollisionShape(lv, p.above()).isEmpty()
+                    && !b.getCollisionShape(lv, p.below()).isEmpty()
+                    && f.getFluidState().isEmpty()
+                    && b.getFluidState().isEmpty()) {
+                return p;
+            }
+        }
+        return null;
     }
 
     private Entity nearestAttackable(double radius) {

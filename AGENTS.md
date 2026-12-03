@@ -264,8 +264,9 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 - **合成模型会整群站桩**：raw-input 合成模型对所有服务端近似特征可能全输出 idle；`SwarmAgentBody` 连续 2 次 idle
   后启发式接管 8s。正式训练必须用真人 raw-input 数据；**F9 → 调试 → 原始输入采集** 即可开关（写入 `config/dshmc.json` 的 `debug.recordInput`，不必再加 JAVA arg）。
 - **蜂群掉坑/仰头（2026-12-03 实拍修）**：MLP 的 pitch 增量会累积到 85° → 非攻击/使用时把 XRot 拉回 0；
-  `SwarmPlayer` 移动 4 秒无水平进展就 `findSafeSpot(32)` 传送自救（深坑/被挤住），不再只会跳两下。
-  MCS 100 bot 实测 `nofreeze` maxGap=72ms、进程约 4.8GB。
+  `SwarmPlayer` 移动 4 秒无水平进展就 `findSafeSpot(32)` 传送自救，且优先回到**同一列地表**（不再换到洞穴里）；
+  出生网格间距 2→4 格，避免 100 个挤成一团；`SwarmAgentBody` 增加附近原木扫描 + 走过去空手挖（`gather`）。
+  MCS 100 bot 实测 `nofreeze` maxGap=72ms、进程约 4.8GB；26s 内 gather 42 次、items 16。
 - **状态摘要（2026-12-02）**：`/dshmc stats` 一行输出 hp/food/pos/home/policy/sword/torch/cobble/log/shelter/light；
   自检 `stats`。长跑监控用，不改世界。
 - **做剑（2026-12-02）**：没铁/石/木剑时，有 ≥2 圆石 + ≥1 木棍 → `maintenance:craft-sword` 直接合成石剑；

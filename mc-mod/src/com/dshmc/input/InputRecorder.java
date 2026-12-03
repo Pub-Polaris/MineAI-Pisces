@@ -28,7 +28,8 @@ import net.minecraft.world.level.LightLayer;
 import net.neoforged.fml.loading.FMLPaths;
 
 /**
- * 客户端「原始输入采集器」（可选，`-Ddshmc.recordInput=true`）。
+ * 客户端「原始输入采集器」：默认关；进游戏 **F9 → 调试 → 原始输入采集** 开关即可，
+ * 不需要再加 Java 启动参数（`-Ddshmc.recordInput=true` 仍保留给自动化/排障覆盖）。
  *
  * 目的：给离线训练的 MLP 收集 **真人 ← 原始输入 / 观察** 的对（behavior cloning）。
  * 每 tick 落一行 JSONL 到 `<gameDir>/dshmc/raw-input/<world>/input-<yyyyMMdd-HH>.jsonl`，
@@ -107,7 +108,7 @@ public final class InputRecorder {
 
     /* ------------------------------------------------------------ 开关 --- */
 
-    /** 是否开启采集。system property 只读一次；运行期可用 setEnabled 改。 */
+    /** 是否开启采集。日常由 F9 配置里的 debug.recordInput 控制；system property 只作自动化覆盖。 */
     public static boolean enabled() {
         if (disabledByError) return false;
         // 自动化/排障可用 -D 覆盖；日常用 F9 配置界面的「原始输入采集」开关。

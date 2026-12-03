@@ -35,7 +35,7 @@
 
 ## 2. 数据来源与 schema v1
 
-由客户端 mod `-Ddshmc.recordInput=true` 采集（`com.dshmc.input.InputRecorder`），
+由客户端 mod 采集（`com.dshmc.input.InputRecorder`）：进游戏按 **F9 → 调试 → 原始输入采集** 开启，写 `config/dshmc.json` 的 `debug.recordInput`；`-Ddshmc.recordInput=true` 仅作自动化覆盖。
 每 tick 一行 JSONL → `<gameDir>/dshmc/raw-input/<world>/input-<yyyyMMdd-HH>.jsonl`。
 
 一行（语义见 Java 类头注释）：
@@ -126,7 +126,7 @@ Java 侧只做前向推理（纯 Java 加载 `model.json`），不引入任何 P
 
 ## 6. 已知限制 / 风险
 
-- **目前只有合成数据**：真实数据需真人开 `-Ddshmc.recordInput=true` 游玩采集；
+- **目前只有合成数据**：真实数据需真人开 **F9 → 调试 → 原始输入采集** 游玩采集（无需 Java 参数）；
   合成 selftest 只证明管线/格式/GPU 可用，不代表游戏行为质量。
 - **schema 漂移**：`InputRecorder` 字段和本脚本 `feature_keys()` 必须同步改；
   Python 对缺字段宽容（补 0），但训练前应看 `badRows`，别静默训出废模型。

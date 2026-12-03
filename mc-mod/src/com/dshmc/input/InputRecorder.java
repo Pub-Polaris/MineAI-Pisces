@@ -77,7 +77,6 @@ public final class InputRecorder {
     private static final AtomicLong rows = new AtomicLong();
     private static final AtomicLong dropped = new AtomicLong();
 
-    private static volatile Boolean cachedEnabled = null;
     private static volatile boolean disabledByError = false;
     private static volatile boolean running = false;
     private static volatile String worldDir = "unknown";
@@ -111,17 +110,24 @@ public final class InputRecorder {
     /** 是否开启采集。system property 只读一次；运行期可用 setEnabled 改。 */
     public static boolean enabled() {
         if (disabledByError) return false;
-        Boolean b = cachedEnabled;
-        if (b == null) {
-            b = Boolean.parseBoolean(System.getProperty(PROP_ENABLE, "false"));
-            cachedEnabled = b;
+        // 自动化/排障可用 -D 覆盖；日常用 F9 配置界面的「原始输入采集」开关。
+        String prop = System.getProperty(PROP_ENABLE);
+        if (prop != null) return Boolean.parseBoolean(prop);
+        try {
+            return com.dshmc.config.UserConfig.get().debug.recordInput;
+        } catch (Throwable t) {
+            return false;
         }
-        return b;
     }
 
-    /** 运行期开关（给以后接 config / 指令用；现在默认由 system property 决定） */
+    /** GUI / 指令开关：写回 dshmc.json，下次启动仍然生效。 */
     public static void setEnabled(boolean on) {
-        cachedEnabled = on;
+        try {
+            var cfg = com.dshmc.config.UserConfig.get();
+            cfg.debug.recordInput = on;
+            cfg.markDirty();
+        } catch (Throwable ignored) {
+        }
         if (!on) stopped = true;
     }
 

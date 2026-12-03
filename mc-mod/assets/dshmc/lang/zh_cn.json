@@ -24,6 +24,7 @@
 
   "dshmc.config.logGiveUp": "打印放弃原因",
   "dshmc.config.dumpDecisions": "打印每次决策",
+  "dshmc.config.recordInput": "原始输入采集（MLP 训练）",
 
   "dshmc.config.section.status": "状态",
   "dshmc.config.section.mlp": "MLP 策略",

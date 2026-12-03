@@ -24,6 +24,7 @@
 
   "dshmc.config.logGiveUp": "Log why it gives up",
   "dshmc.config.dumpDecisions": "Log every decision",
+  "dshmc.config.recordInput": "Record raw input (MLP training)",
 
   "dshmc.config.section.status": "Status",
   "dshmc.config.section.mlp": "MLP policy",

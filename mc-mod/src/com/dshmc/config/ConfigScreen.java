@@ -134,6 +134,9 @@ public class ConfigScreen extends Screen {
                 () -> UserConfig.get().debug.logGiveUp, v -> UserConfig.get().debug.logGiveUp = v);
         y = onOff(x, y, "dshmc.config.dumpDecisions",
                 () -> UserConfig.get().debug.dumpDecisions, v -> UserConfig.get().debug.dumpDecisions = v);
+        y = onOff(x, y, "dshmc.config.recordInput",
+                () -> UserConfig.get().debug.recordInput,
+                v -> com.dshmc.input.InputRecorder.setEnabled(v));
 
         // 🔴 「完成」必须放在**可滚动内容里**，不能用固定底部坐标。
         //    因为 render 里 super.render 被 enableScissor 裁在可视区内，

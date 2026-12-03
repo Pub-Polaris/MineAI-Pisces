@@ -261,7 +261,7 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 - **服务端 100 bot 压测（2026-12-03）**：`SwarmRuntime` 100 个 ServerPlayer，testserver 上 `nofreeze` maxGap=64ms、进程约 0.9GB；
   需要 `server.properties max-players=120`（默认 20 会只生成 20 个）。动作每 bot 1–2s 错峰；100 个 A* 不要同时跑。
 - **合成模型会整群站桩**：raw-input 合成模型对所有服务端近似特征可能全输出 idle；`SwarmAgentBody` 连续 2 次 idle
-  后启发式接管 8s。正式训练必须用真人 raw-input 数据（`-Ddshmc.recordInput=true`）。
+  后启发式接管 8s。正式训练必须用真人 raw-input 数据；**F9 → 调试 → 原始输入采集** 即可开关（写入 `config/dshmc.json` 的 `debug.recordInput`，不必再加 JAVA arg）。
 - **状态摘要（2026-12-02）**：`/dshmc stats` 一行输出 hp/food/pos/home/policy/sword/torch/cobble/log/shelter/light；
   自检 `stats`。长跑监控用，不改世界。
 - **做剑（2026-12-02）**：没铁/石/木剑时，有 ≥2 圆石 + ≥1 木棍 → `maintenance:craft-sword` 直接合成石剑；

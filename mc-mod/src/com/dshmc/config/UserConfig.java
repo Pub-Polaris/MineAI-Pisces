@@ -92,6 +92,8 @@ public final class UserConfig {
         public boolean dumpDecisions = false;
         /** 落策略语料（JSONL，见 docs/TRACE.md）；默认关 */
         public boolean trace = false;
+        /** 客户端原始输入采集（raw-input JSONL，给 MLP 训练）；GUI 可开关，不必再加 -D */
+        public boolean recordInput = false;
         /** 心跳（beat）间隔秒数 */
         public int traceBeatSec = 10;
     }
@@ -192,6 +194,7 @@ public final class UserConfig {
             debug.logGiveUp = bool(d, "logGiveUp", debug.logGiveUp);
             debug.dumpDecisions = bool(d, "dumpDecisions", debug.dumpDecisions);
             debug.trace = bool(d, "trace", debug.trace);
+            debug.recordInput = bool(d, "recordInput", debug.recordInput);
             debug.traceBeatSec = num(d, "traceBeatSec", debug.traceBeatSec);
         }
     }
@@ -225,6 +228,7 @@ public final class UserConfig {
         d.addProperty("logGiveUp", debug.logGiveUp);
         d.addProperty("dumpDecisions", debug.dumpDecisions);
         d.addProperty("trace", debug.trace);
+        d.addProperty("recordInput", debug.recordInput);
         d.addProperty("traceBeatSec", debug.traceBeatSec);
         o.add("debug", d);
         return o;

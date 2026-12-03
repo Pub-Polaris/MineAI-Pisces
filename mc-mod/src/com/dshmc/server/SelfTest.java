@@ -794,6 +794,151 @@ public final class SelfTest {
                         + " staleNo=" + b2i(!stale));
                 current = null;
             }
+            case "night-shelter" -> {
+                // 夜间防幻翼的纯判据（不依赖世界）：夜间判定 / 方案矩阵 / 4 格掩体 / 返航分段
+                boolean night = com.dshmc.brain.NightSafety.isNight(18000)
+                        && !com.dshmc.brain.NightSafety.isNight(6000)
+                        && com.dshmc.brain.NightSafety.isNight(-5000); // floorMod 回绕
+                boolean matrix =
+                        com.dshmc.brain.NightSafety.plan(true, false, true, false, true, false, 99, 20, 20)
+                                == com.dshmc.brain.NightSafety.Plan.SLEEP
+                        && com.dshmc.brain.NightSafety.plan(true, false, false, true, false, false, 99, 20, 20)
+                                == com.dshmc.brain.NightSafety.Plan.HOLD
+                        && com.dshmc.brain.NightSafety.plan(true, false, false, false, true, false, 99, 20, 20)
+                                == com.dshmc.brain.NightSafety.Plan.SEARCH_COVER
+                        && com.dshmc.brain.NightSafety.plan(true, false, false, false, true, false, 3, 20, 20)
+                                == com.dshmc.brain.NightSafety.Plan.NONE;
+                boolean loopHold =
+                        com.dshmc.brain.NightSafety.plan(true, false, false, true, false, true, 99, 20, 20)
+                                == com.dshmc.brain.NightSafety.Plan.HOLD;
+                boolean fallback = com.dshmc.brain.NightSafety.fallback(true, true)
+                        == com.dshmc.brain.NightSafety.Plan.DIG_IN
+                        && com.dshmc.brain.NightSafety.fallback(false, true)
+                        == com.dshmc.brain.NightSafety.Plan.BUILD_COVER
+                        && com.dshmc.brain.NightSafety.fallback(false, false)
+                        == com.dshmc.brain.NightSafety.Plan.NONE;
+                int[][] cover = com.dshmc.brain.NightSafety.coverOffsets(0);
+                boolean coverOk = cover.length == 4
+                        && cover[0][0] == 1 && cover[0][1] == 0
+                        && cover[2][1] == 2
+                        && cover[3][0] == 0 && cover[3][1] == 2 && cover[3][2] == 0;
+                int[] far = com.dshmc.brain.NightSafety.legTarget(0, 0, 100, 0, 24, 0);
+                double farLen = Math.hypot(far[0], far[1]);
+                boolean legOk = farLen >= 23 && farLen <= 25 && Math.abs(far[1]) <= 1;
+                int[] near = com.dshmc.brain.NightSafety.legTarget(0, 0, 10, 0, 24, 0);
+                boolean nearOk = near[0] == 10 && near[1] == 0;
+                int[] detour = com.dshmc.brain.NightSafety.legTarget(0, 0, 100, 0, 24, 1);
+                boolean detourOk = Math.abs(detour[1]) >= 8;
+                boolean ok = night && matrix && loopHold && fallback && coverOk && legOk && nearOk && detourOk;
+                report(name, ok, "night=" + b2i(night) + " matrix=" + b2i(matrix)
+                        + " loopHold=" + b2i(loopHold) + " fallback=" + b2i(fallback)
+                        + " cover=" + b2i(coverOk) + " leg=" + b2i(legOk)
+                        + " near=" + b2i(nearOk) + " detour=" + b2i(detourOk));
+                current = null;
+            }
+            case "phantom-guard" -> {
+                // 真实世界判据：有顶/见天识别 + 现成掩体查找 + 挖坡候选 + 4 格掩体空间
+                ServerLevel level = (ServerLevel) p.level();
+                BlockPos feet = null;
+                // 先找一块"见天 + 能站 + 至少一侧能搭 4 格掩体"的平地（前面的场景会在世界里留坑/台）
+                outer:
+                for (int r = 0; r <= 8; r += 2) {
+                    int n = r == 0 ? 1 : 16;
+                    for (int i = 0; i < n; i++) {
+                        double ang = i * Math.PI * 2 / 16;
+                        int x = p.getBlockX() + (int) Math.round(Math.cos(ang) * r);
+                        int z = p.getBlockZ() + (int) Math.round(Math.sin(ang) * r);
+                        for (int dy = 2; dy >= -2; dy--) {
+                            BlockPos q = new BlockPos(x, p.getBlockY() + dy, z);
+                            if (!NightShelter.standable(level, q)) continue;
+                            if (!NightShelter.exposed(level, q)) continue;
+                            boolean space = false;
+                            for (int d = 0; d < 4 && !space; d++) {
+                                space = NightShelter.buildSpaceFree(level, q, d);
+                            }
+                            if (!space) continue;
+                            feet = q;
+                            break outer;
+                        }
+                    }
+                }
+                boolean hadSpot = feet != null;
+                if (feet == null) feet = p.blockPosition();
+                else if (!feet.equals(p.blockPosition())) {
+                    p.teleportTo(feet.getX() + 0.5, feet.getY(), feet.getZ() + 0.5);
+                    p.setDeltaMovement(0, 0, 0);
+                }
+                List<BlockPos> changed = new java.util.ArrayList<>();
+                List<net.minecraft.world.level.block.state.BlockState> old = new java.util.ArrayList<>();
+                try {
+                    // 头顶 3×3 先清空（脏世界里前面的场景会留方块/结构；记录 old 后恢复）
+                    int cleared = 0;
+                    for (int dx = -1; dx <= 1; dx++) {
+                        for (int dz = -1; dz <= 1; dz++) {
+                            BlockPos q = feet.offset(dx, 2, dz);
+                            if (level.getBlockState(q).isAir()) continue;
+                            changed.add(q);
+                            old.add(level.getBlockState(q));
+                            level.setBlockAndUpdate(q, Blocks.AIR.defaultBlockState());
+                            cleared++;
+                        }
+                    }
+                    boolean exposed = NightShelter.exposed(level, feet);
+                    boolean buildSpace = false;
+                    for (int d = 0; d < 4 && !buildSpace; d++) {
+                        buildSpace = NightShelter.buildSpaceFree(level, feet, d);
+                    }
+                    // 头顶盖 3×3 → 立刻应该算"有顶"（顺便让 findCoveredSpot 有东西可找）
+                    int roofPlaced = 0;
+                    for (int dx = -1; dx <= 1; dx++) {
+                        for (int dz = -1; dz <= 1; dz++) {
+                            BlockPos q = feet.offset(dx, 2, dz);
+                            if (!level.getBlockState(q).isAir()) continue;
+                            changed.add(q);
+                            old.add(level.getBlockState(q));
+                            level.setBlockAndUpdate(q, Blocks.COBBLESTONE.defaultBlockState());
+                            roofPlaced++;
+                        }
+                    }
+                    // 🔴 同一 tick 里天空光还没重算（canSeeSky 仍 true），必须靠几何判据"头顶上方实心"
+                    boolean solidAbove = level.getBlockState(feet.above(2)).isSolid();
+                    boolean covered = NightShelter.covered(level, feet);
+                    // 从旁边找：必须能找到"有顶且能站"的落点
+                    BlockPos found = NightShelter.findCoveredSpot(level, feet.offset(2, 0, 0), 12);
+                    boolean foundOk = found != null && NightShelter.covered(level, found)
+                            && NightShelter.standable(level, found);
+                    // 造一面 1×3 墙柱后应能认出可挖壁龛（挖进坡里 = 零材料掩体）
+                    BlockPos wallFoot = feet.offset(2, 0, 0);
+                    boolean noDigOnFlat = NightShelter.findDigSpot(level, feet) == null;
+                    for (int dy = 0; dy <= 2; dy++) {
+                        BlockPos q = wallFoot.above(dy);
+                        changed.add(q);
+                        old.add(level.getBlockState(q));
+                        level.setBlockAndUpdate(q, Blocks.STONE.defaultBlockState());
+                    }
+                    BlockPos dig = NightShelter.findDigSpot(level, feet);
+                    boolean digOk = dig != null && Math.abs(dig.getX() - wallFoot.getX()) <= 3
+                            && Math.abs(dig.getZ() - wallFoot.getZ()) <= 3;
+                    boolean ok = hadSpot && exposed && buildSpace && solidAbove && covered
+                            && foundOk && digOk;
+                    report(name, ok, "spot=" + b2i(hadSpot) + " exposed=" + b2i(exposed)
+                            + " buildSpace=" + b2i(buildSpace) + " covered=" + b2i(covered)
+                            + " solidAbove=" + b2i(solidAbove) + " canSky=" + b2i(level.canSeeSky(feet))
+                            + " roof=" + roofPlaced + " cleared=" + cleared
+                            + " found=" + b2i(foundOk) + " noDigFlat=" + b2i(noDigOnFlat)
+                            + " dig=" + b2i(digOk)
+                            + " digPos=" + (dig == null ? "null" : dig.toShortString()));
+                    // 恢复世界（自检不能留下方块/树洞）
+                } finally {
+                    for (int i = changed.size() - 1; i >= 0; i--) {
+                        try {
+                            level.setBlockAndUpdate(changed.get(i), old.get(i));
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                }
+                current = null;
+            }
             case "respawn-safe" -> {
                 // 重生被围：安全落点查找（平地 + 附近放几只僵尸，落点必须离它们远）
                 ServerLevel level = (ServerLevel) p.level();

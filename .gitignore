@@ -36,3 +36,7 @@ ref/
 # C# 构建产物
 tools/mlp-cs/bin/
 tools/mlp-cs/obj/
+
+# Python 训练器缓存
+tools/mlp-gpu/__pycache__/
+tools/mlp-gpu/.venv/

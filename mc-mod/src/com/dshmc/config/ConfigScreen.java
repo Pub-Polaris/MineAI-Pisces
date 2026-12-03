@@ -97,6 +97,37 @@ public class ConfigScreen extends Screen {
         y = intSlider(x, y, "dshmc.config.failLimit", 1, 20, 1,
                 () -> UserConfig.get().brain.failLimit, v -> UserConfig.get().brain.failLimit = v);
 
+        // 下面四组不是配置项，而是**把 /dshmc 指令发到服务器**的按钮：
+        // 服务端菜单只在聊天里出现；F9 里给同类入口，别让人再背指令。
+        y += 6;
+        y = header("dshmc.config.section.status", x, y);
+        y = note(x, y, "dshmc.config.status.note");
+        y = actionPair(x, y, "dshmc.config.action.menu", "dshmc menu",
+                "dshmc.config.action.stats", "dshmc stats");
+        y = actionPair(x, y, "dshmc.config.action.trace", "dshmc trace status",
+                "dshmc.config.action.audit", "dshmc audit");
+
+        y += 6;
+        y = header("dshmc.config.section.mlp", x, y);
+        y = actionPair(x, y, "dshmc.config.action.on", "dshmc mlp on",
+                "dshmc.config.action.off", "dshmc mlp off");
+        y = actionFull(x, y, "dshmc.config.action.status", "dshmc mlp status");
+
+        y += 6;
+        y = header("dshmc.config.section.swarm", x, y);
+        y = actionPair(x, y, "dshmc.config.action.swarm2", "dshmc swarm start 2",
+                "dshmc.config.action.swarm4", "dshmc swarm start 4");
+        y = actionPair(x, y, "dshmc.config.action.stop", "dshmc swarm stop",
+                "dshmc.config.action.status", "dshmc swarm status");
+
+        y += 6;
+        y = header("dshmc.config.section.llm", x, y);
+        y = actionPair(x, y, "dshmc.config.action.talkStatus", "dshmc talk status",
+                "dshmc.config.action.talkTest", "dshmc talk test");
+        y = actionPair(x, y, "dshmc.config.action.providers", "dshmc talk providers",
+                "dshmc.config.action.models", "dshmc talk models");
+        y = actionFull(x, y, "dshmc.config.action.reload", "dshmc talk reload");
+
         y += 6;
         y = header("dshmc.config.section.debug", x, y);
         y = onOff(x, y, "dshmc.config.logGiveUp",
@@ -213,6 +244,48 @@ public class ConfigScreen extends Screen {
         });
         add(b, y);
         return y + H + GAP;
+    }
+
+    /* ------------------------------------------------- 指令按钮（F9） --- */
+
+    /** 一行说明文字（不可点） */
+    private int note(int x, int y, String key) {
+        StringWidget w = new StringWidget(x, y, W, 12, Component.translatable(key), this.font);
+        add(w, y);
+        return y + 14;
+    }
+
+    /** 一行两个指令按钮（左/右半宽） */
+    private int actionPair(int x, int y, String key1, String cmd1, String key2, String cmd2) {
+        int half = (W - GAP) / 2;
+        add(commandButton(x, y, half, key1, cmd1), y);
+        if (key2 != null) add(commandButton(x + half + GAP, y, half, key2, cmd2), y);
+        return y + H + GAP;
+    }
+
+    /** 一行一个占满宽的指令按钮 */
+    private int actionFull(int x, int y, String key, String cmd) {
+        add(commandButton(x, y, W, key, cmd), y);
+        return y + H + GAP;
+    }
+
+    private Button commandButton(int x, int y, int w, String key, String command) {
+        return Button.builder(Component.translatable(key), b -> {
+                    sendCommand(command);
+                    // 这条界面会暂停单机世界（isPauseScreen），指令要等关掉界面才真正跑；
+                    // 而且回复在聊天栏 —— 点完直接回游戏，别让人以为按钮没反应。
+                    this.onClose();
+                })
+                .bounds(x, y, w, H).build();
+    }
+
+    /**
+     * 发一条服务端指令（单机发到集成服；多人要 OP，权限仍由命令自己的 requires 校验）。
+     * 不用客户端直接改服务端状态：两边该有的语义都在服务端指令里。
+     */
+    private void sendCommand(String command) {
+        if (this.minecraft == null || this.minecraft.player == null) return;
+        this.minecraft.player.connection.sendCommand(command);
     }
 
     /* --------------------------------------------------------- 渲染 --- */

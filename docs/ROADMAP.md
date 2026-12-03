@@ -1,4 +1,4 @@
-# Roadmap（2026-11-30 版）
+# Roadmap（2026-12-03 修正版）
 
 > 这是**方向与里程碑**，不承诺日期；技术细节见 `docs/NEXT_STEPS.md`，长期主张见 `docs/THESIS.md`。
 > 判据始终是 `DIRECTION.md`：别假、她自己玩、以世界真相为准。
@@ -46,11 +46,24 @@ M5 客观指标（盲评 optional）
 
         │
         ▼
-M6 全能形态（新增 2026-12-02，用户目标：全能）
-  C 模式（Connect）：以普通客户端连外部服，服务器把她当真玩家
-  S 模式（Self-host）：不依赖别人的服；能自建服务器或进本地存档
-  同一人格/记忆/关系跨身体：决策层与身体层解耦（Body Contract）
- "在哪都能自己玩、能聊天、像同一个人"
+M6 全能形态（2026-12-02；2026-12-03 改为 Java Body Contract）
+  C 模式（Connect）：外部服需要真客户端/协议库；Mineflayer 仅参考
+  S 模式（Self-host）：自建服/本地存档
+  同一人格跨身体：Body Contract 纯 Java 嵌入 mod，100 bot 也走服务端身体
+
+        │
+        ▼
+M7 MLP + 100 bot（2026-12-03 新增，P1）
+  原始输入 → 底层控制 MLP（forward/jump/look/attack/use/hotbar）
+  本机 GPU 离线训练（PyTorch XPU）→ Java 推理
+  服务端 SwarmRuntime：8→20→100 个假玩家互相交互
+  自身/全局/社会/分化四类指标 **只观察**，不接 reward
+
+        │
+        ▼
+M8 游戏内控制台（2026-12-03 新增，P1.5）
+  /dshmc menu 可点击聊天（原版客户端可用）+ F9 客户端 GUI
+  状态/MLP/Swarm/LLM/审计入口
 ```
 
 ---
@@ -65,7 +78,9 @@ M6 全能形态（新增 2026-12-02，用户目标：全能）
 | **M2 日常与目标** | 没有玩家在线时也在"过日子" | 动机保留 24h ✅；探索/建造（房子+院子+**自主盖屋**）/整理 ✅；骑乘 ✅（ride 猪 + ride-boat 船）；自主决策 100% ✅ | ✅ 2026-12-01 |
 | **M3 关系与对话** | 能听懂并接话、关系有连续性 | talk-reply ✅；回复率/误触发率 ✅（talk-stats）；多轮 ✅；跨重启 ✅；**关系量化 familiarity ✅（回复计数，跨重启）** | ✅ 2026-12-01/02 |
 | **M4 学习闭环** | 从语料里学到可复用的策略 | 训练器/规则基线/门禁 ✅；**混合策略通过门禁并上线**（规则 + 仅 survive 用模型：acc 97.9% / macroF1 73.4% > 规则 60.9%；线上 basis: rule 96%/policy 4%）✅ 12-01 | ✅ 2026-12-01（仅 survive 混合） |
-| **M6 全能形态（C/S）** | 同一人格能在外部服（C）和自建/本地存档（S）里自己玩、聊天 | 见 §"M6 全能形态"：M6.0 Body Contract v0 ✅、M6.2a 本地 vanilla 服 7 项 ✅；S 一键起服、公共服待做；M6.4a 决策核已接 Mineflayer（parity 100%、僵尸 20s 存活） | ⏳ 进行中（2026-12-02：M6.0/M6.2a/M6.4a 已通） |
+| **M6 全能形态（C/S）** | 同一人格能换身体；外部服/自建服都能玩 | Body Contract 改为**纯 Java 嵌入**；Mineflayer JS 冻结为 LEGACY；S 模式 MVP 保留；C 模式公共服待 Java 客户端/协议库；M6.4b 待做 | ⏳ 2026-12-03 重构中 |
+| **M7 MLP + 100 bot** | 原始输入 MLP；服务端 100 bot 互相交互；四类指标只观察 | PyTorch XPU 训练器 ✅；Java MlpPolicy/Body/Swarm ✅；100 bots 冒烟 + nofreeze maxGap=64ms ✅；正式 raw-input 数据待采 | 🚧 2026-12-03 原型通过 |
+| **M8 游戏内控制台** | 不装客户端 mod 也能在游戏内操作/看状态 | `/dshmc menu` 31 个可点击项 RCON 冒烟 ✅；F9 客户端 GUI 扩展代码已接 | 🚧 2026-12-03 原型通过 |
 | **M5 像人评估（改为客观指标）** | 用可复现的世界真相指标衡量，不再依赖真人盲评 | 每轮：`tools/behavior-bench.mjs`（死亡/小时、no-path、攻击/结果成功率、idle 占比）+ trace-stats/audit；MC-HLE 仅参考。理由：用户 2026-12-02 指出 MC 玩家行为多样、人类评价噪声大 | ✅ 持续（盲评 optional） |
 
 ---
@@ -91,17 +106,38 @@ M6 全能形态（新增 2026-12-02，用户目标：全能）
 | **M6.1 S 模式** | 她能自己起一个本地/专用服（或进玩家允许的本地存档），玩家能进来，她在里面自己玩 | 一条命令起隔离服 + Sakura 在线；玩家加入后能聊天/跟随；备份/停止可回滚；30 分钟不崩）。**MVP ✅**（`tools/selfhost.mjs`：复制世界→起服→Mineflayer 加入→备份→停止；`mc-bot/test/selfhost.test.mjs` PASS） |
 | **M6.2 C 模式（无头客户端）** | 用 vanilla 协议客户端（Mineflayer）连外部服，服务器视为真玩家 | 本机 vanilla/Paper 测试服：登录/走/挖/放/聊天/重连 —— ✅ M6.2a 本地 7 项（`mc-bot/test/local-connect.test.mjs`）；公共服待做（需管理员允许） |
 | **M6.3 C 模式（真客户端桥，可选）** | 反作弊严格/需要真实画面时，用客户端桥控制真实 `Minecraft.player` | 客户端 1.21.1 进无 mod 服；外部可控移动/聊天；不触发明显反作弊 |
-| **M6.4 跨身体人格** | 同一套 Reflex/Goals/Decide/记忆/关系跑在不同身体上 | M6.4a ✅ 可执行子集（survive/gather_wood/get_food/shelter/follow/return_home/idle + 反射/风险门/承诺）接 Mineflayer；trace 公式 parity 100%（112 样本）、本地僵尸 20s 存活；完整 Goals/记忆迁移见 M6.4b |
+| **M6.4 跨身体人格** | 同一套 Reflex/Goals/Decide/记忆/关系跑在不同身体上 | **2026-12-03 起重构**：JS M6.4a 冻结为参考（parity 100%）；新 Java Body Contract 承接单 Sakura/100 bot/客户端 mod；完整 Goals/记忆迁移见 M6.4b |
 | **M6.5 全能验收** | 在“自己的服 / 本地存档 / 外部公共服”三处都能自己活、聊天、陪玩 | 三处各一段可复现记录；失败可解释；不违反服务器规则 |
 
-### 进度（2026-12-02）
+### 进度（2026-12-03）
 
-- **M6.0 ✅**：`mc-bot/contract/body-contract.mjs`（观察/动作/回执/能力协商 v0）+ `mc-bot/test/contract.test.mjs`。
-- **M6.2a ✅**：`mc-bot/` Mineflayer 身体 + `SakuraLite` 原型；本地 vanilla 1.21.1 测试服（`.data/vanilla-server`，25665）跑通
-  登录/spawn、OP 给物品、点名回话、跟随、挖方块、放方块、断线重连（7 项，`node mc-bot/test/local-connect.test.mjs`）。
-- **M6.4a ✅（2026-12-02）**：`mc-bot/brain/` 决策核（feature/reflex/goals/decide/executor）接 Mineflayer；`npm test` parity 100%、本地僵尸 20s 存活。
-- **M6.1 ✅ MVP（2026-12-02）**：`tools/selfhost.mjs`（复制本地存档→起 vanilla 服→Mineflayer 加入→备份→停止），见 `docs/DSH/S模式_261202.md`。
-- 下一步：M6.1 完整版（LAN/权限/多存档）、M6.4b（完整 Goals/记忆迁移）、M6.2b（公共服）、M6.3（真客户端桥）。
+- **M6.0 🔄**：原 JS `mc-bot/contract` 冻结为参考；新 **Java Body Contract** 嵌入 `mc-mod`（`body/` 包）。
+- **M6.1 ✅ MVP**：`tools/selfhost.mjs` 保留（S 模式），但 100 bot/运行时改走 Java 服务端身体。
+- **M6.2a 📦 LEGACY**：Mineflayer 本地 7 项原型保留为参考，不进入新运行时；公共服 C 模式待 Java 真客户端/协议库。
+- **M6.4a 📦 LEGACY**：JS 决策核 parity 100% 保留为参考；Java Body Contract 承接跨身体。
+- 下一步：M6.4b 完整 Goals/记忆迁移到 Java Body；C 模式公共服待账号/许可。
+
+---
+
+## M7 MLP + 100 bot（2026-12-03 新增）
+
+> 目标不是“宣称产生 P”，而是给“自发产生 P 的可能”累积行为/世界反馈证据（本体论开放）。
+
+- **输入/输出**：原始输入 → 底层控制；训练行为克隆，先不做 RL。
+- **训练**：本机 Arc B580 + PyTorch XPU 离线训练；Python 只训练，不进游戏运行时。
+- **推理**：纯 Java `MlpPolicy` 嵌入 mod。
+- **100 bot**：服务端 `SwarmRuntime` 生成假玩家；8→20→100 压测；动作限频/错峰。
+- **指标**：自身（存活/资源）、全局（资源/方块）、社会（接近/聊天/协助）、分化（动作熵/角色差异）；
+  **v1 只观察，不接 reward**。
+- **验收**：100 bot 在线 5 分钟无 tick 崩溃；指标 JSONL 可复现；`nofreeze` 通过。
+
+## M8 游戏内控制台（2026-12-03 新增）
+
+- 服务端 `/dshmc menu`：可点击聊天（原版客户端可用），覆盖状态/brain/spawn/swarm/MLP/LLM/审计。
+- 客户端 F9 `ConfigScreen`：装客户端 mod 时的图形界面，增加 Status/MLP/Swarm/LLM 区。
+- LLM：现有 `Say/LLMProviders` 保留；`/mcp` 扩展给 DSH 未来接入。
+
+---
 
 ### 关键工程约束
 
@@ -146,5 +182,5 @@ M6 全能形态（新增 2026-12-02，用户目标：全能）
 | MCS 是用户的世界 | 全量 e2e 只在测试服；MCS 改动前问 |
 | 模型/端点不可用 | 说话默认关闭；失败静默，不影响游戏 |
 
-明确**不做**：多 Bot 协同、PVP 滥用、自动打龙目标（见 `THESIS.md`）；**S 模式例外**：自建/本地存档的服务器生命周期属于 M6 范围；
+明确**不做**：PVP 滥用、自动打龙目标（见 `THESIS.md`）；**多 bot 仅用于 M7 自建服研究/仿真，不用于公共服刷屏或破坏**；**S 模式例外**：自建/本地存档的服务器生命周期属于 M6 范围；
 **矿车/铁轨/红石也不做**（她不会铺轨、不会红石，远距离只靠骑乘动物和船）。

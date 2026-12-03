@@ -74,6 +74,10 @@ public final class BrainRunner {
     private static long nextStoreCheck = 0;
     /** 睡觉检查的节流 */
     private static long nextSleepCheck = 0;
+    /** 夜间最小掩体检查的节流（防幻翼） */
+    private static long nextNightShelterCheck = 0;
+    /** 掩体动作失败后的重试时间（否则夜里每 500ms 撞一次"没材料"） */
+    private static long nightShelterRetryAt = 0;
     /** 这一觉是什么时候开始睡的（原版没跳夜时用来兜底） */
     private static long sleepSince = 0;
     /** 陪伴：注意到玩家的检查节流 */
@@ -195,6 +199,24 @@ public final class BrainRunner {
      *    连续失败 3 次就先随机走开 8 格（换个出发点），再重试。
      */
     private static int gotoFails = 0;
+
+    /* ------------------------------------------ 远距离返航分段 --- */
+
+    /**
+     * 2026-12-03：审计 #2 里 return_home 2 小时 122 次 no-path。
+     *
+     * 原因：Motive 的"回家"会给家坐标，执行层对 60+ 格的目标一次性跑 A*；
+     * 30ms 预算搜不完 → 每轮失败 → 反复撞同一面墙。
+     * 现在超过 {@link NightSafety#SAFE_LEG} 格就只走一段（≤24 格），
+     * 到一段再算下一段；这段走不通就按 ±50°/±95°/140° 换落点，
+     * 连续 3 次还不行再换起点（unstuckWalk）。
+     */
+    private static BlockPos homeLeg = null;
+    /** 当前分段对应的最终目标（回家锚点可能变，变了就丢旧段） */
+    private static int homeLegGoalX = Integer.MIN_VALUE;
+    private static int homeLegGoalZ = Integer.MIN_VALUE;
+    private static int homeLegFails = 0;
+    private static long lastHomeLegLogAt = 0;
 
     /* ---------------------------------------------------- 捡掉落物 --- */
 
@@ -326,9 +348,19 @@ public final class BrainRunner {
                         }
                         // 2026-12-02：120s 内第二次死亡 = 死亡循环，不再只靠“先撤”赌运气；
                         // 强制换一个 64 格内、20 格无怪的安全点，并把家挪过去。
+                        // 2026-12-03：夜里优先换到**有顶**的安全点（树冠/建筑/山体），
+                        // 原开阔点哪怕 A* 判定"安全"也没有遮拦，幻翼会继续收人头。
                         if (deathStreak >= 2) {
-                            BlockPos safe = ServerActions.findSafeSpot(p, 64);
-                            if (safe != null && p.blockPosition().distSqr(safe) > 64) {
+                            boolean nightNow = isNightNow(p);
+                            BlockPos cover = nightNow
+                                    ? com.dshmc.server.NightShelter.findCoveredSpot(
+                                            (net.minecraft.server.level.ServerLevel) p.level(),
+                                            p.blockPosition(), 64)
+                                    : null;
+                            BlockPos safe = cover != null ? cover : ServerActions.findSafeSpot(p, 64);
+                            boolean farEnough = cover != null
+                                    || (safe != null && p.blockPosition().distSqr(safe) > 64);
+                            if (safe != null && farEnough) {
                                 p.teleportTo(safe.getX() + 0.5, safe.getY(), safe.getZ() + 0.5);
                                 p.setDeltaMovement(0, 0, 0);
                                 ServerActions.stop(p);
@@ -338,7 +370,8 @@ public final class BrainRunner {
                                 } catch (Throwable ignored) {
                                 }
                                 Log.info("[RESPAWN] 120s 内连续死亡 " + deathStreak
-                                        + " 次 → 强制换安全点 " + safe.toShortString());
+                                        + " 次 → 强制换安全点 " + safe.toShortString()
+                                        + (cover != null ? "（夜间有顶掩体）" : ""));
                             } else if (safe == null) {
                                 Log.info("[RESPAWN] 120s 内连续死亡 " + deathStreak
                                         + " 次，但 64 格内没找到安全点（无敌 8s）");
@@ -438,6 +471,7 @@ public final class BrainRunner {
             Decide.Decision swordD = craftSwordIfNeeded(p, now);
             Decide.Decision recoverD = recoverIfNeeded(p, now);
             Decide.Decision followD = followIfNeeded(p, now);
+            Decide.Decision nightShelterD = nightShelterIfNeeded(p, now, f);
             Decide.Decision campD = campIfNeeded(p, now);
             Decide.Decision cookD = cookIfNeeded(p, now);
             Set<String> blockedNow = BLOCKED;
@@ -457,6 +491,8 @@ public final class BrainRunner {
                 d = recoverD;
             } else if (followD != null) {
                 d = followD;
+            } else if (nightShelterD != null) {
+                d = nightShelterD;
             } else if (campD != null) {
                 d = campD;
             } else if (cookD != null) {
@@ -812,17 +848,57 @@ public final class BrainRunner {
             }
             case "GOTO": {
                 if (a.x() == null || a.z() == null) return fail("bad-target");
-                int dx = a.x().intValue() - p.getBlockX();
-                int dz = a.z().intValue() - p.getBlockZ();
-                // 远目标给更大 A* 预算（12ms 搜不完 30 格 + 地形 → 整夜 no-path）
-                long budget = Math.hypot(dx, dz) > 20 ? 30 : 15;
-                boolean went = ServerActions.walkTo(p, a.x().intValue(), (int) p.getY(),
-                        a.z().intValue(), 256, budget);
+                int gx = a.x().intValue();
+                int gz = a.z().intValue();
+                int px = p.getBlockX();
+                int pz = p.getBlockZ();
+                double dist = Math.hypot(gx - px, gz - pz);
+                // 🔴 远目标不要一次性整段 A*（审计 #2：return_home 122 次 no-path）。
+                //    超过 24 格只走"离目标 24 格以内"的一段落点；到一段再算下一段。
+                boolean far = dist > NightSafety.SAFE_LEG;
+                int tx = gx, tz = gz;
+                if (far) {
+                    boolean sameGoal = homeLegGoalX == gx && homeLegGoalZ == gz;
+                    boolean reachedLeg = sameGoal && homeLeg != null
+                            && Math.hypot(px - homeLeg.getX(), pz - homeLeg.getZ()) <= 3.0;
+                    if (homeLeg == null || !sameGoal || reachedLeg) {
+                        if (reachedLeg) homeLegFails = 0; // 到段了：重新从"直走"开始
+                        int[] leg = NightSafety.legTarget(px, pz, gx, gz,
+                                NightSafety.SAFE_LEG, homeLegFails);
+                        homeLeg = new BlockPos(leg[0], (int) p.getY(), leg[1]);
+                        homeLegGoalX = gx;
+                        homeLegGoalZ = gz;
+                    }
+                    tx = homeLeg.getX();
+                    tz = homeLeg.getZ();
+                } else {
+                    homeLeg = null;
+                    homeLegGoalX = Integer.MIN_VALUE;
+                    homeLegGoalZ = Integer.MIN_VALUE;
+                }
+                int legDist = (int) Math.ceil(Math.hypot(tx - px, tz - pz));
+                // 分段后每段 ≤24 格：20ms 足够；直线目标 15ms（跟原来的口径接近）
+                long budget = legDist > 20 ? 22 : 15;
+                boolean went = ServerActions.walkTo(p, tx, (int) p.getY(), tz,
+                        far ? 128 : 256, budget);
                 if (went) {
                     gotoFails = 0;
+                    if (far) {
+                        long nowLog = System.currentTimeMillis();
+                        if (nowLog - lastHomeLegLogAt > 5000) {
+                            lastHomeLegLogAt = nowLog;
+                            Log.info("[HOME] 离家 " + (int) Math.ceil(dist) + " 格 → 本段落点 "
+                                    + tx + "," + tz + "（失败 " + homeLegFails + " 次后换角度）");
+                        }
+                    }
                     return true;
                 }
                 gotoFails++;
+                if (far) {
+                    // 这一段走不通：换角度绕行（±50°/±95°/140°），不再整段重试
+                    homeLegFails++;
+                    homeLeg = null;
+                }
                 if (gotoFails >= 3) {
                     gotoFails = 0;
                     boolean moved = unstuckWalk(p);
@@ -947,6 +1023,19 @@ public final class BrainRunner {
             case "SHELTER": {
                 boolean ok = com.dshmc.server.Shelter.get().start(p);
                 return ok ? true : fail("shelter-start");
+            }
+            case "NIGHT_SHELTER": {
+                // 夜间最小掩体（防幻翼）：有顶位置 → 挖土坡壁龛 → 4 格临时掩体。
+                // 每轮只推进一步，NightShelter 自己不 tick。
+                com.dshmc.server.NightShelter ns = com.dshmc.server.NightShelter.get();
+                boolean ok = ns.start(p);
+                if (!ok) {
+                    // 平地+没材料：60s 内别再撞，让正常决策（回家/干活）先跑
+                    nightShelterRetryAt = System.currentTimeMillis() + 60_000;
+                    return fail("night-shelter-"
+                            + (ns.lastError() == null ? "failed" : ns.lastError()));
+                }
+                return true;
             }
             case "FARM": {
                 // 记忆里的田：走到附近，把 3×3 交回 Farmer（单轮：收完补种）
@@ -1293,6 +1382,55 @@ public final class BrainRunner {
         if (bed == null) return null;
         return new Decide.Decision("act", "maintenance:sleep", "sleep", null,
                 Action.sleep(), "夜深了，去睡", null, false, "rule", null);
+    }
+
+    /* --------------------------------------------- 夜间最小掩体（防幻翼） --- */
+
+    /**
+     * 夜里没床时的维护决策：别露天站着（2026-12-02 审计 #2：Phantom 3 次）。
+     *
+     * 有顶 → 原地待着；见天 → 找现成有顶位置 / 挖土坡壁龛 / 4 格临时掩体。
+     * 连续死亡（120s 内 ≥2 次）后夜间不许再回原开阔点。
+     */
+    private static Decide.Decision nightShelterIfNeeded(ServerPlayer p, long now, Feature f) {
+        if (now < nightShelterRetryAt) return null;
+        if (now < nextNightShelterCheck) return null;
+        nextNightShelterCheck = now + 1000;
+        return computeNightShelter(p, f);
+    }
+
+    /** 只读判据（自检/监控用）：夜里需要最小掩体吗（不看 1s 节流）。 */
+    public static Decide.Decision computeNightShelter(ServerPlayer p, Feature f) {
+        if (p == null || p.isSleeping()) return null;
+        if (com.dshmc.server.Riding.get().isBusy()) return null;
+        // 矿道/农场状态机自己在走自己的路（夜里矿道本身就是有顶安全区），别抢它的路
+        if (com.dshmc.server.Miner.get().isBusy() || com.dshmc.server.Farmer.get().isBusy()) return null;
+        if (!isNightNow(p)) return null;
+        ServerLevel level = (ServerLevel) p.level();
+        BlockPos feet = p.blockPosition();
+        boolean exposed = com.dshmc.server.NightShelter.exposed(level, feet);
+        boolean covered = !exposed;
+        BlockPos bed = Memory.get().nearestBed(p, 64);
+        if (bed == null) bed = com.dshmc.server.ServerInteract.nearestBed(p, 24);
+        boolean hasBed = bed != null;
+        boolean loop = consecutiveDeaths(System.currentTimeMillis(), lastDeathAt, deathStreak);
+        double hp = f == null ? p.getHealth() : f.hp();
+        double food = f == null ? p.getFoodData().getFoodLevel() : f.food();
+        double hostile = f == null ? 99 : f.hostileDist();
+        NightSafety.Plan plan = NightSafety.plan(true, false, hasBed, covered, exposed, loop,
+                hostile, hp, food);
+        if (plan == NightSafety.Plan.SLEEP || plan == NightSafety.Plan.NONE) return null;
+        if (plan == NightSafety.Plan.HOLD) {
+            // 停掉旧路：否则上一轮的"回家"路径会把她从掩体里带出去
+            if (ServerActions.isWalking()) ServerActions.stop(p);
+            return new Decide.Decision("idle", "maintenance:night-shelter:hold", "shelter",
+                    null, null, loop ? "连续死亡后，夜里待在掩体里不出去" : "夜里在掩体里待着",
+                    null, false, "rule", null);
+        }
+        // SEARCH_COVER / DIG_IN / BUILD_COVER 的具体手段由 NightShelter 按现场条件选
+        return new Decide.Decision("act", "maintenance:night-shelter", "shelter", null,
+                Action.nightShelter(), loop ? "连续死亡后，优先找掩体" : "夜里找最小掩体",
+                null, false, "rule", null);
     }
 
     /**

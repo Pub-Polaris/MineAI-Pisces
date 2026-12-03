@@ -36,6 +36,11 @@ class TickHook {
         if (Boolean.getBoolean("dshmc.recordLook")) {
             LookRecorder.tick();
         }
+        // 可选：原始输入采集（-Ddshmc.recordInput=true），给离线 MLP 训练用；
+        // 见 com.dshmc.input.InputRecorder（输出 <gameDir>/dshmc/raw-input/<world>/*.jsonl）
+        if (com.dshmc.input.InputRecorder.enabled()) {
+            com.dshmc.input.InputRecorder.tick();
+        }
         // 配置改动是防抖落盘的，得有人定期 flush
         com.dshmc.config.UserConfig.get().flush();
         // 聊天栏指令的回复要在主线程发

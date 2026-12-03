@@ -36,8 +36,20 @@ const sources = [
   path.join(SRC, 'LLMProtocol.java'),
   path.join(SRC, 'Schedule.java'),
   path.join(SRC, 'Exploration.java'),
+  path.join(SRC, 'NightSafety.java'),
   path.join(SRC, 'LLMProviders.java'),
   path.join(SRC, 'Decide.java'),
+  path.join(ROOT, 'mc-mod', 'src', 'com', 'dshmc', 'mlp', 'Json.java'),
+  path.join(ROOT, 'mc-mod', 'src', 'com', 'dshmc', 'mlp', 'MlpPolicy.java'),
+  path.join(ROOT, 'mc-mod', 'src', 'com', 'dshmc', 'mlp', 'RawInputPolicy.java'),
+  path.join(ROOT, 'mc-mod', 'src', 'com', 'dshmc', 'body', 'BodyContract.java'),
+  path.join(ROOT, 'mc-mod', 'src', 'com', 'dshmc', 'body', 'BodyAdapter.java'),
+  path.join(ROOT, 'mc-mod', 'src', 'com', 'dshmc', 'swarm', 'SwarmMetrics.java'),
+  path.join(TEST, 'NightSafetyTest.java'),
+  path.join(TEST, 'BodyContractTest.java'),
+  path.join(TEST, 'MlpPolicyTest.java'),
+  path.join(TEST, 'RawInputPolicyTest.java'),
+  path.join(TEST, 'SwarmMetricsTest.java'),
   path.join(TEST, 'PlanTest.java'),
   path.join(TEST, 'GoalsTest.java'),
   path.join(TEST, 'DecideTest.java'),
@@ -62,7 +74,7 @@ if (c.status !== 0) {
 }
 
 let code = 0
-for (const main of ['PlanTest', 'GoalsTest', 'DecideTest', 'MotiveTest', 'LookTest', 'SocialTest', 'LLMProtocolTest', 'LLMProvidersTest', 'ScheduleTest', 'ExplorationTest']) {
+for (const main of ['PlanTest', 'GoalsTest', 'DecideTest', 'MotiveTest', 'LookTest', 'SocialTest', 'LLMProtocolTest', 'LLMProvidersTest', 'ScheduleTest', 'ExplorationTest', 'NightSafetyTest', 'BodyContractTest', 'MlpPolicyTest', 'RawInputPolicyTest', 'SwarmMetricsTest']) {
   const r = spawnSync(JAVA, ['-cp', OUT, main], { encoding: 'utf8' })
   process.stdout.write(r.stdout || '')
   if (r.stderr) process.stderr.write(r.stderr)

@@ -157,6 +157,10 @@ public final class ServerEvents {
 
     @SubscribeEvent
     public static void onServerStopping(ServerStoppingEvent e) {
+        try {
+            com.dshmc.swarm.SwarmRuntime.get().stop();
+        } catch (Throwable ignored) {
+        }
         ServerBridge.stop();
         try {
             Say.get().shutdown();
@@ -191,6 +195,12 @@ public final class ServerEvents {
         if (!Config.ACTIVE) return;
         MinecraftServer s = server;
         if (s == null) return;
+        // 蜂群/多 bot：自己管理决策间隔，必须每 tick 推进（不能放在 10-tick 快照节流后面）
+        try {
+            com.dshmc.swarm.SwarmRuntime.get().tick();
+        } catch (Throwable t) {
+            Log.warn("SwarmRuntime tick 失败：" + t);
+        }
         if (s.getTickCount() % 10 != 0) return;
         try {
             stateJson = buildState(s);

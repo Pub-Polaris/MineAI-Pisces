@@ -23,5 +23,27 @@
   "dshmc.config.failLimit": "失败上限",
 
   "dshmc.config.logGiveUp": "打印放弃原因",
-  "dshmc.config.dumpDecisions": "打印每次决策"
+  "dshmc.config.dumpDecisions": "打印每次决策",
+
+  "dshmc.config.section.status": "状态",
+  "dshmc.config.section.mlp": "MLP 策略",
+  "dshmc.config.section.swarm": "群体",
+  "dshmc.config.section.llm": "说话 / LLM",
+
+  "dshmc.config.status.note": "按钮 = 发指令并回到游戏，回复看聊天栏",
+  "dshmc.config.action.menu": "聊天菜单",
+  "dshmc.config.action.stats": "状态",
+  "dshmc.config.action.trace": "语料",
+  "dshmc.config.action.audit": "审计",
+  "dshmc.config.action.on": "开",
+  "dshmc.config.action.off": "关",
+  "dshmc.config.action.status": "状态",
+  "dshmc.config.action.swarm2": "开 2 个",
+  "dshmc.config.action.swarm4": "开 4 个",
+  "dshmc.config.action.stop": "全部停",
+  "dshmc.config.action.talkStatus": "说话状态",
+  "dshmc.config.action.talkTest": "说一句",
+  "dshmc.config.action.providers": "供应商",
+  "dshmc.config.action.models": "模型",
+  "dshmc.config.action.reload": "重载 llm.json"
 }

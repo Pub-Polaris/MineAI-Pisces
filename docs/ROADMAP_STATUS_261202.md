@@ -1,4 +1,4 @@
-# ROADMAP 当前状态（2026-12-02 01:10）
+# ROADMAP 当前状态（2026-12-03 22:20）
 
 > 给用户的一页总览：每个里程碑现在到哪、证据在哪、还剩什么。详细路线见 `docs/ROADMAP.md`。
 
@@ -12,7 +12,9 @@
 | M2 日常与目标 | ✅（建造改手动） | 探索、整理、骑猪/骑船、24h 动机、自主决策 100%；**自动盖屋/围庇护所已按用户口径移除**，夜间跟随人+插火把 |
 | M3 关系与对话 | ✅ | 接话、多轮、跨重启记忆、回复率统计、familiarity 关系量化 |
 | M4 学习闭环 | ✅（仅 survive 混合） | 混合策略过门禁并上线：rule+survive 用模型，acc 97.9% / macroF1 73.4% > 规则 60.9%；线上 basis rule 96%/policy 4% |
-| M6 全能形态（C/S） | ⏳ **进行中：M6.0/M6.2a/M6.4a/M6.1-MVP 已通** | M6.0 Body Contract v0 ✅；M6.2a 本地 7 项 ✅；M6.4a 决策核接 Mineflayer；M6.1 S 模式 MVP（`tools/selfhost.mjs` + selfhost test PASS）；公共服/完整记忆迁移待做 |
+| M6 全能形态（C/S） | 🔄 **2026-12-03 重构：Java Body Contract 嵌入 mod** | JS Mineflayer/Body Contract 冻结为 LEGACY；S 模式 MVP 保留；公共服 C 模式待 Java 真客户端/协议库；M6.4b 待做 |
+| M7 MLP + 100 bot | 🚧 **原型通过** | PyTorch XPU 训练器；Java MlpPolicy/Body/Swarm；100 bots 登录 + nofreeze maxGap=64ms；四类指标只观察、不接 reward；正式 raw-input 数据待采 |
+| M8 游戏内控制台 | 🚧 **原型通过** | `/dshmc menu` 31 个可点击项 RCON 冒烟；F9 客户端 GUI 扩展 |
 | M5 像人评估 | ✅ **改为客观指标（盲评 optional）** | 用 trace/audit 的死亡、卡死、动作成功率、资源增量、聊天回复率等世界真相指标；真人盲评降级为可选，理由：MC 玩家行为多样、人类评价噪声大（用户 2026-12-02） |
 
 ## 本轮之后新增（相对 roadmap 文档）
@@ -22,12 +24,11 @@
 - M3：familiarity 关系量化；
 - 观测：trace-stats 死亡指标、longrun-report、audit-diff、/dshmc stats。
 
-## 剩余（2026-12-02 19:15 更新）
+## 剩余（2026-12-03 22:20 更新）
 
-0. **M1 审计 #2 结果**：8 死/2h（Phantom×3、Zombie/Skeleton×4），no-path 129，**未达标**；下一步夜间防幻翼/死亡循环。
-1. **M6.1 S 模式完整版**：MVP 已完成（`tools/selfhost.mjs` + selfhost test PASS）；补 LAN/权限/多存档。
-2. **M6.2 客户端 mod 通道**：桥/单账号骨架已落地（`client-bot-bridge` + `yggdrasil`）；待真实客户端单账号验收、多账号/公共服需你提供账号与许可。
-3. **M6.4b**：完整 Goals/状态机/记忆迁移。
+1. **M7**：raw-input 采集 + PyTorch XPU 训练 + Java Body/Swarm + 100 bot 压测。
+2. **M8**：`/dshmc menu` + F9 扩展。
+3. **M6**：Java Body Contract 替代 JS；M6.4b 完整迁移；C 模式公共服待账号/许可。
 - M5 真人盲评降级为 **optional**；主口径改为客观世界指标（死亡/卡死/成功率/资源/回复率）。
 
 ## 历史（旧）

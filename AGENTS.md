@@ -19,10 +19,14 @@
 ```
 server/FakePlayer     假玩家（ServerPlayer 子类，自己驱动 tick）
 server/ServerActions  走/爬/挖/放/用/打 + 最后两格精走 + 保命动作
-server/SelfTest       /dshmc selftest 场景（71 个）
-brain/BrainRunner     每 500ms 决策；AI 死亡复活；无资源时探索
+server/SelfTest       /dshmc selftest 场景（73 个）
+brain/BrainRunner     每 500ms 决策；AI 死亡复活；无资源时探索；夜间掩体/分段返航
 brain/{Reflex,Goals,Decide,Plan,Pickup}
 brain/{Motive,MotiveStore}  动机层：anchor/code/obsession（不进效用求和，见 docs/THESIS.md §11）
+body/{BodyContract,BodyAdapter,ServerFakeBody}  纯 Java Body Contract（Mineflayer 不嵌入）
+mlp/{MlpPolicy,RawInputPolicy}  原始输入→底层控制的 Java 推理
+swarm/{SwarmRuntime,SwarmAgentBody,SwarmPlayer}  服务端 100 bot（只观察指标）
+input/InputRecorder   客户端原始输入采集（-Ddshmc.recordInput=true）
 bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs/TRACE.md）
 ```
 
@@ -46,7 +50,7 @@ bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs
 | `node tools/setup-testserver.mjs [--dir ...]` | 装 headless NeoForge 测试服（幂等） |
 | `node tools/testserver.mjs start\|stop\|status\|console\|reset [--dir ...]` | 启停/RCON（PID 文件，绝不批量杀 javaw） |
 | `node tools/e2e.mjs --quick` | L1 安全回归（8 场景，不改世界；默认 testserver） |
-| `node tools/e2e.mjs` | L2 全量（71 场景，会改世界；testserver）；**默认跳过 smelt/mine/farm 系 6 个慢场景，跑 65 个约 190s**；`--slow` 才含全部 71 个 |
+| `node tools/e2e.mjs` | L2 全量（73 场景，会改世界；testserver）；**默认跳过 smelt/mine/farm 系 6 个慢场景，跑 67 个约 190s**；`--slow` 才含全部 73 个 |
 | `node tools/e2e.mjs --fast --scenario x` | 服务器已在跑时直接复用（不构建/不部署/不重启），单场景约 2s |
 | `node tools/e2e.mjs --quick --no-restart --yes --dir P:\MCS` | 对运行中的真服发安全集（不重启） |
 | `node tools/world-restore.mjs --list / --restore ...` | 世界快照列表/回滚（L2 前自动快照） |
@@ -75,18 +79,25 @@ bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs
 | `node tools/behavior-bench.mjs --dir ... --last-min 120` | M5' 客观记分卡：死亡/小时、no-path、攻击/结果成功率、idle 占比；关键项不达标退出 1 |
 | `node tools/client-bot-bridge.mjs --port 18767` | M6.2：客户端 mod（BridgeClient）↔ SakuraBrain 的本地 HTTP 桥；状态→Body Contract→commands |
 | `node tools/yggdrasil.mjs login\|list\|refresh\|validate` | LittleSkin/Yggdrasil 多账号；token 存 `.data/yggdrasil/accounts.json`（gitignored） |
-| `dotnet run --project tools/mlp-cs -- ...` | C#/.NET 11 多线程 MLP 训练（基本动作；**工具链不用 JS**）；输出 `.data/mlp/model.json` |
+| `dotnet run --project tools/mlp-cs -- ...` | C#/.NET 11 多线程 MLP 训练（CPU 对照；**工具链不用 JS**）；输出 `.data/mlp/model.json` |
+| `python tools/mlp-gpu/train.py --selftest` | PyTorch XPU（Arc B580）离线训练 raw-input 混合头；导出 Java 可读 model.json |
+| `/dshmc menu` | 游戏内可点击聊天菜单（原版客户端可用；状态/群体/MLP/LLM/审计） |
+| `/dshmc swarm start <n> \| stop \| status` | 服务端 100 bot 仿真（只观察指标；测试服优先） |
 
-## mc-bot（M6 全能形态原型，2026-12-02）
+## mc-bot（LEGACY，2026-12-03 冻结）
 
-- `mc-bot/` 是 **C 模式原型**：Mineflayer 无头客户端 + Body Contract v1（兼容 v0）+ `brain/` 决策核（M6.4a：反射/目标子集/风险门/承诺），不依赖服务端 mod；完整 Java 决策脑仍在 `mc-mod`。
-- 跑法：`cd mc-bot && npm install`；纯测试 `npm test`（contract/brain/parity；parity 用 `test/fixtures/parity-decisions.jsonl`）；本地验收 `node test/local-connect.test.mjs`、`node test/survival.test.mjs`（需 `.data/vanilla-server` 在 127.0.0.1:25665 跑）。
-- 本地 vanilla 服：`.data/vanilla-server`（vanilla 1.21.1、offline、flat、peaceful；`ops.json` 里写 Sakura/Tester 的离线 UUID；`.data/` gitignored）。
-- 坑：Mineflayer 1.21.1 的 `bot.inventory.items()` 是**函数**不是数组；`placeBlock` 目标格必须是**空气**且下方有支撑；刚挖过的格会收到 stale air update（换干净位置/等 1s）；`hideErrors:true` 可压 registry 的 PartialReadError 噪音；`chooseGoal` 的 parity 只差日程倍率（1/1.25/0.5），不要拿 Java 最终 goal 直接比（日程/滞后/反射会差）。
+> **不要在这里继续加功能**：M6 运行时已改为纯 Java（`body/mlp/swarm`）；`mc-bot/` 只作为 Mineflayer/Body Contract 参考。
+> 新代码不要调用 `.mjs` 作为游戏运行时；C#/Python 只做离线训练工具。
+
+- `mc-bot/` 是 **M6.2 参考原型**：Mineflayer 无头客户端 + Body Contract v1 + `brain/` 决策核；不进入构建/运行路径。
+- 跑法（仅参考）：`cd mc-bot && npm install`；`npm test`；`node test/local-connect.test.mjs`（需 `.data/vanilla-server` 在 25665）。
+- 坑：Mineflayer 1.21.1 的 `bot.inventory.items()` 是**函数**不是数组；`placeBlock` 目标格必须是**空气**且下方有支撑；刚挖过的格会收到 stale air update；`hideErrors:true` 可压 registry 噪音。
 
 ## 验证与门禁（改完必跑）
 
-- M1 修复（2026-12-02）：`BrainRunner.WANDER` 连续 2 轮选不出目标 → `tryWanderUnstick`/`findSafeSpot`；120s 内第 2 次死亡 → 强制换 64 格安全点并 setHome。自检 `wander-no-target`/`respawn-safe-loop`（e2e ALL 71，默认 65）。
+- M1 修复（2026-12-02）：`BrainRunner.WANDER` 连续 2 轮选不出目标 → `tryWanderUnstick`/`findSafeSpot`；120s 内第 2 次死亡 → 强制换 64 格安全点并 setHome。自检 `wander-no-target`/`respawn-safe-loop`（e2e ALL 73，默认 67）。
+- 夜间（2026-12-03）：`NightSafety` 纯判据 + `NightShelter` 世界落地（有顶/挖壁龛/4 格掩体/分段返航）；自检 `night-shelter`/`phantom-guard`。
+- 嵌入运行时（2026-12-03）：`body/`（Java Body Contract）、`mlp/`（Java 推理）、`swarm/`（100 bot）；`/dshmc menu`/`swarm`/`mlp`；JS `mc-bot/` 冻结为 LEGACY。
 - 自主性（2026-12-02）：`Social.shouldFollow` 只在“闲着 + 玩家在动 + 距离>4”时跟；她做事/玩家站着不动时继续自己的目标（修“只会跟着玩家”）。
 
 ```bash
@@ -96,7 +107,7 @@ node tests/run-all.mjs         # 插件侧 6 套（LEGACY 代码的测试，仍�
 node tools/check-linkage.mjs   # 联动 8 项（版本/配置键/词汇/动作契约/字段/import/SELFTEST/端口）
 node tools/test-trace-stats.mjs # trace-stats / trace-dataset 的 fixture 自测
 node tools/e2e.mjs --quick --fresh                 # L1 安全集（干净世界；测试世界被场景改脏时用 --fresh）
-node tools/e2e.mjs                                # L2 全量 71 场景（会改世界，只 testserver；默认跳过 6 个慢场景）
+node tools/e2e.mjs                                # L2 全量 73 场景（会改世界，只 testserver；默认跳过 6 个慢场景跑 67）
 node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 ```
 
@@ -244,6 +255,13 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
   反编译工具见 `docs/DSH/MC源码_1.21.1.md`（`node tools/decompile-mc.mjs`）。
 - **幻翼（2026-12-02 真服死亡归因）**：凌晨 3 次死亡由 phantom+zombie 造成；`FLEE` 搜索半径从 12 扩到 24。
   夜间不再自动围庇护所，靠跟随人 + 火把（见 `docs/DSH/火把与跟随_261202.md`）。
+- **canSeeSky 是异步天空光，不是高度图（2026-12-03 实测）**：`BlockAndTintGetter.canSeeSky` = `getBrightness(SKY)>=15`；
+  `setBlockAndUpdate` 放完顶盖同一 tick 里仍可能返回 true。`NightShelter.covered` 用「头顶 2 格实心 ∨ !canSeeSky」兜底；
+  `phantom-guard` 自检的 `canSky=1` 就是证据。不要用 `canSeeSky` 给刚放/刚挖的方块做同 tick 判定。
+- **服务端 100 bot 压测（2026-12-03）**：`SwarmRuntime` 100 个 ServerPlayer，testserver 上 `nofreeze` maxGap=64ms、进程约 0.9GB；
+  需要 `server.properties max-players=120`（默认 20 会只生成 20 个）。动作每 bot 1–2s 错峰；100 个 A* 不要同时跑。
+- **合成模型会整群站桩**：raw-input 合成模型对所有服务端近似特征可能全输出 idle；`SwarmAgentBody` 连续 2 次 idle
+  后启发式接管 8s。正式训练必须用真人 raw-input 数据（`-Ddshmc.recordInput=true`）。
 - **状态摘要（2026-12-02）**：`/dshmc stats` 一行输出 hp/food/pos/home/policy/sword/torch/cobble/log/shelter/light；
   自检 `stats`。长跑监控用，不改世界。
 - **做剑（2026-12-02）**：没铁/石/木剑时，有 ≥2 圆石 + ≥1 木棍 → `maintenance:craft-sword` 直接合成石剑；
@@ -380,7 +398,8 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 | `docs/DSH/测试分层_261129.md` | 三层测试/世界快照/状态泄漏修复 |
 | `docs/DSH/S模式_261202.md` | M6.1：自建服/本地存档 MVP（selfhost.mjs） |
 | `docs/DSH/M6.2客户端桥_261202.md` | M6.2：客户端 mod + LittleSkin/Yggdrasil + 外部脑桥 |
-| `docs/DSH/MLP与100bot_261203.md` | MLP 基本动作 + 100 bot 真实服仿真方向（C# 训练 / Java 身体） |
+| `docs/DSH/MLP与100bot_261203.md` | MLP 基本动作 + 100 bot 真实服仿真方向（PyTorch XPU 训练 / Java 身体） |
+| `docs/DSH/嵌入mod_261203.md` | 运行时全嵌入 Java mod（Body/MLP/Swarm/Input/GUI）；Mineflayer 冻结 |
 | `docs/DSH/*_YYMMDD.md` | 每轮排查与思路记录 |
 | `HANDOFF.md` | 交接 |
 

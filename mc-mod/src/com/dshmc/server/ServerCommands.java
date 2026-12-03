@@ -9,7 +9,9 @@ import com.mojang.brigadier.context.CommandContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -37,6 +39,8 @@ public final class ServerCommands {
                 //    单人世界默认不开作弊，玩家权限等级是 0，指令会直接看不见，
                 //    报「未知或不完整的命令」—— 看起来像没注册，其实是被藏了。
                 .requires(src -> src.getServer().isSingleplayer() || src.hasPermission(2))
+                // 只敲 `/dshmc` 也出菜单 —— 用户不用先知道 `menu` 这个词
+                .executes(ServerCommands::menuCmd)
                 .then(Commands.literal("spawn")
                         .executes(ctx -> spawnHere(ctx.getSource(), "Sakura"))
                         .then(Commands.argument("name", StringArgumentType.word())
@@ -1083,6 +1087,34 @@ public final class ServerCommands {
                                                                 StringArgumentType.word())
                                                         .executes(ctx -> addCode(ctx,
                                                                 StringArgumentType.getString(ctx, "condition"))))))))
+                // 🔴 游戏内可点击菜单：服务端 mod 不能替客户端开界面（原版协议没有这种包），
+                //    但聊天里的 run_command 原版客户端就支持 —— 所以纯服务端也能点。
+                .then(Commands.literal("menu")
+                        .executes(ServerCommands::menuCmd))
+                .then(Commands.literal("brain")
+                        .executes(ServerCommands::brainStatusCmd)
+                        .then(Commands.literal("on").executes(ctx -> brainSetCmd(ctx, true)))
+                        .then(Commands.literal("off").executes(ctx -> brainSetCmd(ctx, false)))
+                        .then(Commands.literal("status").executes(ServerCommands::brainStatusCmd)))
+                // MLP / 群体：调用 T3（body/mlp/swarm）的接口；反射探测，T4 单独编译不依赖新包
+                // （T3 已落地：SwarmRuntime.get() 单例 + start/stop/status；MlpPolicy 静态开关）。
+                .then(Commands.literal("mlp")
+                        .executes(ServerCommands::mlpStatusCmd)
+                        .then(Commands.literal("on").executes(ctx -> mlpSetCmd(ctx, true)))
+                        .then(Commands.literal("off").executes(ctx -> mlpSetCmd(ctx, false)))
+                        .then(Commands.literal("status").executes(ServerCommands::mlpStatusCmd)))
+                .then(Commands.literal("swarm")
+                        .executes(ServerCommands::swarmStatusCmd)
+                        .then(Commands.literal("start")
+                                .executes(ctx -> swarmStartCmd(ctx, 2))
+                                // 上限对齐 T3 的 SwarmRuntime.MAX_BOTS=100（真实压测由 Lead 递增）
+                                .then(Commands.argument("count", IntegerArgumentType.integer(1, 100))
+                                        .executes(ctx -> swarmStartCmd(ctx,
+                                                IntegerArgumentType.getInteger(ctx, "count")))))
+                        .then(Commands.literal("stop").executes(ServerCommands::swarmStopCmd))
+                        .then(Commands.literal("status").executes(ServerCommands::swarmStatusCmd)))
+                // 审计：语料行数 + 日志文件路径 + 一行状态（长跑排障用，不改世界）
+                .then(Commands.literal("audit").executes(ServerCommands::auditCmd))
                 // 自检：把"人工挂着看她做"变成一行 PASS/FAIL（docs/TESTING.md）
                 .then(Commands.literal("selftest")
                         .then(Commands.argument("names", StringArgumentType.greedyString())
@@ -1246,6 +1278,328 @@ public final class ServerCommands {
         com.dshmc.bridge.Trace.setEnabledRuntime(on);
         ctx.getSource().sendSuccess(() -> Component.literal(
                 "§a语料 " + (on ? "开启" : "关闭") + "（debug.trace=" + on + "）"), false);
+        return 1;
+    }
+
+    /* ------------------------------------------- 游戏内菜单（可点击聊天） --- */
+
+    /**
+     * 一个可点击的聊天按钮：点一下替玩家执行一条指令，悬停显示说明。
+     *
+     * 为什么用聊天而不是服务端开 GUI：服务端 mod **不能**替客户端开界面
+     * （原版协议没有"打开服务端 GUI"的包），但聊天里的 run_command
+     * 原版客户端就支持 —— 所以纯服务端也能点，不依赖客户端装 mod。
+     */
+    private static Component chatButton(String label, String command, String hover) {
+        return Component.literal(label).withStyle(st -> st
+                .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, command))
+                .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+                        Component.literal("§e" + hover + "\n§8" + command))));
+    }
+
+    /** 菜单的一行：标题 + 若干可点击按钮 */
+    private static Component chatLine(String title, Component... buttons) {
+        var line = Component.literal(title);
+        for (Component b : buttons) {
+            line.append(Component.literal(" ")).append(b);
+        }
+        return line;
+    }
+
+    /** `/dshmc menu`：把控制台做成聊天里的可点击按钮。 */
+    private static int menuCmd(CommandContext<CommandSourceStack> ctx) {
+        CommandSourceStack src = ctx.getSource();
+        FakePlayer p = FakePlayer.current();
+        boolean bot = p != null && !p.isRemoved();
+        final var cfg = com.dshmc.config.UserConfig.get();
+        final String where = bot
+                ? "§a" + p.getGameProfile().getName()
+                        + " §7@" + p.getBlockX() + "," + p.getBlockY() + "," + p.getBlockZ()
+                        + " hp=" + String.format("%.0f", p.getHealth())
+                : "§7未生成";
+        final String summary = "§7决策 " + (cfg.brain.enabled ? "§a开" : "§c关")
+                + " §7| 群体 " + swarmStateShort()
+                + " §7| MLP " + mlpStateShort();
+
+        src.sendSuccess(() -> Component.literal("§6===== DS HMC 控制台 ====="), false);
+        src.sendSuccess(() -> Component.literal("§7樱 " + where), false);
+        src.sendSuccess(() -> Component.literal(summary), false);
+
+        src.sendSuccess(() -> chatLine("§e状态",
+                chatButton("§b[stats]", "/dshmc stats", "血量/位置/物品/目标/语料"),
+                chatButton("§b[who]", "/dshmc who", "假玩家位置与剩余路点"),
+                chatButton("§b[mood]", "/dshmc mood", "她现在的心情"),
+                chatButton("§b[plan]", "/dshmc plan", "时段与建议目标"),
+                chatButton("§b[player]", "/dshmc player", "附近玩家/熟悉度")), false);
+        src.sendSuccess(() -> chatLine("§e樱",
+                chatButton("§a[spawn]", "/dshmc spawn", "在你旁边生成 Sakura"),
+                chatButton("§c[despawn]", "/dshmc despawn", "移除假玩家"),
+                chatButton("§b[come]", "/dshmc come", "让她走到你身边"),
+                chatButton("§b[follow]", "/dshmc follow", "让她跟着你")), false);
+        src.sendSuccess(() -> chatLine("§e决策",
+                chatButton("§a[brain on]", "/dshmc brain on", "开决策机（她自己活动）"),
+                chatButton("§c[brain off]", "/dshmc brain off", "关决策机（只执行人工指令）"),
+                chatButton("§b[brain status]", "/dshmc brain", "看决策机状态")), false);
+        src.sendSuccess(() -> chatLine("§e群体",
+                chatButton("§a[swarm 2]", "/dshmc swarm start 2", "启动 2 个群体假玩家"),
+                chatButton("§a[swarm 4]", "/dshmc swarm start 4", "启动 4 个"),
+                chatButton("§c[swarm stop]", "/dshmc swarm stop", "全部停止"),
+                chatButton("§b[swarm status]", "/dshmc swarm status", "群体状态")), false);
+        src.sendSuccess(() -> chatLine("§eMLP",
+                chatButton("§a[mlp on]", "/dshmc mlp on", "开启 MLP 策略（T3 落地后生效）"),
+                chatButton("§c[mlp off]", "/dshmc mlp off", "关闭 MLP 策略"),
+                chatButton("§b[mlp status]", "/dshmc mlp status", "MLP 是否加载")), false);
+        src.sendSuccess(() -> chatLine("§e说话",
+                chatButton("§b[talk status]", "/dshmc talk status", "供应商/模型/冷却（key 只显示 set/unset）"),
+                chatButton("§b[talk test]", "/dshmc talk test", "让她现在说一句"),
+                chatButton("§a[talk on]", "/dshmc talk on", "开启说话"),
+                chatButton("§7[talk off]", "/dshmc talk off", "关闭说话")), false);
+        src.sendSuccess(() -> chatLine("§eLLM",
+                chatButton("§b[providers]", "/dshmc talk providers", "探测各供应商模型（异步）"),
+                chatButton("§b[provider]", "/dshmc talk provider", "看供应商表"),
+                chatButton("§b[models]", "/dshmc talk models", "当前供应商的模型列表"),
+                chatButton("§b[reload]", "/dshmc talk reload", "重读 dshmc/llm.json")), false);
+        src.sendSuccess(() -> chatLine("§e审计",
+                chatButton("§b[trace status]", "/dshmc trace status", "语料开关/行数/目录"),
+                chatButton("§b[audit]", "/dshmc audit", "语料 + 日志路径 + 一行状态"),
+                chatButton("§b[trace on]", "/dshmc trace on", "开启策略语料"),
+                chatButton("§7[trace off]", "/dshmc trace off", "关闭策略语料")), false);
+        src.sendSuccess(() -> Component.literal(
+                "§8F9 / /dshmcgui 打开配置界面（只对装了本 mod 的客户端有效）"), false);
+        return 1;
+    }
+
+    /* ------------------------------------------------- 决策机 / MLP / 群体 --- */
+
+    private static int brainStatusCmd(CommandContext<CommandSourceStack> ctx) {
+        var cfg = com.dshmc.config.UserConfig.get();
+        FakePlayer p = FakePlayer.current();
+        final String msg = "决策机：" + (cfg.brain.enabled ? "§a开" : "§c关")
+                + " §7owner=" + cfg.brain.owner + " 间隔=" + cfg.brain.tickMs + "ms"
+                + " 假玩家=" + (p == null || p.isRemoved() ? "无" : "在");
+        ctx.getSource().sendSuccess(() -> Component.literal(msg), false);
+        return 1;
+    }
+
+    private static int brainSetCmd(CommandContext<CommandSourceStack> ctx, boolean on) {
+        var cfg = com.dshmc.config.UserConfig.get();
+        cfg.brain.enabled = on;
+        cfg.markDirty();
+        // 专用服没有客户端 tick 的防抖 flush，直接落盘（坏配置保护在 saveNow 里）
+        cfg.saveNow();
+        ctx.getSource().sendSuccess(() -> Component.literal(on
+                ? "§a决策机：开（她自己活动，可 /dshmc brain off 关）"
+                : "§7决策机：关（她只执行人工指令）"), false);
+        return 1;
+    }
+
+    /*
+     * T3 的群体/MLP 接口用反射探测：T4 单独编译不依赖新包，T3 再改签名也不会把构建打挂。
+     * T3 已落地并核对（2026-12-03）：SwarmRuntime.get() 单例 + start(int)/stop()/status()；
+     * MlpPolicy 静态 setEnabled(boolean)/isEnabled()/status()。
+     * 想收紧的话把 callDynamic 换成直接调用即可（见 docs/DSH/游戏内菜单_261203.md）。
+     */
+    private static final String SWARM_RUNTIME = "com.dshmc.swarm.SwarmRuntime";
+    private static final String MLP_POLICY = "com.dshmc.mlp.MlpPolicy";
+
+    /** 一次反射调用的结果：found=false 表示类/方法不存在或签名不匹配。 */
+    private record Call(boolean found, Object value) {}
+
+    private static Class<?> findClass(String name) {
+        try {
+            return Class.forName(name);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static Call callStatic(String className, String method, Object... args) {
+        Class<?> type = findClass(className);
+        if (type == null) return new Call(false, null);
+        java.lang.reflect.Method m = findMethod(type, method, args, true);
+        return m == null ? new Call(false, null) : invoke(m, null, args);
+    }
+
+    /**
+     * 先试静态方法，再试单例（get()/instance()/runtime()）上的实例方法 ——
+     * T3 无论写成静态工具类还是单例都能接住。
+     */
+    private static Call callDynamic(String className, String method, Object... args) {
+        Call c = callStatic(className, method, args);
+        if (c.found()) return c;
+        Class<?> type = findClass(className);
+        if (type == null) return c;
+        for (String getter : new String[] { "get", "instance", "runtime" }) {
+            java.lang.reflect.Method g = findMethod(type, getter, new Object[0], true);
+            if (g == null) continue;
+            Call inst = invoke(g, null, new Object[0]);
+            if (!inst.found() || inst.value() == null) continue;
+            java.lang.reflect.Method m = findMethod(inst.value().getClass(), method, args, false);
+            if (m != null) return invoke(m, inst.value(), args);
+        }
+        return c;
+    }
+
+    private static java.lang.reflect.Method findMethod(Class<?> type, String method, Object[] args,
+                                                       boolean wantStatic) {
+        for (var m : type.getMethods()) {
+            if (!m.getName().equals(method) || m.getParameterCount() != args.length) continue;
+            boolean isStatic = java.lang.reflect.Modifier.isStatic(m.getModifiers());
+            if (wantStatic != isStatic) continue;
+            Class<?>[] ps = m.getParameterTypes();
+            boolean fits = true;
+            for (int i = 0; i < ps.length; i++) {
+                if (!argFits(ps[i], args[i])) {
+                    fits = false;
+                    break;
+                }
+            }
+            if (fits) return m;
+        }
+        return null;
+    }
+
+    private static Call invoke(java.lang.reflect.Method m, Object target, Object[] args) {
+        try {
+            m.setAccessible(true);
+            return new Call(true, m.invoke(target, args));
+        } catch (Throwable t) {
+            Log.warn("[MENU] " + m.getDeclaringClass().getSimpleName() + "." + m.getName()
+                    + " 调用失败：" + t);
+            return new Call(true, null);
+        }
+    }
+
+    private static boolean argFits(Class<?> param, Object arg) {
+        if (arg == null) return !param.isPrimitive();
+        if (param.isPrimitive()) {
+            if (param == int.class) return arg instanceof Integer;
+            if (param == long.class) return arg instanceof Long;
+            if (param == boolean.class) return arg instanceof Boolean;
+            if (param == double.class) return arg instanceof Double;
+            return false;
+        }
+        return param.isInstance(arg);
+    }
+
+    private static String callText(Call c) {
+        if (!c.found()) return null;
+        return c.value() == null ? "" : String.valueOf(c.value());
+    }
+
+    private static String shortText(String s, int max) {
+        if (s == null) return "";
+        String t = s.replace('\n', ' ').replace('\r', ' ');
+        return t.length() <= max ? t : t.substring(0, max) + "…";
+    }
+
+    private static String swarmStateShort() {
+        Call c = callDynamic(SWARM_RUNTIME, "status");
+        if (!c.found()) return "§8未接入";
+        String s = callText(c);
+        return s == null || s.isBlank() ? "§a已接入" : "§a" + shortText(s, 24);
+    }
+
+    private static String mlpStateShort() {
+        Call c = callDynamic(MLP_POLICY, "status");
+        if (c.found()) {
+            String s = callText(c);
+            return s == null || s.isBlank() ? "§a已接入" : "§a" + shortText(s, 24);
+        }
+        return findClass(MLP_POLICY) == null ? "§8未接入" : "§a已加载";
+    }
+
+    private static int swarmStartCmd(CommandContext<CommandSourceStack> ctx, int count) {
+        CommandSourceStack src = ctx.getSource();
+        Call c = callDynamic(SWARM_RUNTIME, "start", count);
+        if (!c.found()) c = callDynamic(SWARM_RUNTIME, "start", count, src.getServer());
+        if (!c.found()) c = callDynamic(SWARM_RUNTIME, "start", src.getServer());
+        if (!c.found()) {
+            src.sendSuccess(() -> Component.literal(
+                    "§e群体：T3 的 SwarmRuntime.start(int) 不可用"
+                            + "（TODO，Lead 集成时接；见 docs/DSH/游戏内菜单_261203.md）"), false);
+            return 0;
+        }
+        boolean ok = !(c.value() instanceof Boolean b) || b;
+        final int n = count;
+        final String detail = ok ? "" : shortText(callText(c), 80);
+        src.sendSuccess(() -> Component.literal(ok
+                ? "§a群体：已请求启动 " + n + " 个假玩家（" + swarmStateShort() + "）"
+                : "§c群体启动失败：" + detail), false);
+        return ok ? 1 : 0;
+    }
+
+    private static int swarmStopCmd(CommandContext<CommandSourceStack> ctx) {
+        Call c = callDynamic(SWARM_RUNTIME, "stop");
+        if (!c.found()) {
+            ctx.getSource().sendSuccess(() -> Component.literal(
+                    "§e群体：T3 的 SwarmRuntime.stop() 不可用（TODO，Lead 集成时接）"), false);
+            return 0;
+        }
+        boolean ok = !(c.value() instanceof Boolean b) || b;
+        ctx.getSource().sendSuccess(() -> Component.literal(
+                ok ? "§a群体：已停止" : "§c群体停止失败：" + shortText(callText(c), 80)), false);
+        return ok ? 1 : 0;
+    }
+
+    private static int swarmStatusCmd(CommandContext<CommandSourceStack> ctx) {
+        Call c = callDynamic(SWARM_RUNTIME, "status");
+        final String msg;
+        if (c.found()) {
+            String s = callText(c);
+            msg = "§e群体：" + (s == null || s.isBlank() ? "已接入（无状态输出）" : s);
+        } else {
+            msg = "§7群体：未接入（TODO：T3 SwarmRuntime.start/stop/status）";
+        }
+        ctx.getSource().sendSuccess(() -> Component.literal(msg), false);
+        return 1;
+    }
+
+    private static int mlpSetCmd(CommandContext<CommandSourceStack> ctx, boolean on) {
+        CommandSourceStack src = ctx.getSource();
+        Call c = callDynamic(MLP_POLICY, "setEnabled", on);
+        if (!c.found()) c = callDynamic(MLP_POLICY, on ? "enable" : "disable");
+        if (!c.found()) {
+            src.sendSuccess(() -> Component.literal(
+                    "§eMLP：T3 的 MlpPolicy.setEnabled(boolean) 不可用"
+                            + "（预留命令，TODO；见 docs/DSH/游戏内菜单_261203.md）"), false);
+            return 0;
+        }
+        boolean ok = !(c.value() instanceof Boolean b) || b;
+        final String detail = shortText(callText(c), 80);
+        src.sendSuccess(() -> Component.literal(ok
+                ? (on ? "§aMLP：开" : "§7MLP：关")
+                : "§cMLP 切换失败：" + detail), false);
+        return ok ? 1 : 0;
+    }
+
+    private static int mlpStatusCmd(CommandContext<CommandSourceStack> ctx) {
+        Call c = callDynamic(MLP_POLICY, "status");
+        final String msg;
+        if (c.found()) {
+            String s = callText(c);
+            msg = "§eMLP：" + (s == null || s.isBlank() ? "已接入（无状态输出）" : s);
+        } else if (findClass(MLP_POLICY) != null) {
+            msg = "§eMLP：类已加载（暂无 status()，TODO 补状态输出）";
+        } else {
+            msg = "§7MLP：未接入（预留命令；TODO：T3 MlpPolicy）";
+        }
+        ctx.getSource().sendSuccess(() -> Component.literal(msg), false);
+        return 1;
+    }
+
+    /** `/dshmc audit`：语料统计 + 日志路径 + 一行状态（长跑排障入口）。 */
+    private static int auditCmd(CommandContext<CommandSourceStack> ctx) {
+        final String trace = "trace=" + (com.dshmc.bridge.Trace.enabled() ? "on" : "off")
+                + " rows=" + com.dshmc.bridge.Trace.rowsWritten()
+                + " dropped=" + com.dshmc.bridge.Trace.droppedRows()
+                + " dir=" + com.dshmc.bridge.Trace.currentDir();
+        final String log = java.nio.file.Paths.get(
+                System.getProperty("java.io.tmpdir", "."), "dshmc-bridge.log").toString();
+        FakePlayer p = FakePlayer.current();
+        final String stats = Stats.summary(p == null || p.isRemoved() ? null : p);
+        ctx.getSource().sendSuccess(() -> Component.literal(
+                "§e审计\n§7" + trace + "\n§7日志：" + log + "\n§7状态：" + stats), false);
         return 1;
     }
 

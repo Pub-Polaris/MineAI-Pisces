@@ -23,5 +23,27 @@
   "dshmc.config.failLimit": "Fail limit",
 
   "dshmc.config.logGiveUp": "Log why it gives up",
-  "dshmc.config.dumpDecisions": "Log every decision"
+  "dshmc.config.dumpDecisions": "Log every decision",
+
+  "dshmc.config.section.status": "Status",
+  "dshmc.config.section.mlp": "MLP policy",
+  "dshmc.config.section.swarm": "Swarm",
+  "dshmc.config.section.llm": "Talk / LLM",
+
+  "dshmc.config.status.note": "Buttons send a command and return to the game",
+  "dshmc.config.action.menu": "Chat menu",
+  "dshmc.config.action.stats": "Status",
+  "dshmc.config.action.trace": "Trace",
+  "dshmc.config.action.audit": "Audit",
+  "dshmc.config.action.on": "On",
+  "dshmc.config.action.off": "Off",
+  "dshmc.config.action.status": "Status",
+  "dshmc.config.action.swarm2": "Start 2",
+  "dshmc.config.action.swarm4": "Start 4",
+  "dshmc.config.action.stop": "Stop all",
+  "dshmc.config.action.talkStatus": "Talk status",
+  "dshmc.config.action.talkTest": "Say something",
+  "dshmc.config.action.providers": "Providers",
+  "dshmc.config.action.models": "Models",
+  "dshmc.config.action.reload": "Reload llm.json"
 }

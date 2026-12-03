@@ -1,6 +1,6 @@
 # HANDOFF —— 给接手的人
 
-> 更新：2026-12-02　｜　mod **0.44.0**　｜　文档索引：`docs/README.md`
+> 更新：2026-12-03　｜　mod **0.44.0**　｜　文档索引：`docs/README.md`
 > 最新状态先看下面的「2026-12-02 当前状态」，后面的 11-29 段落是历史快照。
 > 上一版 HANDOFF 是"客户端 + 假玩家刚落地"的阶段，以本文为准。
 
@@ -10,13 +10,24 @@
 
 **她跑在服务端进程里**，能自己选目标、走、爬、挖、种田、盖房、围院子、整理、骑猪/船、
 夜里自保、溺水自救、接话/多轮对话，且**混合策略（仅 survive 用模型）已上线**。
-验证是 **`node tools/e2e.mjs`**（**71 个场景，默认 65**），分三层：
+验证是 **`node tools/e2e.mjs`**（**73 个场景，默认 67**），分三层：
 L0 离线门禁（改完必跑）/ L1 安全集（`--quick`，不改世界）/ L2 全量（会改世界，只在 `.data/testserver`）。
 **日常玩不要跑全量**；真服 e2e 必须 `--yes`，全量前自动快照，回滚用 `node tools/world-restore.mjs`。
 
 ---
 
-## 2026-12-02 当前状态
+## 2026-12-03 当前状态（最新）
+
+- 运行时全嵌入 Java mod：`body/`（Body Contract）、`mlp/`（Java 推理）、`swarm/`（服务端 100 bot）、`input/InputRecorder`。
+- MLP：PyTorch XPU（Arc B580）离线训练器；raw-input 混合头 82→64→20；C# CPU 训练器保留对照。
+- 100 bot：testserver 100 个假玩家，20s 决策 2332 次、0 失败、0 死亡；`nofreeze` maxGap=64ms。
+- 游戏内：`/dshmc menu` 31 个可点击项；F9 客户端 GUI 扩展。
+- 验证：`test-brain` 全绿（含 NightSafety/BodyContract/MlpPolicy/RawInputPolicy/SwarmMetrics）；L1 8/8；L2 **67/67**（含 night-shelter/phantom-guard）。
+- **未部署 MCS**；MCS 仍是旧 jar。部署前需用户确认重启。JS `mc-bot/` 冻结 LEGACY。
+
+---
+
+## 2026-12-02 当前状态（历史）
 
 ### 里程碑
 

@@ -10,7 +10,7 @@
 | --- | --- | --- | --- | --- |
 | **L0 离线门禁** | 每次改完代码 | `test-brain` / `test-astar` / `run-all` / `check-linkage` | 否 | 否 |
 | **L1 安全回归** | 日常、改完小东西、想确认她还活着 | `e2e --quick`（测试服）或 `e2e --quick --no-restart --yes`（运行中的服） | 否 | 测试服会；`--no-restart` 不会 |
-| **L2 全量** | 改了执行层/交互/新场景后 | `e2e`（默认 testserver；全 71 场景，默认 65） | **是**（放箱/岩浆壕沟/挖块/塞物品） | 是 |
+| **L2 全量** | 改了执行层/交互/新场景后 | `e2e`（默认 testserver；全 73 场景，默认 67） | **是**（放箱/岩浆壕沟/挖块/塞物品） | 是 |
 
 真服（`P:\MCS`）规则：
 
@@ -34,12 +34,12 @@
 | `node tools/test-longrun-report.mjs` | longrun-report fixture（10 项） | `longrun-report: 10 passed` |
 | `node tools/test-audit-diff.mjs` | audit-diff fixture（9 项） | `audit-diff: 9 passed` |
 
-## 2. 自检场景（71 个）
+## 2. 自检场景（73 个）
 
 ```bash
 node tools/e2e.mjs --quick --fresh   # 建议：干净测试世界（--fresh 删 testworld 重建）                                  # L1：8 个安全场景，默认 testserver
 node tools/e2e.mjs --quick --fresh   # 建议：干净测试世界（--fresh 删 testworld 重建） --no-restart --yes --dir P:\MCS   # L1：不重启，直接对运行中的服发
-node tools/e2e.mjs                                          # L2：默认 63 个（跳过 smelt/mine/stair-mine/mine-down/farm/farm-loop）—— 实测约 200s；--slow 跑全部 69 个。
+node tools/e2e.mjs                                          # L2：默认 67 个（跳过 smelt/mine/stair-mine/mine-down/farm/farm-loop）—— 实测约 200s；--slow 跑全部 73 个。
 # 已部署好的服务器上迭代单场景：--fast --scenario <名>（不构建/不重启，约 2s/场景）
 node tools/e2e.mjs --fast --scenario pickup
 node tools/e2e.mjs --scenario pickup,walk                   # 只跑指定场景
@@ -88,6 +88,8 @@ node tools/e2e.mjs --scenario pickup,walk                   # 只跑指定场景
 | `wander-unstick` | 3 格深坑 + 8 圆石 → `tryWanderUnstick` | 30s 内 y 至少上升 1 格 |
 | `respawn-safe` | 调 `findSafeSpot(p,40)` | 落点存在、脚/头都是空气 |
 | `respawn-safe-loop` | 连续死亡判定（120s 内第 2 次） | 2 次真、1 次假、过期假 |
+| `night-shelter` | 夜间安全纯判据：床/有顶/挖壁龛/4 格掩体/分段返航 | plan/fallback/legTarget/coverOffsets 全对 |
+| `phantom-guard` | 世界真相：见天识别、有顶位置、挖壁龛/平地掩体 | hasRoof/findCoveredSpot/findDigSpot 判定正确，跑完恢复 |
 | `wander-no-target` | 连续选不出 WANDER 目标 | 第 1 次只计数、第 2 次开始自救 |
 | `stats` | 调 `Stats.summary(p)` | 含 hp/food/pos/home/policy/shelter 等字段 |
 | `craft-sword` | 给 4 圆石 + 2 木棍 → 合成石剑 | made≥1、数量增加、能拿在手上 |

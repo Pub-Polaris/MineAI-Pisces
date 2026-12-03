@@ -72,6 +72,14 @@ public record Action(String type, String kind, int count, String item,
         return new Action("SHELTER", null, 0, null, null, null, "night", 0);
     }
 
+    /**
+     * 夜间最小掩体（防幻翼）：有顶位置 / 挖土坡壁龛 / 4 格临时掩体。
+     * 与手动调试的 SHELTER（完整围合）分开：用户口径不自动盖房。
+     */
+    public static Action nightShelter() {
+        return new Action("NIGHT_SHELTER", null, 0, null, null, null, "night", 0);
+    }
+
     public static Action mine(String item, int count) {
         return new Action("MINE", null, count, item, null, null, null, 0);
     }

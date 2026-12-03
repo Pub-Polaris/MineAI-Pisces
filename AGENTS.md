@@ -258,6 +258,7 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 - **canSeeSky 是异步天空光，不是高度图（2026-12-03 实测）**：`BlockAndTintGetter.canSeeSky` = `getBrightness(SKY)>=15`；
   `setBlockAndUpdate` 放完顶盖同一 tick 里仍可能返回 true。`NightShelter.covered` 用「头顶 2 格实心 ∨ !canSeeSky」兜底；
   `phantom-guard` 自检的 `canSky=1` 就是证据。不要用 `canSeeSky` 给刚放/刚挖的方块做同 tick 判定。
+- **/kill 后复活（2026-12-04）**：被 `/kill` 的假玩家可能 `isRemoved=true` 且不再 tick；`SwarmRuntime.tick` 检测到 removed 就清旧 PlayerList 条目并按同名重建（避免重复 000/016），普通死亡走 `respawnIfNeeded`。
 - **服务端 100 bot 压测（2026-12-03）**：`SwarmRuntime` 100 个 ServerPlayer；MCS 真服实测 100 bot（名字 `000`…`099`）+ Sakura，`nofreeze` maxGap=67ms、进程约 4.8GB、0 死/0 失败。
   `max-players=65535`、JVM `-Xms4G -Xmx10G` + G1/Aikar flags；动作每 bot 1–2s 错峰；100 个 A* 不要同时跑。
   蜂群名字从 `000` 开始（`-Ddshmc.swarm.prefix` 可加前缀）；MCS 100 bot 实验期间不要跑 M1 长跑审计。

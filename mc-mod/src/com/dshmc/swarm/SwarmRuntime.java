@@ -192,6 +192,41 @@ public final class SwarmRuntime {
     public void tick() {
         if (!running) return;
         long now = System.currentTimeMillis();
+        // 被 /kill 的假玩家：死亡后有时 isRemoved=true 且不再 tick；直接重建同名 body。
+        for (int i = 0; i < agents.size(); i++) {
+            SwarmAgentBody a = agents.get(i);
+            try {
+                SwarmPlayer p = a.player();
+                if (p == null) continue;
+                if (p.isRemoved()) {
+                    ServerLevel level = server.overworld();
+                    Vec3 pos = p.position();
+                    String name = p.getGameProfile().getName();
+                    // 被 /kill 的假玩家可能 isRemoved=true 但仍在 PlayerList 里；先清旧条目，避免同名重复。
+                    try {
+                        server.getPlayerList().remove(p);
+                    } catch (Throwable ignored) {
+                    }
+                    var same = server.getPlayerList().getPlayerByName(name);
+                    if (same != null) {
+                        try {
+                            server.getPlayerList().remove(same);
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                    SwarmPlayer np = SwarmPlayer.spawn(server, level, name,
+                            pos.x, pos.y, pos.z, p.getYRot());
+                    SwarmAgentBody nb = new SwarmAgentBody(np, policy);
+                    np.setAgent(nb);
+                    agents.set(i, nb);
+                    Log.info("[swarm] " + name + " 被移除 → 重新生成");
+                } else if (p.isDeadOrDying()) {
+                    p.tick();
+                }
+            } catch (Throwable t) {
+                Log.warn("[swarm] 复活/重建失败：" + t);
+            }
+        }
         if (now - lastMetricsAt >= METRICS_INTERVAL_MS) {
             lastMetricsAt = now;
             writeMetrics(now);

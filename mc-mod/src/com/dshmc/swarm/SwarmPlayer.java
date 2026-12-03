@@ -70,6 +70,8 @@ public final class SwarmPlayer extends ServerPlayer {
     /** 最近一次真正移动/离地的时间；长时间卡住就强制传送到安全点。 */
     private long lastProgressAt;
     private long lastEscapeAt;
+    /** 连续在深层（地表下 >8 格）的时间；超过 12s 拉回地表，避免 100 bot 钻进洞穴失踪。 */
+    private long undergroundSince;
 
     private SwarmPlayer(MinecraftServer server, ServerLevel level, GameProfile profile,
                         ClientInformation clientInfo) {
@@ -228,6 +230,30 @@ public final class SwarmPlayer extends ServerPlayer {
         } else {
             // 站着不动不算卡住；但别让上一个 lastProgressAt 过期后误触发
             lastProgressAt = now;
+        }
+
+        // 深层逗留太久：拉回同列地表（挖矿可以，但不许整群住进洞穴）。
+        try {
+            ServerLevel lv = (ServerLevel) level();
+            int surface = lv.getHeight(
+                    net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                    getBlockX(), getBlockZ());
+            if (getY() < surface - 8) {
+                if (undergroundSince == 0) undergroundSince = now;
+                if (now - undergroundSince > 12_000 && now - lastEscapeAt > 15_000) {
+                    net.minecraft.core.BlockPos surf = surfaceNear(lv, getBlockX(), getBlockZ());
+                    if (surf != null) {
+                        teleportTo(lv, surf.getX() + 0.5, surf.getY(), surf.getZ() + 0.5, getYRot(), 0f);
+                        setDeltaMovement(Vec3.ZERO);
+                        Log.info("[swarm] " + getGameProfile().getName() + " 深层停留过久 → 回地表 " + surf.toShortString());
+                    }
+                    undergroundSince = 0;
+                    lastEscapeAt = now;
+                }
+            } else {
+                undergroundSince = 0;
+            }
+        } catch (Throwable ignored) {
         }
 
         // 攻击（按武器冷却节流）

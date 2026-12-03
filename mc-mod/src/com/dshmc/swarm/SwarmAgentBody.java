@@ -369,6 +369,9 @@ public final class SwarmAgentBody implements BodyAdapter {
                     var st = level.getBlockState(p);
                     if (!st.is(net.minecraft.world.level.block.Blocks.STONE)
                             && !st.is(net.minecraft.world.level.block.Blocks.DEEPSLATE)) continue;
+                    // 只挖地表下 5 格以内的石头，避免 100 bot 一路挖进深洞/洞穴。
+                    int surface = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+                    if (y < surface - 5) continue;
                     double d = p.distSqr(player.blockPosition());
                     if (d < bestD) {
                         bestD = d;

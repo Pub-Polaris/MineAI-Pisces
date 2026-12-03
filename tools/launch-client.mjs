@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url'
 
 /** 本文件所在目录（tools/）—— 以前没定义，热重载那几行用到时才会炸 */
 const HERE = path.dirname(fileURLToPath(import.meta.url))
+const ROOT = path.resolve(HERE, '..')
 
 const MC = 'F:\\SAK\\.minecraft'
 const LIB = path.join(MC, 'libraries')
@@ -35,7 +36,7 @@ function arg(name, fallback) {
   return v && !v.startsWith('--') ? v : true
 }
 
-const USERNAME = String(arg('username', 'Sakura'))
+let USERNAME = String(arg('username', 'Sakura'))
 const SERVER = String(arg('server', ''))
 const MEM_MB = Number(arg('mem', 3072))
 

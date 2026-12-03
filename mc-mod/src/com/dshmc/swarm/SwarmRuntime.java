@@ -122,7 +122,7 @@ public final class SwarmRuntime {
         long t0 = System.currentTimeMillis();
         int failures = 0;
         for (int i = 0; i < want; i++) {
-            String name = botName(i + 1);
+            String name = botName(i);
             if (srv.getPlayerList().getPlayerByName(name) != null) {
                 Log.warn("[swarm] 名字已被占用，跳过：" + name);
                 failures++;
@@ -408,8 +408,10 @@ public final class SwarmRuntime {
     /* ================================ 生成位置 ================================ */
 
     private static String botName(int index) {
-        String prefix = System.getProperty("dshmc.swarm.prefix", "Swarm");
-        return String.format("%s%02d", prefix, index);
+        // 2026-12-03 用户口径：从 000 开始；默认不再加 Swarm 前缀。
+        // 需要前缀时仍可用 -Ddshmc.swarm.prefix=Swarm 覆盖。
+        String prefix = System.getProperty("dshmc.swarm.prefix", "");
+        return String.format("%s%03d", prefix, index);
     }
 
     /** 网格排布（10 列 × 10 行，2 格间距），每个位置向下找可站立的地面。 */

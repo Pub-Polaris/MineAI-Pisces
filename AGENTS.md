@@ -261,6 +261,7 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 - **canSeeSky 是异步天空光，不是高度图（2026-12-03 实测）**：`BlockAndTintGetter.canSeeSky` = `getBrightness(SKY)>=15`；
   `setBlockAndUpdate` 放完顶盖同一 tick 里仍可能返回 true。`NightShelter.covered` 用「头顶 2 格实心 ∨ !canSeeSky」兜底；
   `phantom-guard` 自检的 `canSky=1` 就是证据。不要用 `canSeeSky` 给刚放/刚挖的方块做同 tick 判定。
+- **MLP 空手 use（2026-12-04）**：`SwarmAgentBody` 过滤 MLP 的 `use`：主手空时清零，避免整群站着空挥/空用；测试服 100 bot 30s 的 actionHistogram 从 `use:1026` 变为 `use:0`。
 - **M7 100-bot 70s（2026-12-04）**：测试服 100 bot 70s：alive=100/100、deaths=0、failures=0、decisions=4592、avgPairDist=57.1、resources{}、无 `Can't keep up`；动作里 `use` 1026 次（MLP 合成模型偏 use，已记）。
 - **M7 指标（2026-12-04）**：`SwarmMetrics.global` 增加 `resources`（logs/planks/cobble/tools/food/torches）与 `resourceTotal`；状态/JSONL 可直接看全局资源积累。
 - **M7 防御/食物（2026-12-04）**：攻击前按 `_sword`→`_axe`→`_pickaxe` 换武器；饱食<14 且背包没食物时主动打附近动物（`hunt`）。测试服 20 bot + 僵尸/牛 20s：0 死，ATTACK 77 次。

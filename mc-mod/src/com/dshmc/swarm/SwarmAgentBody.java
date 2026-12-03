@@ -140,7 +140,7 @@ public final class SwarmAgentBody implements BodyAdapter {
                     idleStreak = 0;
                     applyHeuristicCounted(features);
                 } else {
-                    RawInputPolicy.ControlState c = rawPolicy.decideFromFeatures(features);
+                    RawInputPolicy.ControlState c = sanitizeControl(rawPolicy.decideFromFeatures(features));
                     String label = controlLabel(c);
                     if ("idle".equals(label)) {
                         if (++idleStreak >= 2) {
@@ -178,7 +178,18 @@ public final class SwarmAgentBody implements BodyAdapter {
         return "idle";
     }
 
+    /** MLP 合成模型偏 use；空手 use 没有收益，还会让 bot 站着挥手。 */
+    private RawInputPolicy.ControlState sanitizeControl(RawInputPolicy.ControlState c) {
+        if (c != null && c.use() && player.getMainHandItem().isEmpty()) {
+            return new RawInputPolicy.ControlState(c.forward(), c.back(), c.left(), c.right(),
+                    c.jump(), c.sprint(), c.sneak(), c.yawDelta(), c.pitchDelta(),
+                    c.attack(), false, c.hotbar());
+        }
+        return c;
+    }
+
     private void applyControl(RawInputPolicy.ControlState c, String label) {
+        c = sanitizeControl(c);
         lastControl = c;
         player.setControl(c);
         // 合成模型的 pitch 增量会一路累积到 85°（截图里全群仰头）；

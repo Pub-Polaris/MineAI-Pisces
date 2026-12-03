@@ -258,8 +258,9 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 - **canSeeSky 是异步天空光，不是高度图（2026-12-03 实测）**：`BlockAndTintGetter.canSeeSky` = `getBrightness(SKY)>=15`；
   `setBlockAndUpdate` 放完顶盖同一 tick 里仍可能返回 true。`NightShelter.covered` 用「头顶 2 格实心 ∨ !canSeeSky」兜底；
   `phantom-guard` 自检的 `canSky=1` 就是证据。不要用 `canSeeSky` 给刚放/刚挖的方块做同 tick 判定。
-- **服务端 100 bot 压测（2026-12-03）**：`SwarmRuntime` 100 个 ServerPlayer，testserver 上 `nofreeze` maxGap=64ms、进程约 0.9GB；
-  需要 `server.properties max-players=120`（默认 20 会只生成 20 个）。动作每 bot 1–2s 错峰；100 个 A* 不要同时跑。
+- **服务端 100 bot 压测（2026-12-03）**：`SwarmRuntime` 100 个 ServerPlayer；MCS 真服实测 100 bot（名字 `000`…`099`）+ Sakura，`nofreeze` maxGap=67ms、进程约 4.8GB、0 死/0 失败。
+  `max-players=65535`、JVM `-Xms4G -Xmx10G` + G1/Aikar flags；动作每 bot 1–2s 错峰；100 个 A* 不要同时跑。
+  蜂群名字从 `000` 开始（`-Ddshmc.swarm.prefix` 可加前缀）；MCS 100 bot 实验期间不要跑 M1 长跑审计。
 - **合成模型会整群站桩**：raw-input 合成模型对所有服务端近似特征可能全输出 idle；`SwarmAgentBody` 连续 2 次 idle
   后启发式接管 8s。正式训练必须用真人 raw-input 数据；**F9 → 调试 → 原始输入采集** 即可开关（写入 `config/dshmc.json` 的 `debug.recordInput`，不必再加 JAVA arg）。
 - **状态摘要（2026-12-02）**：`/dshmc stats` 一行输出 hp/food/pos/home/policy/sword/torch/cobble/log/shelter/light；

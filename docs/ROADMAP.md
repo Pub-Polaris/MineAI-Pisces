@@ -79,7 +79,7 @@ M8 游戏内控制台（2026-12-03 新增，P1.5）
 | **M3 关系与对话** | 能听懂并接话、关系有连续性 | talk-reply ✅；回复率/误触发率 ✅（talk-stats）；多轮 ✅；跨重启 ✅；**关系量化 familiarity ✅（回复计数，跨重启）** | ✅ 2026-12-01/02 |
 | **M4 学习闭环** | 从语料里学到可复用的策略 | 训练器/规则基线/门禁 ✅；**混合策略通过门禁并上线**（规则 + 仅 survive 用模型：acc 97.9% / macroF1 73.4% > 规则 60.9%；线上 basis: rule 96%/policy 4%）✅ 12-01 | ✅ 2026-12-01（仅 survive 混合） |
 | **M6 全能形态（C/S）** | 同一人格能换身体；外部服/自建服都能玩 | Body Contract 改为**纯 Java 嵌入**；Mineflayer JS 冻结为 LEGACY；S 模式 MVP 保留；C 模式公共服待 Java 客户端/协议库；M6.4b 待做 | ⏳ 2026-12-03 重构中 |
-| **M7 MLP + 100 bot** | 原始输入 MLP；服务端 100 bot 互相交互；四类指标只观察 | PyTorch XPU 生产模型（30k 合成，keyAcc 97.2%）；100 bots 0 失败/0 死亡 + nofreeze maxGap=61ms；正式真人 raw-input 数据待采 | 🚧 2026-12-03 原型通过 |
+| **M7 MLP + 100 bot** | 原始输入 MLP；服务端 100 bot 互相交互；四类指标只观察 | PyTorch XPU 生产模型；MCS 真服 100 bot（`000`…`099`）+ Sakura，nofreeze maxGap=67ms、0 死/0 失败；正式真人 raw-input 数据待采 | 🚧 2026-12-03 真服原型通过 |
 | **M8 游戏内控制台** | 不装客户端 mod 也能在游戏内操作/看状态 | `/dshmc menu` 31 个可点击项 RCON 冒烟 ✅；F9 客户端 GUI 扩展代码已接 | 🚧 2026-12-03 原型通过 |
 | **M5 像人评估（改为客观指标）** | 用可复现的世界真相指标衡量，不再依赖真人盲评 | 每轮：`tools/behavior-bench.mjs`（死亡/小时、no-path、攻击/结果成功率、idle 占比）+ trace-stats/audit；MC-HLE 仅参考。理由：用户 2026-12-02 指出 MC 玩家行为多样、人类评价噪声大 | ✅ 持续（盲评 optional） |
 

@@ -110,6 +110,12 @@ public final class SwarmAgentBody implements BodyAdapter {
     /** 手动触发一次决策（测试/命令用）。 */
     public void decide() {
         long now = now();
+        // 饿的时候先打猎；否则资源链优先。
+        if (maybeHunt(now)) {
+            decisions++;
+            lastDecisionAt = now;
+            return;
+        }
         // 基础资源采集优先于 MLP：先让蜂群真的会找木头，而不是只在出生点扎堆。
         if (maybeGather(now)) {
             decisions++;
@@ -254,6 +260,21 @@ public final class SwarmAgentBody implements BodyAdapter {
             return;
         }
         wander(false);
+    }
+
+    /* ------------------------------ 食物 ------------------------------ */
+
+    /** 饱食度低且背包没食物 → 就近打动物（先让 bot 能自己续命）。 */
+    private boolean maybeHunt(long now) {
+        if (player.getFoodData().getFoodLevel() >= 14 || hasFood()) return false;
+        if (player.getHealth() < 8) return false;
+        Entity animal = nearestTarget(net.minecraft.world.entity.animal.Animal.class, 24.0);
+        if (animal == null) return false;
+        attackTarget(animal);
+        lastLabel = "hunt";
+        actionCounts.merge("hunt", 1, Integer::sum);
+        lastProductiveAt = now;
+        return true;
     }
 
     /* ------------------------------ 基础资源采集 ------------------------------ */
@@ -474,6 +495,10 @@ public final class SwarmAgentBody implements BodyAdapter {
     }
 
     private void attackTarget(Entity target) {
+        // 优先换武器：挖矿后主手可能是镐，不能拿镐当剑用。
+        if (!player.equipItemEnding("_sword")) {
+            if (!player.equipItemEnding("_axe")) player.equipItemEnding("_pickaxe");
+        }
         double dist = target.distanceTo(player);
         player.lookAtPoint(target.getX(), target.getEyeY(), target.getZ());
         if (dist <= 3.0) {

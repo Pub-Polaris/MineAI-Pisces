@@ -164,6 +164,9 @@ public final class SwarmAgentBody implements BodyAdapter {
     private void applyControl(RawInputPolicy.ControlState c, String label) {
         lastControl = c;
         player.setControl(c);
+        // 合成模型的 pitch 增量会一路累积到 85°（截图里全群仰头）；
+        // 非攻击/使用时把视线拉回水平，攻击目标仍由 lookAtPoint 负责。
+        if (!c.attack() && !c.use()) player.setXRot(0f);
         lastLabel = label;
         actionCounts.merge(label, 1, Integer::sum);
         if (c.moving() || c.attack() || c.use()) lastProductiveAt = now();
@@ -180,6 +183,7 @@ public final class SwarmAgentBody implements BodyAdapter {
     private void setControlState(RawInputPolicy.ControlState c) {
         lastControl = c;
         player.setControl(c);
+        if (!c.attack() && !c.use()) player.setXRot(0f);
     }
 
     /** 高层动作（旧模型 WANDER/FLEE/... 的输出）→ 底层控制。 */

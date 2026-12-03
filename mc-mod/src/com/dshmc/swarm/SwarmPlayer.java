@@ -67,6 +67,9 @@ public final class SwarmPlayer extends ServerPlayer {
     private long invulnUntil;
     private long deaths;
     private long ticks;
+    /** 最近一次真正移动/离地的时间；长时间卡住就强制传送到安全点。 */
+    private long lastProgressAt;
+    private long lastEscapeAt;
 
     private SwarmPlayer(MinecraftServer server, ServerLevel level, GameProfile profile,
                         ClientInformation clientInfo) {
@@ -96,6 +99,7 @@ public final class SwarmPlayer extends ServerPlayer {
         p.unsetRemoved();
         p.entityData.set(DATA_PLAYER_MODE_CUSTOMISATION, (byte) 0x7f);
         p.home = new Vec3(x, y, z);
+        p.lastProgressAt = System.currentTimeMillis();
         return p;
     }
 
@@ -213,9 +217,17 @@ public final class SwarmPlayer extends ServerPlayer {
                     inLeft = false;
                     inRight = false;
                 }
+                // 深坑/墙体不是跳一下就上得去的：4 秒没有水平进展就强制找安全点。
+                if (now - lastProgressAt > 4000 && now - lastEscapeAt > 5000) {
+                    escapeStuck(now);
+                }
             } else {
                 stuckTicks = 0;
+                lastProgressAt = now;
             }
+        } else {
+            // 站着不动不算卡住；但别让上一个 lastProgressAt 过期后误触发
+            lastProgressAt = now;
         }
 
         // 攻击（按武器冷却节流）
@@ -241,6 +253,26 @@ public final class SwarmPlayer extends ServerPlayer {
         // 快捷栏切换
         if (inHotbar >= 0 && inHotbar <= 8 && getInventory().selected != inHotbar) {
             getInventory().selected = inHotbar;
+        }
+    }
+
+    /** 深坑/被挤住：找 32 格内安全落点传送；找不到就回到当前列地表。 */
+    private void escapeStuck(long now) {
+        lastEscapeAt = now;
+        lastProgressAt = now;
+        try {
+            net.minecraft.core.BlockPos safe = com.dshmc.server.ServerActions.findSafeSpot(this, 32);
+            if (safe == null) {
+                ServerLevel lv = (ServerLevel) level();
+                int surface = lv.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, getBlockX(), getBlockZ());
+                int y = Math.max(surface + 1, lv.getMinBuildHeight() + 2);
+                safe = new net.minecraft.core.BlockPos(getBlockX(), y, getBlockZ());
+            }
+            teleportTo((ServerLevel) level(), safe.getX() + 0.5, safe.getY(), safe.getZ() + 0.5, getYRot(), 0f);
+            setDeltaMovement(Vec3.ZERO);
+            Log.info("[swarm] " + getGameProfile().getName() + " 卡住自救 → " + safe.toShortString());
+        } catch (Throwable t) {
+            Log.warn("[swarm] " + getGameProfile().getName() + " 卡住自救失败：" + t);
         }
     }
 

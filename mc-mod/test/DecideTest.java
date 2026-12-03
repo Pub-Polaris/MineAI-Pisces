@@ -54,6 +54,12 @@ public final class DecideTest {
         t("饿但没吃的 -> 不触发 hungry", !"hungry".equals(Reflex.check(hungryNoFood).name()),
                 String.valueOf(Reflex.check(hungryNoFood).name()));
 
+        // 低饱食但 hp 还高 -> low_food_hunt（审计 #4：food=10 时旧逻辑不找吃的）
+        var lowFoodNoFood = new Feature(70, false, "grass_block", 20, 10, 999,
+                0, 8, 20, 1, 1, 1, 1, 1, 90, 2, 2, 0, 8, 3, false, 15, 999, null, 0, 0, 0, 0, Map.of());
+        t("低饱食没吃的 -> low_food_hunt", Reflex.check(lowFoodNoFood).name().equals("low_food_hunt"),
+                String.valueOf(Reflex.check(lowFoodNoFood).name()));
+
         // ── 目标 → 动作
         t("全够 -> 动作不是 IDLE（会 WANDER）",
                 !"IDLE".equals(Decide.decide(good()).action().type()),

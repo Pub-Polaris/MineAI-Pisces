@@ -26,7 +26,7 @@ P2  M6 Java Body Contract / M6.4b 完整迁移
 
 | 里程碑 | 状态 | 下一步 |
 | --- | --- | --- |
-| M1 生存自足 | ⏳ 审计 #4 进行中（2026-12-04 00:20 起，约 02:20） | 100 bot 已清场；Sakura hp/food=20；但 Sakura12546 在线，日志出现 social:follow/assist，审计结果需标注“有玩家在场” |
+| M1 生存自足 | ⏳ 审计 #4 进行中（00:20–02:20） | 100 bot 已清场；已修 GOTO 目标 y（山坡 no-path），待审计后部署；审计窗口前段有玩家在线 |
 | M7 MLP + 100 bot | ⏸ 100 bot 暂时清场 | 资源链、换武器、打猎、/kill 重建、四类指标（含 global.resources）已验证；M1 审计后重新 spawn |
 | M8 游戏内控制台 | 🚧 原型通过 | `/dshmc menu` 31 项 + F9；真实客户端点击验收 |
 | M6 Java Body | 🔄 重构中 | M6.4b 完整 Goals/记忆迁移；C 模式公共服待账号/许可 |

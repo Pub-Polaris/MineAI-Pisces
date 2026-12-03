@@ -877,9 +877,12 @@ public final class BrainRunner {
                     homeLegGoalZ = Integer.MIN_VALUE;
                 }
                 int legDist = (int) Math.ceil(Math.hypot(tx - px, tz - pz));
+                // 🔴 目标 y 不能直接用她当前 y：legTarget 只给 x/z，山坡/坎上会拿原 y 去 A*，
+                //    永远 no-path（审计 #2/#4 return_home 的主要来源）。先取目标列的地面高度。
+                int ty = groundYAt(p, tx, tz, (int) p.getY());
                 // 分段后每段 ≤24 格：20ms 足够；直线目标 15ms（跟原来的口径接近）
                 long budget = legDist > 20 ? 22 : 15;
-                boolean went = ServerActions.walkTo(p, tx, (int) p.getY(), tz,
+                boolean went = ServerActions.walkTo(p, tx, ty, tz,
                         far ? 128 : 256, budget);
                 if (went) {
                     gotoFails = 0;
@@ -1841,6 +1844,20 @@ public final class BrainRunner {
     }
 
     /** 连续死亡判定（纯函数；重生与自检共用）。 */
+    /** 目标列最高可站立 y（只在 A* 前给目标高度用；找不到返回 fallback）。 */
+    private static int groundYAt(net.minecraft.server.level.ServerPlayer p, int x, int z, int fallback) {
+        if (!(p.level() instanceof net.minecraft.server.level.ServerLevel lv)) return fallback;
+        int minY = lv.getMinBuildHeight() + 2;
+        int top = Math.min(lv.getHeight(
+                net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) + 2,
+                lv.getMaxBuildHeight() - 2);
+        for (int y = top; y >= Math.max(minY, top - 16); y--) {
+            net.minecraft.core.BlockPos q = new net.minecraft.core.BlockPos(x, y, z);
+            if (com.dshmc.server.NightShelter.standable(lv, q)) return y;
+        }
+        return fallback;
+    }
+
     public static boolean consecutiveDeaths(long now, long lastDeath, int streak) {
         return streak >= 2 && now - lastDeath <= 120_000L;
     }

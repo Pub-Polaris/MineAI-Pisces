@@ -294,6 +294,15 @@ public final class BrainRunner {
                     if (nowDeath - lastDeathAt <= 120_000L) deathStreak++;
                     else deathStreak = 1;
                     lastDeathAt = nowDeath;
+                    // M1 审计归因：记录死亡来源（Phantom/Zombie/Skeleton/...），旧版只有"死了"没有原因。
+                    try {
+                        var src = p.getLastDamageSource();
+                        String cause = src == null ? "unknown" : src.getMsgId();
+                        Log.info("[DEATH] cause=" + cause + " pos=" + p.getBlockX()
+                                + "," + p.getBlockY() + "," + p.getBlockZ()
+                                + " streak=" + deathStreak);
+                    } catch (Throwable ignored) {
+                    }
                     try {
                         // 服务端假玩家没有"重生"按钮，也**不能**走 PlayerList.respawn：
                         // 那条路会 new 一个普通 ServerPlayer，我们的 FakePlayer 子类、

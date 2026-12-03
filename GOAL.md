@@ -26,7 +26,7 @@ P2  M6 Java Body Contract / M6.4b 完整迁移
 
 | 里程碑 | 状态 | 下一步 |
 | --- | --- | --- |
-| M1 生存自足 | ⏳ 审计 #5 进行中（00:41–02:41） | 已部署 groundYAt / low_food_hunt / 死亡归因；100 bot 已清场，仅 Sakura；审计 #4 旧 jar 数据作废 |
+| M1 生存自足 | ⏳ 审计 #5 进行中（00:41–02:41） | 12 分钟初检：死亡 0、no-path 3、自主 100%、behavior-bench 全达标；已部署 groundYAt/low_food_hunt/死亡归因 |
 | M7 MLP + 100 bot | ⏸ 100 bot 暂时清场 | 资源链、换武器、打猎、/kill 重建、四类指标（含 global.resources）、空手 use 过滤均已验证；审计后重新 spawn |
 | M8 游戏内控制台 | 🚧 原型通过 | `/dshmc menu` 31 项 + F9；真实客户端点击验收 |
 | M6 Java Body | 🔄 重构中 | M6.4b 完整 Goals/记忆迁移；C 模式公共服待账号/许可 |

@@ -312,6 +312,19 @@ public final class SwarmRuntime {
 
     /* ================================ 指标 ================================ */
 
+    private Map<String, Integer> resourceTotals() {
+        Map<String, Integer> out = new LinkedHashMap<>();
+        for (SwarmAgentBody a : agents) {
+            try {
+                for (Map.Entry<String, Integer> e : a.resourceCounts().entrySet()) {
+                    out.merge(e.getKey(), e.getValue(), Integer::sum);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return out;
+    }
+
     private void writeMetrics(long now) {
         List<SwarmMetrics.BotSample> samples = new ArrayList<>(agents.size());
         for (SwarmAgentBody a : agents) {
@@ -321,7 +334,7 @@ public final class SwarmRuntime {
                 // 单个 bot 采样失败不影响整行
             }
         }
-        SwarmMetrics.Snapshot snap = SwarmMetrics.compute(samples, now);
+        SwarmMetrics.Snapshot snap = SwarmMetrics.compute(samples, now, resourceTotals());
         lastSnapshot = snap;
         try {
             Path file = metricsFile();

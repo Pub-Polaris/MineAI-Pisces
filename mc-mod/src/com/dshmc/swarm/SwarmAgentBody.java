@@ -969,6 +969,26 @@ public final class SwarmAgentBody implements BodyAdapter {
     /* -------------------------------- 采样/状态 -------------------------------- */
 
     /** 指标采样（SwarmRuntime 每 5 秒调用一次）。 */
+    /** 背包资源分类计数（M7 全局正反馈的可观测入口）。 */
+    public Map<String, Integer> resourceCounts() {
+        LinkedHashMap<String, Integer> out = new LinkedHashMap<>();
+        var inv = player.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack st = inv.getItem(i);
+            if (st.isEmpty()) continue;
+            String id = BuiltInRegistries.ITEM.getKey(st.getItem()).getPath();
+            String cat = null;
+            if (id.endsWith("_log") || id.endsWith("_wood")) cat = "logs";
+            else if (id.endsWith("_planks")) cat = "planks";
+            else if (id.equals("cobblestone")) cat = "cobble";
+            else if (id.endsWith("_pickaxe") || id.endsWith("_sword") || id.endsWith("_axe")) cat = "tools";
+            else if (id.equals("torch")) cat = "torches";
+            else if (st.getFoodProperties(null) != null) cat = "food";
+            if (cat != null) out.merge(cat, st.getCount(), Integer::sum);
+        }
+        return out;
+    }
+
     public SwarmMetrics.BotSample sample() {
         int items = 0;
         var inv = player.getInventory();

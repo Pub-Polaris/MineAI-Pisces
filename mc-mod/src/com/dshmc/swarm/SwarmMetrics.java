@@ -38,7 +38,18 @@ public final class SwarmMetrics {
                            double hpAvg, double foodAvg, long deathsTotal, int itemsTotal,
                            Map<String, Integer> actionHistogram,
                            int pairsWithin8, double avgPairDist,
-                           double positionSpread, double actionEntropy, double labelDiversity) {
+                           double positionSpread, double actionEntropy, double labelDiversity,
+                           Map<String, Integer> globalResources) {
+
+        public Snapshot(long t, int version, int bots, int alive,
+                        double hpAvg, double foodAvg, long deathsTotal, int itemsTotal,
+                        Map<String, Integer> actionHistogram,
+                        int pairsWithin8, double avgPairDist,
+                        double positionSpread, double actionEntropy, double labelDiversity) {
+            this(t, version, bots, alive, hpAvg, foodAvg, deathsTotal, itemsTotal,
+                    actionHistogram, pairsWithin8, avgPairDist, positionSpread, actionEntropy,
+                    labelDiversity, Map.of());
+        }
 
         public Map<String, Object> toMap() {
             Map<String, Object> m = new LinkedHashMap<>();
@@ -59,6 +70,10 @@ public final class SwarmMetrics {
             for (int v : actionHistogram.values()) total += v;
             global.put("actions", total);
             global.put("actionHistogram", actionHistogram);
+            int resourceTotal = 0;
+            for (int v : globalResources.values()) resourceTotal += v;
+            global.put("resources", globalResources);
+            global.put("resourceTotal", resourceTotal);
             m.put("global", global);
 
             Map<String, Object> social = new LinkedHashMap<>();
@@ -86,6 +101,10 @@ public final class SwarmMetrics {
 
     /** 汇总一次快照。空列表也返回合法快照（全 0）。 */
     public static Snapshot compute(List<BotSample> bots, long now) {
+        return compute(bots, now, Map.of());
+    }
+
+    public static Snapshot compute(List<BotSample> bots, long now, Map<String, Integer> globalResources) {
         int n = bots == null ? 0 : bots.size();
         Map<String, Integer> hist = new LinkedHashMap<>();
         long deaths = 0;
@@ -136,7 +155,7 @@ public final class SwarmMetrics {
         double spread = spread(alivePos);
 
         return new Snapshot(now, 1, n, alive, hpAvg, foodAvg, deaths, items, hist,
-                pairsClose, avgPairDist, spread, entropy, labelDiversity);
+                pairsClose, avgPairDist, spread, entropy, labelDiversity, globalResources);
     }
 
     /** 香农熵（bit）。空/单一类别为 0。 */

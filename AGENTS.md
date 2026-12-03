@@ -258,6 +258,7 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 - **canSeeSky 是异步天空光，不是高度图（2026-12-03 实测）**：`BlockAndTintGetter.canSeeSky` = `getBrightness(SKY)>=15`；
   `setBlockAndUpdate` 放完顶盖同一 tick 里仍可能返回 true。`NightShelter.covered` 用「头顶 2 格实心 ∨ !canSeeSky」兜底；
   `phantom-guard` 自检的 `canSky=1` 就是证据。不要用 `canSeeSky` 给刚放/刚挖的方块做同 tick 判定。
+- **M7 指标（2026-12-04）**：`SwarmMetrics.global` 增加 `resources`（logs/planks/cobble/tools/food/torches）与 `resourceTotal`；状态/JSONL 可直接看全局资源积累。
 - **M7 防御/食物（2026-12-04）**：攻击前按 `_sword`→`_axe`→`_pickaxe` 换武器；饱食<14 且背包没食物时主动打附近动物（`hunt`）。测试服 20 bot + 僵尸/牛 20s：0 死，ATTACK 77 次。
 - **/kill 后复活（2026-12-04）**：被 `/kill` 的假玩家可能 `isRemoved=true` 且不再 tick；`SwarmRuntime.tick` 检测到 removed 就清旧 PlayerList 条目并按同名重建（避免重复 000/016），普通死亡走 `respawnIfNeeded`。
 - **服务端 100 bot 压测（2026-12-03）**：`SwarmRuntime` 100 个 ServerPlayer；MCS 真服实测 100 bot（名字 `000`…`099`）+ Sakura，`nofreeze` maxGap=67ms、进程约 4.8GB、0 死/0 失败。

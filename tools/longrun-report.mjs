@@ -86,6 +86,13 @@ for (const k of ['day', 'night']) {
 }
 const au = d.autonomy || {}
 lines.push(`- 死亡/重生：${n(d.deaths)} 次${typeof d.deathRatePerHour === 'number' ? '（' + d.deathRatePerHour + ' 次/小时）' : ''}`)
+if (d.deathCauses && Object.keys(d.deathCauses).length) {
+  const causes = Object.entries(d.deathCauses)
+    .sort((a, b) => b[1] - a[1])
+    .map(([k, v]) => `${k}×${v}`)
+    .join(' / ')
+  lines.push(`- 死亡原因：${causes}`)
+}
 lines.push(`- 自主决策：${au.aloneRate ?? '-'}%（玩家在场 ${pct((au.near || 0) / Math.max(1, au.total || 1))}，未知 ${n(au.unknown)}）`)
 lines.push('')
 lines.push('## 5. 结论（人工补）')

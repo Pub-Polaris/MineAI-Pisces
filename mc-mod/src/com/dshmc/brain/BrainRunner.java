@@ -61,6 +61,7 @@ public final class BrainRunner {
     /** 连续死亡检测：上次死亡时间 / 120s 内的连续次数（第二次死亡就换安全点） */
     private static long lastDeathAt = 0;
     private static int deathStreak = 0;
+    private static String lastDeathCause = "unknown";
     /** 人工指令之后让路到什么时候 */
     private static volatile long manualUntil = 0;
     private static String currentGoal = null;
@@ -298,6 +299,7 @@ public final class BrainRunner {
                     try {
                         var src = p.getLastDamageSource();
                         String cause = src == null ? "unknown" : src.getMsgId();
+                        lastDeathCause = cause;
                         Log.info("[DEATH] cause=" + cause + " pos=" + p.getBlockX()
                                 + "," + p.getBlockY() + "," + p.getBlockZ()
                                 + " streak=" + deathStreak);
@@ -407,6 +409,7 @@ public final class BrainRunner {
                         Log.info("[RESPAWN] 角色死亡 → 原地复活 hp=" + p.getHealth());
                         JsonObject ev = new JsonObject();
                         ev.addProperty("hp", p.getHealth());
+                        ev.addProperty("cause", lastDeathCause);
                         Trace.event("respawn", ev);
                     } catch (Throwable t) {
                         Log.warn("[RESPAWN] 复活失败：" + t);

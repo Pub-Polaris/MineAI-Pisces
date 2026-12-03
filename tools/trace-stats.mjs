@@ -76,6 +76,7 @@ if (lastMin > 0 && rows.length) {
 function r4(x) { return typeof x === 'number' ? Math.round(x * 100) / 100 : null }
 const byKind = {}
 let respawns = 0
+const deathCauses = {}
 const goals = {}
 const basis = {}
 const okByGoal = {}
@@ -167,6 +168,8 @@ for (const r of rows) {
     }
   } else if (r.k === 'event' && r.type === 'respawn') {
     respawns++
+    const cause = (r.data && r.data.cause) || r.cause || "unknown"
+    deathCauses[cause] = (deathCauses[cause] || 0) + 1
   } else if (r.k === 'beat' && typeof r.dropped === 'number') {
     dropped = Math.max(dropped, r.dropped)
   }
@@ -192,6 +195,7 @@ const data = {
   kinds: byKind,
   deaths: respawns,
   deathRatePerHour: lastMin > 0 ? r4(respawns * 60 / lastMin) : null,
+  deathCauses,
   decisions,
   results,
   avgTookMs: avgTook,

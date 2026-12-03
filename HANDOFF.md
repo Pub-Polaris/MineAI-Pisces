@@ -23,7 +23,7 @@ L0 离线门禁（改完必跑）/ L1 安全集（`--quick`，不改世界）/ L
 - 100 bot：testserver 100 个假玩家，20s 决策 2332 次、0 失败、0 死亡；`nofreeze` maxGap=64ms。
 - 游戏内：`/dshmc menu` 31 个可点击项；F9 客户端 GUI 扩展。
 - 验证：`test-brain` 全绿（含 NightSafety/BodyContract/MlpPolicy/RawInputPolicy/SwarmMetrics）；L1 8/8；L2 **67/67**（含 night-shelter/phantom-guard）。
-- **未部署 MCS**；MCS 仍是旧 jar。部署前需用户确认重启。JS `mc-bot/` 冻结 LEGACY。
+- **MCS 已部署新 jar**（23:38；NightSafety/Java Body/100 bot/GUI）；审计 #3 跑到约 01:38。JS `mc-bot/` 冻结 LEGACY。
 
 ---
 

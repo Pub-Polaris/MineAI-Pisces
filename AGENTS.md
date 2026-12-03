@@ -255,6 +255,7 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
   反编译工具见 `docs/DSH/MC源码_1.21.1.md`（`node tools/decompile-mc.mjs`）。
 - **幻翼（2026-12-02 真服死亡归因）**：凌晨 3 次死亡由 phantom+zombie 造成；`FLEE` 搜索半径从 12 扩到 24。
   夜间不再自动围庇护所，靠跟随人 + 火把（见 `docs/DSH/火把与跟随_261202.md`）。
+- **低饱食打猎（2026-12-04）**：新增反射 `low_food_hunt`：food≤10、没食物、怪>8、白天 → 主动 HUNT；旧逻辑要等 hp<14 才触发，审计 #4 实测 food=10 时她还不找吃的。
 - **return_home 目标 y（2026-12-04）**：GOTO 分段落点只给 x/z；旧代码用 `p.getY()` 当目标高度，山坡/坎上 A* 永远 no-path（审计 #2/#4 的 81 次 return_home）。现在用 `groundYAt()` 取目标列最高可站立 y。
 - **canSeeSky 是异步天空光，不是高度图（2026-12-03 实测）**：`BlockAndTintGetter.canSeeSky` = `getBrightness(SKY)>=15`；
   `setBlockAndUpdate` 放完顶盖同一 tick 里仍可能返回 true。`NightShelter.covered` 用「头顶 2 格实心 ∨ !canSeeSky」兜底；

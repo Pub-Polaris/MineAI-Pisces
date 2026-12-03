@@ -61,6 +61,12 @@ public final class Reflex {
         // 饿到影响回血了，且身上有食物 → 立刻吃（生理反射，不该跟砍树比分数）
         add("hungry", f -> f.food() <= 10 && f.foodItems() > 0, f -> Action.eat());
 
+        // 很饿但身上没食物：白天先去打动物（审计 #4 实测 food=10、hp 还高，
+        // low_hp_hunt 要等 hp<14 才触发，结果饿到掉血才动）。
+        add("low_food_hunt", f -> f.food() <= 10 && f.foodItems() == 0
+                        && f.hostileDist() > 8 && !f.isNight(),
+                f -> Action.hunt());
+
         // 血低但没吃的、也不饿：白天先去打点吃的（食物>=18 才会自然回血）
         add("low_hp_hunt", f -> f.hp() < 14 && f.food() < 18 && f.foodItems() == 0
                         && f.hostileDist() > 8 && !f.isNight(),

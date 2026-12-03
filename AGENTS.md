@@ -405,6 +405,7 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 | `docs/DSH/M6.2客户端桥_261202.md` | M6.2：客户端 mod + LittleSkin/Yggdrasil + 外部脑桥 |
 | `docs/DSH/MLP与100bot_261203.md` | MLP 基本动作 + 100 bot 真实服仿真方向（PyTorch XPU 训练 / Java 身体） |
 | `docs/DSH/嵌入mod_261203.md` | 运行时全嵌入 Java mod（Body/MLP/Swarm/Input/GUI）；Mineflayer 冻结 |
+| `GOAL.md`（根目录） | 当前会话目标：plan + roadmap 的权威入口 |
 | `docs/DSH/*_YYMMDD.md` | 每轮排查与思路记录 |
 | `HANDOFF.md` | 交接 |
 

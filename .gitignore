@@ -32,3 +32,7 @@ libs/*.jar
 
 # 第三方参考代码（Curtain/baritone 等，仅本地参考，不随仓库分发）
 ref/
+
+# C# 构建产物
+tools/mlp-cs/bin/
+tools/mlp-cs/obj/

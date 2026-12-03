@@ -75,6 +75,7 @@ bridge/{ServerEvents,ServerCraft,Trace}  服务端桥/合成/策略语料（docs
 | `node tools/behavior-bench.mjs --dir ... --last-min 120` | M5' 客观记分卡：死亡/小时、no-path、攻击/结果成功率、idle 占比；关键项不达标退出 1 |
 | `node tools/client-bot-bridge.mjs --port 18767` | M6.2：客户端 mod（BridgeClient）↔ SakuraBrain 的本地 HTTP 桥；状态→Body Contract→commands |
 | `node tools/yggdrasil.mjs login\|list\|refresh\|validate` | LittleSkin/Yggdrasil 多账号；token 存 `.data/yggdrasil/accounts.json`（gitignored） |
+| `dotnet run --project tools/mlp-cs -- ...` | C#/.NET 11 多线程 MLP 训练（基本动作；**工具链不用 JS**）；输出 `.data/mlp/model.json` |
 
 ## mc-bot（M6 全能形态原型，2026-12-02）
 
@@ -379,6 +380,7 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 | `docs/DSH/测试分层_261129.md` | 三层测试/世界快照/状态泄漏修复 |
 | `docs/DSH/S模式_261202.md` | M6.1：自建服/本地存档 MVP（selfhost.mjs） |
 | `docs/DSH/M6.2客户端桥_261202.md` | M6.2：客户端 mod + LittleSkin/Yggdrasil + 外部脑桥 |
+| `docs/DSH/MLP与100bot_261203.md` | MLP 基本动作 + 100 bot 真实服仿真方向（C# 训练 / Java 身体） |
 | `docs/DSH/*_YYMMDD.md` | 每轮排查与思路记录 |
 | `HANDOFF.md` | 交接 |
 

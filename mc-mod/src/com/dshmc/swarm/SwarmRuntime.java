@@ -200,7 +200,12 @@ public final class SwarmRuntime {
                 if (p == null) continue;
                 if (p.isRemoved()) {
                     ServerLevel level = server.overworld();
-                    Vec3 pos = p.position();
+                    // 报告 P0-2：不要用死亡坐标重建（会生成在墙里 → 窒息循环）。
+                    var safe = SwarmPlayer.surfaceNear(level, p.getBlockX(), p.getBlockZ());
+                    Vec3 pos = safe != null
+                            ? new Vec3(safe.getX() + 0.5, safe.getY(), safe.getZ() + 0.5)
+                            : p.position();
+                    Vec3 oldHome = p.home();
                     String name = p.getGameProfile().getName();
                     // 被 /kill 的假玩家可能 isRemoved=true 但仍在 PlayerList 里；先清旧条目，避免同名重复。
                     try {
@@ -216,6 +221,7 @@ public final class SwarmRuntime {
                     }
                     SwarmPlayer np = SwarmPlayer.spawn(server, level, name,
                             pos.x, pos.y, pos.z, p.getYRot());
+                    if (oldHome != null) np.setHome(oldHome);
                     SwarmAgentBody nb = new SwarmAgentBody(np, policy);
                     np.setAgent(nb);
                     agents.set(i, nb);

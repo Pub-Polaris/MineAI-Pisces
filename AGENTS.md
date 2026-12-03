@@ -261,6 +261,8 @@ node tools/e2e.mjs --dry-run --quick --dir P:\MCS --yes   # 真服只看计划
 - **canSeeSky 是异步天空光，不是高度图（2026-12-03 实测）**：`BlockAndTintGetter.canSeeSky` = `getBrightness(SKY)>=15`；
   `setBlockAndUpdate` 放完顶盖同一 tick 里仍可能返回 true。`NightShelter.covered` 用「头顶 2 格实心 ∨ !canSeeSky」兜底；
   `phantom-guard` 自检的 `canSky=1` 就是证据。不要用 `canSeeSky` 给刚放/刚挖的方块做同 tick 判定。
+- **P0-1 木板选择（2026-12-04）**：`CraftChooser` 先按现有原木选木板种类，没有原木才退回木板；修 `ServerCraft` 的 “jungle_planks x2 + oak_log x2 → 选 jungle_planks 必失败” 死循环；`CraftChooserTest` 4 项。
+- **P0-2 重建落点（2026-12-04）**：`SwarmRuntime` 重建被 /kill 的 bot 时先 `surfaceNear` 找可站立点，保留旧 home，不再用死亡坐标生成到墙里。
 - **M8 客户端启动（2026-12-04）**：修 `tools/launch-client.mjs`：补 `ROOT`、`USERNAME` 改 let，已能启动 NeoForge 客户端并进本地测试服；但自动打开聊天/点击菜单未成功（输入焦点问题），真实菜单验收仍需人工或桌面自动化补。
 - **M7 100-bot 60s + mobs（2026-12-04）**：测试服 100 bot + zombie/skeleton，60s：alive=100/100、deaths=0、ATTACK=406、resources.food=1、无 `Can't keep up`；攻击自动换武器/打猎链路有效。
 - **MLP 空手 use（2026-12-04）**：`SwarmAgentBody` 过滤 MLP 的 `use`：主手空时清零，避免整群站着空挥/空用；测试服 100 bot 30s 的 actionHistogram 从 `use:1026` 变为 `use:0`。

@@ -309,7 +309,7 @@ public final class SwarmPlayer extends ServerPlayer {
     }
 
     /** 某列最高可站立点（优先地表，避免洞穴/坑底）。 */
-    private static net.minecraft.core.BlockPos surfaceNear(ServerLevel lv, int x, int z) {
+    public static net.minecraft.core.BlockPos surfaceNear(ServerLevel lv, int x, int z) {
         int minY = lv.getMinBuildHeight() + 2;
         int top = Math.min(lv.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) + 2,
                 lv.getMaxBuildHeight() - 2);

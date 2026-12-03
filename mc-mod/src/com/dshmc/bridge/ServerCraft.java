@@ -161,39 +161,22 @@ public final class ServerCraft {
         }
         if (!planItem.equals("planks")) return planItem;
         var inv = player.getInventory();
-        String best = null;
-        int bestCount = -1;
+        Map<String, Integer> logs = new LinkedHashMap<>();
+        Map<String, Integer> planks = new LinkedHashMap<>();
         for (int i = 0; i < inv.getContainerSize(); i++) {
             ItemStack st = inv.getItem(i);
             if (st.isEmpty()) continue;
             String id = BuiltInRegistries.ITEM.getKey(st.getItem()).getPath();
             if (id.endsWith("_planks")) {
-                int n = 0;
-                for (int j = 0; j < inv.getContainerSize(); j++) {
-                    ItemStack s2 = inv.getItem(j);
-                    if (s2.isEmpty()) continue;
-                    if (BuiltInRegistries.ITEM.getKey(s2.getItem()).getPath().equals(id)) {
-                        n += s2.getCount();
-                    }
-                }
-                if (n > bestCount) {
-                    bestCount = n;
-                    best = id;
-                }
-                continue;
-            }
-            if (id.endsWith("_log")) {
+                planks.merge(id, st.getCount(), Integer::sum);
+            } else if (id.endsWith("_log")) {
                 String wood = id.substring(0, id.length() - "_log".length());
-                String candidate = wood + "_planks";
-                if (!itemExists(candidate)) continue;
-                int n = countBare(player, id);
-                if (n > bestCount) {
-                    bestCount = n;
-                    best = candidate;
+                if (itemExists(wood + "_planks")) {
+                    logs.merge(wood, st.getCount(), Integer::sum);
                 }
             }
         }
-        return best != null ? best : "oak_planks";
+        return CraftChooser.choosePlanksType(logs, planks);
     }
 
     private static boolean itemExists(String bareId) {

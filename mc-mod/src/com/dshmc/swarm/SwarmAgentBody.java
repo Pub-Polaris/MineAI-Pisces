@@ -68,6 +68,8 @@ public final class SwarmAgentBody implements BodyAdapter {
     /** 基础资源采集：最近目标 / 下次扫描时间。 */
     private net.minecraft.core.BlockPos resourceTarget;
     private long nextGatherScanAt;
+    private long nextCraftAt;
+    private boolean resourceStone;
 
     private Vec3 wanderTarget;
     private long wanderPickedAt;
@@ -263,16 +265,65 @@ public final class SwarmAgentBody implements BodyAdapter {
     private boolean maybeGather(long now) {
         if (player.isUsingItem() || player.getHealth() < 12) return false;
         if (nearestTarget(Monster.class, 8.0) != null) return false;
+
+        int logs = com.dshmc.server.ServerInteract.countItemEnding(player, "_log");
+        int planks = com.dshmc.server.ServerInteract.countItemEnding(player, "_planks");
+        int pick = com.dshmc.server.ServerInteract.countItemEnding(player, "_pickaxe");
+        int cobble = com.dshmc.server.ServerInteract.countItemBare(player, "cobblestone");
+
+        // 工具链：原木 → 木镐 → 石头 → 石镐/石剑。做得成比"继续漫无目的"优先。
+        if (now >= nextCraftAt) {
+            nextCraftAt = now + 2500;
+            if (pick == 0 && (logs >= 2 || planks >= 5)) {
+                int made = com.dshmc.bridge.ServerCraft.craftWithDeps(
+                        player.getServer(), player, "wooden_pickaxe", 1);
+                if (made > 0) {
+                    player.equipItemEnding("_pickaxe");
+                    mark("craft", now);
+                    return true;
+                }
+            } else if (pick > 0 && cobble >= 3) {
+                int made = com.dshmc.bridge.ServerCraft.craftWithDeps(
+                        player.getServer(), player, "stone_pickaxe", 1);
+                if (made > 0) {
+                    player.equipItemEnding("_pickaxe");
+                    mark("craft", now);
+                    return true;
+                }
+                made = com.dshmc.bridge.ServerCraft.craftWithDeps(
+                        player.getServer(), player, "stone_sword", 1);
+                if (made > 0) {
+                    player.equipItemEnding("_sword");
+                    mark("craft", now);
+                    return true;
+                }
+            }
+        }
+
+        boolean wantStone = pick > 0 && cobble < 3;
         if (resourceTarget != null) {
             var st = player.level().getBlockState(resourceTarget);
-            if (!st.is(net.minecraft.tags.BlockTags.LOGS)) resourceTarget = null;
+            boolean valid = resourceStone
+                    ? st.is(net.minecraft.world.level.block.Blocks.STONE)
+                        || st.is(net.minecraft.world.level.block.Blocks.DEEPSLATE)
+                    : st.is(net.minecraft.tags.BlockTags.LOGS);
+            if (!valid) resourceTarget = null;
         }
         if (resourceTarget == null) {
             if (now < nextGatherScanAt) return false;
-            nextGatherScanAt = now + 4000;
-            resourceTarget = findNearbyLog(10);
+            nextGatherScanAt = now + 3500;
+            resourceStone = wantStone;
+            resourceTarget = wantStone ? findNearbyStone(10) : findNearbyLog(12);
+            // 没有石头就先找木头；没有木头就交给 MLP/闲逛。
+            if (resourceTarget == null && wantStone) {
+                resourceStone = false;
+                resourceTarget = findNearbyLog(12);
+            }
         }
         if (resourceTarget == null) return false;
+        if (resourceStone) {
+            player.equipItemEnding("_pickaxe");
+        }
         double dx = resourceTarget.getX() + 0.5 - player.getX();
         double dy = resourceTarget.getY() + 0.5 - player.getY();
         double dz = resourceTarget.getZ() + 0.5 - player.getZ();
@@ -283,11 +334,9 @@ public final class SwarmAgentBody implements BodyAdapter {
         }
         if (dist <= 3.6) {
             if (com.dshmc.server.ServerActions.dig(player, resourceTarget)) {
-                lastLabel = "gather";
-                actionCounts.merge("gather", 1, Integer::sum);
-                lastProductiveAt = now;
+                mark(resourceStone ? "mine" : "gather", now);
                 resourceTarget = null;
-                nextGatherScanAt = now + 2500;
+                nextGatherScanAt = now + 2000;
                 return true;
             }
             resourceTarget = null;
@@ -297,10 +346,38 @@ public final class SwarmAgentBody implements BodyAdapter {
         setControlState(new RawInputPolicy.ControlState(
                 true, false, false, false, false, false, false,
                 0f, 0f, false, false, -1));
-        lastLabel = "gather";
-        actionCounts.merge("gather", 1, Integer::sum);
-        lastProductiveAt = now;
+        mark(resourceStone ? "mine" : "gather", now);
         return true;
+    }
+
+    private void mark(String label, long now) {
+        lastLabel = label;
+        actionCounts.merge(label, 1, Integer::sum);
+        lastProductiveAt = now;
+    }
+
+    /** 在半径内按 2 格步长找最近的石头/深板岩。 */
+    private net.minecraft.core.BlockPos findNearbyStone(int radius) {
+        var level = player.level();
+        net.minecraft.core.BlockPos best = null;
+        double bestD = Double.MAX_VALUE;
+        int px = player.getBlockX(), py = player.getBlockY(), pz = player.getBlockZ();
+        for (int x = px - radius; x <= px + radius; x += 2) {
+            for (int z = pz - radius; z <= pz + radius; z += 2) {
+                for (int y = py - 3; y <= py + 1; y++) {
+                    net.minecraft.core.BlockPos p = new net.minecraft.core.BlockPos(x, y, z);
+                    var st = level.getBlockState(p);
+                    if (!st.is(net.minecraft.world.level.block.Blocks.STONE)
+                            && !st.is(net.minecraft.world.level.block.Blocks.DEEPSLATE)) continue;
+                    double d = p.distSqr(player.blockPosition());
+                    if (d < bestD) {
+                        bestD = d;
+                        best = p;
+                    }
+                }
+            }
+        }
+        return best;
     }
 
     /** 在半径内按 2 格步长找最近的、高度差 ≤2 的原木。 */

@@ -360,6 +360,22 @@ public final class SwarmPlayer extends ServerPlayer {
 
     /* ------------------------------ 输入/转向 ------------------------------ */
 
+    /** 把背包里第一个后缀匹配的物品放到当前热键槽（工具/武器用）；找不到返回 false。 */
+    public boolean equipItemEnding(String suffix) {
+        var inv = getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            var st = inv.getItem(i);
+            if (st.isEmpty()) continue;
+            String id = net.minecraft.core.registries.BuiltInRegistries.ITEM
+                    .getKey(st.getItem()).getPath();
+            if (id.endsWith(suffix)) {
+                inv.selected = i;
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** 写入一次决策的底层控制。 */
     public void setControl(RawInputPolicy.ControlState c) {
         if (c == null) {

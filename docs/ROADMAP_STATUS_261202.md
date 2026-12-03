@@ -7,7 +7,7 @@
 
 | 里程碑 | 状态 | 关键证据 |
 | --- | --- | --- |
-| M0 地基 | ✅ | 54 个自检场景；三层测试（L0/L1/L2）；世界快照回滚 |
+| M0 地基 | ✅ | 73 个自检场景；三层测试（L0/L1/L2）；世界快照回滚 |
 | M0.5 基础层 | ✅ | Schedule / Exploration / FallProbe / WallProbe；trace-train / eval-run fixture |
 | M1 生存自足 | ⏳ **审计 #5 进行中（00:41–02:41）** | 12min 初检：death 0 / no-path 3 / behavior-bench 全达标；等 2h 收口 |
 | M2 日常与目标 | ✅（建造改手动） | 探索、整理、骑猪/骑船、24h 动机、自主决策 100%；**自动盖屋/围庇护所已按用户口径移除**，夜间跟随人+插火把 |
@@ -41,7 +41,7 @@
 
 ```bash
 node tools/e2e.mjs --quick --fresh   # L1 8 场景
-node tools/e2e.mjs --fresh           # L2 65/71 场景
+node tools/e2e.mjs --fresh           # L2 67/73 场景（默认 67）
 node tools/trace-stats.mjs --dir P:\MCS\dshmc\trace\world --last-min 120   # 长跑指标
 node tools/eval-sheet.mjs --score verdicts.jsonl --dir docs/eval            # 盲评统计（optional）
 ```

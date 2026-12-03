@@ -14,7 +14,12 @@
 | [TRACE.md](TRACE.md) | 策略语料 schema v1（decision/result/event/beat，含 `basis`）——先定 schema 再写代码 |
 | [LEARNING_LOOP.md](LEARNING_LOOP.md) | 学习闭环（P5）设计稿：状态编码/世界模型/技能库/行为克隆 + 数据集最小落地 |
 
-## 评估\n\n| 文档 | 一句话 |\n| --- | --- |\n| [EVAL.md](EVAL.md) | MC-HLE：专家情境题 + 三档盲评（规范） |\n| [eval/README.md](eval/README.md) | 题集 v0（5 题）+ 专家答案草稿 + 首批评分 |\n\n## 工程文档
+## 评估
+
+| 文档 | 一句话 |
+| --- | --- |
+| [EVAL.md](EVAL.md) | MC-HLE：专家情境题 + 三档盲评（规范） |
+| [eval/README.md](eval/README.md) | 题集 v0（5 题）+ 专家答案草稿 + 首批评分 |\n\n## 工程文档
 
 | 文档 | 一句话 |
 | --- | --- |
